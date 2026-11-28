@@ -6,6 +6,7 @@
       （另一种、另一种据）。改了挑中那种，另一种标「旧了」，点「照X重写Y」AI 才重写（本机服务「另写一种」）。换一种时，原来那一版先进历史记录。
    ③ 拆镜头：人写的一大段（自由模式写的），点「交给 AI 写完」时 AI 拆成一镜一镜、扩写，两种一起写（公用/写稿写完.js，本机服务「写完提示词」）。
    11-21 他定分区为主、合并备选：新稿一律先用分区；拨成合并的记进「镜头写法」，这一条以后照合并。老稿没记，照镜头写成的样子认。
+   11-27 白模那种稿每一镜开头写几秒到几秒、参考哪张（「镜头1：0-2秒。」）：各栏上面摆一个「秒数」框，存回去还接在「镜头N：」后面。
    本机服务那边在 .agents/skills/annotate-live/shot-styles.js。用的是写稿页的东西（DOC、SIDE、save、tellAI……），只在画、点、任务走完时用。
    写稿页过了 1500 行，新功能放这里，页面只挂几处（最后 window.Zone 那一行）
    ============================================================ */
@@ -25,6 +26,7 @@
     '台词': '谁说什么，原话写在 { } 里；没有写「无」',
     '退出状态': '结束那一刻是什么样',
     '切点': '在哪一下切走',
+    '秒数': '这一镜在白模里第几秒到第几秒、参考哪张，如：0-2秒，首帧参考@图片2。',
   };
   const S = { style: '', picked: false, compare: false, grace: 0, sig: '' };   // grace：任务刚做完那一会儿（存盘撞上了照样合）
   const CMP_KEY = 'xiegao:zone:compare';
@@ -63,8 +65,18 @@
       ...Z().SUB.map(k => fieldEl(k, s.f[k])));
     return box;
   }
+  /* 「秒数」框：白模那种稿每一镜都摆（空着的等人填），别的稿这一镜写了才摆。只占一行，回车跳到下一栏；写的不是「0-2秒。」这样的标红 */
+  const bmkDoc = () => !!(window.BmKey && DOC && BmKey.isBmk(DOC.refs || []));
+  function leadEl(v, zone) {
+    const r = fieldEl('秒数', v), ta = $('.wr-ta', r), mark = () => r.classList.toggle('bad', !!ta.value.trim() && !Z().isLead(ta.value.replace(/\s*\n\s*/g, '')));
+    r.classList.add('zlead'); r.title = '接在「镜头N：」后面：这一镜在白模里第几秒到第几秒、参考哪张关键帧，写成「0-2秒。」「0-2秒，首帧参考@图片2。」这样';
+    ta.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return; e.preventDefault(); const nx = $('.zhead .wr-ta', zone); if (nx) nx.focus(); });
+    ta.addEventListener('input', mark); mark();
+    return r;
+  }
   function zoneEl(z) {
     const zone = h('div', { class: 'zone' });
+    if (z.lead || bmkDoc()) zone.append(leadEl(z.lead, zone));
     zone.append(h('div', { class: 'zhead' }, ...Z().HEAD.map(k => fieldEl(k, z.head[k]))),
       h('div', { class: 'zsubs' }, ...z.subs.map(subEl)),
       h('button', { type: 'button', class: 'zadd', tabindex: '-1', onclick: () => addSub(zone) }, '＋ 加一个小节'),
@@ -122,7 +134,8 @@
   /* ---------- 写稿页读字用的几样 ---------- */
   const cleanV = v => String(v || '').split(/\n+/).map(s => s.trim()).filter(Boolean).join('\n');
   const boxVals = box => Object.fromEntries($$(':scope > .zf', box).map(r => [r.dataset.k, cleanV($('.wr-ta', r).value)]));
-  const zoneOf = zone => ({ head: boxVals($('.zhead', zone)), subs: $$('.zsub', zone).map(b => ({ name: b.dataset.name || '', f: boxVals(b) })), tail: boxVals($('.zend', zone)) });
+  const leadVal = zone => { const ta = $(':scope > .zlead .wr-ta', zone); return ta ? cleanV(ta.value).replace(/\n/g, '') : ''; };   // 秒数只占一行
+  const zoneOf = zone => ({ lead: leadVal(zone), head: boxVals($('.zhead', zone)), subs: $$('.zsub', zone).map(b => ({ name: b.dataset.name || '', f: boxVals(b) })), tail: boxVals($('.zend', zone)) });
   const zoneIn = el => $('.zmine > .zone', el);
   /* 一镜的正文，一行一项（collect 用）：分区的照栏拼回一栏一行；一栏都没写就是空的一镜 */
   function linesOf(el) {
@@ -140,8 +153,15 @@
   }
   const boxFor = (el, n) => { const all = $$('.zmine .wr-ta', el), has = s => s && all.find(t => t.value.includes(s)); return has(n.find) || has(n.to) || all[0] || $('.wr-ta', el) || null; };   // 批注说的那一句在哪个框（照改过的认改成的字，撤回才找得着）
   const fileLines = (no, lines) => Z().shotLines(no, lines);   // 这一镜在文件里是哪几行
-  /* AI 批注照抄了分区镜头的整行（「切点：……」）：栏名不在框里，去掉栏名再找 */
+  /* AI 批注照抄了分区镜头的整行（「切点：……」）：栏名不在框里，去掉栏名再找。抄的是「镜头1：0-2秒。」：去掉「镜头1：」，在那一镜的秒数框里找 */
+  const RE_HEADLINE = /^镜头\s*0*([0-9]+)\s*[：:]\s*(.*)$/;
   function fixNote(n) {
+    const hm = n.find && RE_HEADLINE.exec(String(n.find).trim());
+    if (hm && hm[2]) {
+      const card = (n.shotId && $$('.p-shot').find(x => x.dataset.id === n.shotId)) || $$('.p-shot').find(x => parseInt(x.dataset.no, 10) === +hm[1]);
+      const box = card && $('.zmine .zlead .wr-ta', card), tm = n.to != null && RE_HEADLINE.exec(String(n.to).trim());
+      if (box && box.value.includes(hm[2])) return { ...n, shotId: card.dataset.id, find: hm[2], ...(n.to != null ? { to: tm ? tm[2] : n.to } : {}) };
+    }
     const f = n.find && fieldOf(n.find), t = n.to != null && fieldOf(n.to);
     if (!f || !f.v || (n.to != null && n.to !== '' && (!t || t.k !== f.k))) return n;
     const card = n.shotId && $$('.p-shot').find(x => x.dataset.id === n.shotId);

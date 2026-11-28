@@ -141,3 +141,73 @@ test('新加的分区镜头：镜头那一行单独一行，后面空一行', ()
   assert.ok(out.includes('镜头1：全景。' + EOL + '镜头2：' + EOL + SHOT[0]));
   assert.deepEqual(parse(out).shots[1].lines, SHOT.slice(0, 5));
 });
+
+/* 白模那种稿（2026-11-27）：每一镜开头写几秒到几秒、参考哪张，接在「镜头N：」后面，下面再一栏一行 */
+const TAGGED = ['0-2秒，首帧参考@图片2。', ...SHOT];
+const TAG_DOC = doc(['镜头1：0-2秒，首帧参考@图片2。', ...SHOT, '', '镜头2：2-5秒。', ...SHOT.slice(0, 5), '']);
+
+test('白模那种稿：头一行是秒数，照样认得出、读成栏（秒数单独一格）、写回来一字不差', () => {
+  assert.equal(Zoned.isZoned(TAGGED), true);
+  assert.equal(Zoned.isZoned(['0-2秒。', ...SHOT.slice(0, 5)]), true, '没有小节也认');
+  const z = Zoned.of(TAGGED);
+  assert.ok(z);
+  assert.equal(z.lead, '0-2秒，首帧参考@图片2。');
+  assert.equal(z.head['机位/景别/角度'], '第一视角，从沙袋墙后一名半跪的我军士兵的眼睛看出去。');
+  assert.equal(z.subs.length, 2);
+  assert.deepEqual(Zoned.lines(z), TAGGED);
+  assert.equal(Zoned.of(SHOT).lead, '', '没写秒数的是空的');
+  assert.deepEqual(Zoned.lines({ ...z, lead: '0-2秒，\n首帧参考@图片2。' }).slice(0, 2), TAGGED.slice(0, 2), '秒数只占一行');
+});
+
+test('白模那种稿：只认整行是秒数的；秒数后面还有字、只有秒数，照旧', () => {
+  assert.equal(Zoned.isLead('2-5秒，开场参考@图片3。'), true);
+  assert.equal(Zoned.isLead(' 0-2秒。 '), true);
+  assert.equal(Zoned.isLead('0-2秒，近景，直升机悬停。'), false);
+  assert.equal(Zoned.isLead('两秒'), false);
+  assert.equal(Zoned.of(['0-2秒，近景，直升机悬停。', ...SHOT]), null, '秒数后面还有别的字：一个框');
+  assert.equal(Zoned.of(['0-2秒。']), null, '只有秒数：不算分区');
+  assert.equal(Zoned.isZoned(['0-2秒，近景，直升机悬停。']), false);
+});
+
+test('贴进来的「镜头1：0-2秒。」整镜：秒数留下，别的分到各栏', () => {
+  const z = Zoned.of(['镜头1：0-2秒。', ...SHOT], true);
+  assert.ok(z);
+  assert.equal(z.lead, '0-2秒。');
+  assert.equal(z.subs.length, 2);
+  assert.equal(Zoned.of(['镜头1：', ...SHOT], true).lead, '');
+});
+
+test('这一镜在文件里是哪几行：开头写了秒数的，秒数接在「镜头N：」后面', () => {
+  assert.deepEqual(Zoned.shotLines('1', TAGGED).slice(0, 2), ['镜头1：0-2秒，首帧参考@图片2。', SHOT[0]]);
+  assert.deepEqual(Zoned.shotLines('2', SHOT).slice(0, 2), ['镜头2：', SHOT[0]]);
+});
+
+test('pe 稿里开头写了秒数的分区镜头：没改原样写回；改了一栏，秒数还在「镜头N：」那一行', () => {
+  const d = parse(TAG_DOC);
+  assert.deepEqual(d.shots[0].lines, TAGGED);
+  assert.equal(serialize(d), TAG_DOC);
+  d.shots[0].lines = [...TAGGED.slice(0, -1), '切点：别处切。'];
+  const out = serialize(d);
+  assert.ok(out.includes(EOL + '镜头1：0-2秒，首帧参考@图片2。' + EOL + SHOT[0] + EOL), '秒数被挤到了下一行');
+  assert.equal(out.replace('切点：别处切。', SHOT[SHOT.length - 1]), TAG_DOC);
+});
+
+test('秒数改了、新加一镜、原来没写秒数的加上：秒数都接在「镜头N：」后面', () => {
+  const d = parse(TAG_DOC);
+  d.shots[1].lines = ['2-6秒。', ...SHOT.slice(0, 5)];
+  d.shots.push({ no: '3', title: '', lines: ['6-8秒。', ...SHOT.slice(0, 5)] });
+  const out = serialize(d);
+  assert.ok(out.includes(EOL + '镜头2：2-6秒。' + EOL + SHOT[0]));
+  assert.ok(out.includes(EOL + '镜头3：6-8秒。' + EOL + SHOT[0]));
+  assert.deepEqual(parse(out).shots.map(s => Zoned.of(s.lines).lead), ['0-2秒，首帧参考@图片2。', '2-6秒。', '6-8秒。']);
+  const z = parse(ZONED_DOC);
+  z.shots[0].lines = ['0-2秒。', ...SHOT];
+  assert.ok(serialize(z).includes(EOL + '镜头1：0-2秒。' + EOL + SHOT[0] + EOL));
+});
+
+test('白模那种稿改了一栏再存：白模的秒数校对照旧过', () => {
+  const B = require('../公用/白模关键帧写法.js');
+  const d = parse(TAG_DOC);
+  d.shots[0].lines = [...TAGGED.slice(0, -1), '切点：别处切。'];
+  assert.deepEqual(B.check(B.shots(serialize(d)), 0), []);
+});

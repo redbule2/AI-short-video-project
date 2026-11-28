@@ -712,6 +712,35 @@ async function run() {
       await saveNow();
       assert(textAt(pePath).includes('镜头2：\n' + pasted + '\n\n声音包括'), '分好的没照一栏一行存');
     });
+    // 白模那种稿（11-27）：每一镜开头写几秒到几秒、参考哪张，接在「镜头N：」后面，下面再一栏一行
+    const bmText = peText.replace('【事件脚本】', '【参考素材职责】\n以@视频1作为整支视频唯一的运镜、镜头节奏、景别变化、主体运动轨迹和镜头调度参考，严格保持@视频1的镜头顺序、切点、机位变化、运动方式和节奏，不改变镜头结构，不新增镜头。\n\n【事件脚本】')
+      .replace('镜头1：\n', '镜头1：0-2秒。\n').replace('镜头2：\n', '镜头2：2-5秒，开场参考@图片3。\n');
+    await check('白模那种稿（11-27）：「镜头1：0-2秒。」下面一栏一行的镜头照样一栏一个框，秒数单独一格；改一栏存回去秒数还在镜头那一行；秒数写错了标红', async () => {
+      reset(); put(pePath, bmText); peSource = peSource || await productionSource(peName);
+      await openEditor(peSource); await sleep(900);
+      assert(!requestLog.some(line => line.startsWith('POST ') || line.startsWith('PUT ')), '仅打开就写了文件');
+      assert(frame.contentDocument.querySelectorAll('.p-shot .zone').length === 2, '带秒数的镜头没摆成一栏一个小框');
+      assert(zbox(0, '秒数').value === '0-2秒。' && zbox(1, '秒数').value === '2-5秒，开场参考@图片3。' && zbox(0, '机位/景别/角度').value === '中景，平视。', '秒数或栏里的字不对');
+      assert(evalIn('activeText()') === bmText, '没改就拼不回原文');
+      typeIn(zbox(0, '镜头', 1), '慢慢推近到老李脸上。'); await saveNow();
+      assert(textAt(pePath) === bmText.replace('镜头：慢慢推近。', '镜头：慢慢推近到老李脸上。'), '改一栏把秒数挤下去了，或者动了别的字');
+      typeIn(zbox(1, '秒数'), '两秒');
+      assert(zbox(1, '秒数').closest('.zf').classList.contains('bad'), '秒数写错了没标红');
+      typeIn(zbox(1, '秒数'), '2-6秒。'); await saveNow();
+      assert(!zbox(1, '秒数').closest('.zf').classList.contains('bad') && textAt(pePath).includes('\n镜头2：2-6秒。\n机位/景别/角度：近景，门口。'), '改了秒数没接在镜头那一行');
+    });
+    await check('白模那种稿：AI 批注照抄了「镜头2：2-5秒……」整行，批注挂在镜头2，照改改在秒数那一格，撤回找得回', async () => {
+      reset(); put(pePath, bmText);
+      put(pePath.replace(/\.txt$/, '_AI批注.md'), ['总评：试一条。', '', '## 1', '- 位置：镜头2', '- 级别：要改', '- 类别：写法', '- 原文：镜头2：2-5秒，开场参考@图片3。', '- 批注：秒数照白模。', '- 原因：试验。', '- 改成：镜头2：2-6秒，开场参考@图片3。', ''].join('\n'));
+      await openEditor(peSource);
+      const note = () => frame.contentDocument.querySelector('.ainote');
+      await waitFor(() => note(), '批注没摆出来');
+      assert(note().closest('.p-shot') === cardAt(1), '批注没挂在镜头2');
+      clickText(note(), '照改');
+      assert(zbox(1, '秒数').value === '2-6秒，开场参考@图片3。' && zbox(1, '机位/景别/角度').value === '近景，门口。', '照改没改在秒数那一格');
+      clickText(note(), '撤回');
+      assert(zbox(1, '秒数').value === '2-5秒，开场参考@图片3。', '撤回没找回秒数那一格');
+    });
     await check('拨「合并｜分区」：另一种没写好不换；都写好了整条换、记下写法、原来那一版进历史记录；拨回来一字不差', async () => {
       reset(); put(pePath, peText); await openEditor(peSource);
       evalIn('window.confirm = () => false');

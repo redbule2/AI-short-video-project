@@ -18,6 +18,10 @@
 .zf .wr-bg, .zf .wr-ta { padding: 3px 10px; font: 14.5px/1.8 var(--serif); }
 .zf .wr:has(.wr-ta:placeholder-shown) { border-style: dashed; background: var(--card); }
 .zf .wr-ta::placeholder { font: 13px/1.95 var(--sans); }
+/* 白模那种稿每一镜开头的秒数（接在「镜头N：」后面，11-27）：和下面几栏隔一道虚线；写的不是「0-2秒。」这样的标红 */
+.zlead { margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px dashed var(--line-2); }
+.zlead.bad .wr { border-color: var(--zhu-line); background: var(--zhu-soft); }
+.zlead.bad .zk { color: var(--zhu); }
 .zsub { margin: 10px 0 0; padding: 6px 12px 8px 10px; border-left: 3px solid var(--qing-line); border-radius: 8px; background: rgb(from var(--qing) r g b / .035); }
 .zsub-h { display: flex; align-items: center; gap: 10px; margin: 0 0 2px; }
 .zsub-n { font: 600 13.5px/1.6 var(--kai); letter-spacing: .2em; color: var(--qing); }

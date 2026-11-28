@@ -11,10 +11,11 @@
 (function (root, factory) {
   'use strict';
   const node = typeof module === 'object' && module.exports;
-  const api = factory(node ? require('./核心.js') : root.Core);   // 网页里要先引 核心.js
+  const bm = node ? () => { try { return require('./白模关键帧写法.js'); } catch (e) { return null; } } : () => root.BmKey;   // 用到时才找：网页里它引在后面
+  const api = factory(node ? require('./核心.js') : root.Core, bm);   // 网页里要先引 核心.js
   if (node) module.exports = api;
   else root.PromptDraft = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Core) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Core, bmKey) {
   'use strict';
   if (!Core) throw new Error('写稿状态.js 要先引 核心.js');
 
@@ -213,25 +214,28 @@
   }
 
   // pe 稿一镜一行「镜头1：正文」；改过的镜头整镜重写，镜头后面原有的空行留着。
-  // 分区写法的一镜「镜头1：」独占一行，下面一栏一行，后面空一行（2026-11-20）
+  // 分区写法的一镜「镜头1：」独占一行，下面一栏一行，后面空一行（2026-11-20）；开头写了秒数的，秒数接在「镜头1：」后面（11-27）
   function renderPeShot(shot, eol) {
     const value = shotValue(shot, true), source = shot._source, zoned = isZoned(value.lines);
+    const ls = cleanLines(value.lines), lead = zoned ? leadOf(ls) : '', rest = lead ? ls.slice(1) : value.lines;
     if (!source || !Array.isArray(source.tokens) || !source.tokens.length)
-      return zoned ? '镜头' + value.no + '：' + eol + value.lines.join(eol) + eol + eol : '镜头' + value.no + '：' + value.lines.join(eol) + eol;
+      return zoned ? '镜头' + value.no + '：' + lead + eol + rest.join(eol) + eol + eol : '镜头' + value.no + '：' + value.lines.join(eol) + eol;
     if (equal(source.value, value)) return source.raw;
     const tokens = source.tokens;
     let end = tokens.length;
     while (end > 1 && !tokens[end - 1].text.trim()) end--;
     const m = /^(\s*镜头\s*)[0-9０-９]+(\s*[｜|：:]?\s*)/.exec(tokens[0].text), trailing = /\s*$/.exec(tokens[end - 1].text)[0];
     const head = m ? m[1] + value.no + (m[2].trim() ? m[2] : '：') : '镜头' + value.no + '：';
-    if (zoned) return head.trimEnd() + eol + value.lines.join(eol) + eol + (rawOf(tokens.slice(end)) || eol);
+    if (zoned) return (lead ? head + lead : head.trimEnd()) + eol + rest.join(eol) + eol + (rawOf(tokens.slice(end)) || eol);
     return head + value.lines.join(eol) + (value.lines.length ? trailing : '') + (tokens[end - 1].eol || (end < tokens.length ? eol : '')) + rawOf(tokens.slice(end));
   }
 
   /* ---------- 分区写法的一镜（2026-11-20 他定：分镜可以照分区写法写，素材这些照 pe 不变） ----------
      「镜头N：」下面一栏一行：机位/景别/角度、本镜调用、画面构图、环境音、进入状态；小节一、小节二……各四栏：动作/表情、音效、镜头、台词；
      最后退出状态、切点。栏名就是 核心.js 七分区稿分镜那一套（PROMPT_SHOT_HEAD、PROMPT_SUB、PROMPT_SHOT_TAIL、RE_SUB）。
-     写稿页一栏一个框；读成栏再写回来和原来一字不差才算标准的样子（zonedOf 给 null 的照旧一镜一个框写，页面不替人改字） */
+     写稿页一栏一个框；读成栏再写回来和原来一字不差才算标准的样子（zonedOf 给 null 的照旧一镜一个框写，页面不替人改字）。
+     白模那种稿（公用/白模关键帧写法.js）每一镜开头写几秒到几秒、参考哪张，接在「镜头N：」后面：「镜头1：0-2秒，首帧参考@图片2。」下面再一栏一行（2026-11-27），
+     这一句读成 lead，写回去还在「镜头N：」那一行 */
   const ZONE_HEAD = Core.PROMPT_SHOT_HEAD, ZONE_SUB = Core.PROMPT_SUB, ZONE_TAIL = Core.PROMPT_SHOT_TAIL, RE_ZONE_SUB = Core.RE_SUB;
   const ZONE_ALL = [...ZONE_HEAD, ...ZONE_SUB, ...ZONE_TAIL];
   const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
@@ -239,23 +243,27 @@
   const zoneField = line => { const f = labelOf(String(line).trim()); return f && ZONE_ALL.includes(f.label) ? { k: f.label, v: f.value.trim() } : null; };
   const cleanLines = lines => strings(lines).map(l => l.trim()).filter(Boolean);
   const blankBox = keys => Object.fromEntries(keys.map(k => [k, '']));
-  /* 这一镜是不是分区写法：有「小节N」一行，或者第一行是开头那几栏 */
+  /* 一镜的头一行整行就是白模那句秒数、后面还有字：给这一行；不是给 ''（ls：cleanLines 过的） */
+  const tagLine = l => { const B = bmKey(), t = B && l ? B.tagOf(l) : null; return !!t && t.len >= l.length; };
+  const leadOf = ls => ls.length > 1 && tagLine(ls[0]) ? ls[0] : '';
+  /* 这一镜是不是分区写法：有「小节N」一行，或者第一行（开头写了秒数的，秒数后面那行）是开头那几栏 */
   function isZoned(lines) {
     const ls = cleanLines(lines);
     if (!ls.length) return false;
     if (ls.some(l => RE_ZONE_SUB.test(l))) return true;
-    const f = zoneField(ls[0]);
+    const f = zoneField(ls[leadOf(ls) ? 1 : 0]);
     return !!f && ZONE_HEAD.includes(f.k);
   }
-  /* 读成栏：{ head: {栏: 字}, subs: [{ name: '小节一', f: {栏: 字} }], tail: {栏: 字} }。一栏写了几行，字里用 \n 隔开。
-     loose：贴进来的字照能认的认（开头一行「镜头N：」不要），认不全不算错；不 loose 的要写回来一字不差，不然给 null */
+  /* 读成栏：{ lead: 开头那句秒数, head: {栏: 字}, subs: [{ name: '小节一', f: {栏: 字} }], tail: {栏: 字} }。一栏写了几行，字里用 \n 隔开。
+     loose：贴进来的字照能认的认（开头一行「镜头N：」不要，「镜头N：0-2秒。」留下秒数），认不全不算错；不 loose 的要写回来一字不差，不然给 null */
   function zonedOf(lines, loose) {
     let ls = cleanLines(lines);
-    if (loose) ls = ls.filter((l, i) => i || !/^镜头\s*[0-9０-９]+\s*([｜|：:]\s*)?$/.test(l));
-    if (!loose && !isZoned(ls)) return null;
-    const z = { head: blankBox(ZONE_HEAD), subs: [], tail: blankBox(ZONE_TAIL) }, seen = new Set();
+    if (loose && ls.length) { const m = /^镜头\s*[0-9０-９]+\s*(?:[｜|：:]\s*)?(.*)$/.exec(ls[0]); if (m) ls = m[1] ? [m[1], ...ls.slice(1)] : ls.slice(1); }
+    const lead = leadOf(ls), body = lead ? ls.slice(1) : ls;
+    if (!loose && !isZoned(body)) return null;
+    const z = { lead, head: blankBox(ZONE_HEAD), subs: [], tail: blankBox(ZONE_TAIL) }, seen = new Set();
     let part = 'head', at = null, got = 0;
-    for (const l of ls) {
+    for (const l of body) {
       if (RE_ZONE_SUB.test(l)) {
         if (part === 'tail' && !loose) return null;
         z.subs.push({ name: l, f: blankBox(ZONE_SUB) }); part = 'sub'; at = null; continue;
@@ -276,9 +284,10 @@
     if (loose) return got >= 2 ? z : null;
     return equal(zonedLines(z), ls) ? z : null;
   }
-  /* 栏 → 一行一行（空栏不写；小节没起名的照先后叫「小节一」……） */
+  /* 栏 → 一行一行（空栏不写；小节没起名的照先后叫「小节一」……；开头那句秒数只占一行） */
   function zonedLines(z) {
-    const out = [];
+    const out = [], lead = String((z && z.lead) || '').split(/\r\n|\n|\r/).map(x => x.trim()).join('');
+    if (lead) out.push(lead);
     const put = (box, keys) => {
       for (const k of keys) {
         const v = String((box || {})[k] || '').split(/\r\n|\n|\r/).map(x => x.trim()).filter(Boolean);
@@ -290,10 +299,10 @@
     put(z.tail, ZONE_TAIL);
     return out;
   }
-  /* 这一镜在文件里是哪几行（批注照「原文＋第几处」对回去要用）：分区写法「镜头N：」独占一行，别的「镜头N：」和第一行连着 */
+  /* 这一镜在文件里是哪几行（批注照「原文＋第几处」对回去要用）：分区写法「镜头N：」独占一行（开头写了秒数的接在这一行），别的「镜头N：」和第一行连着 */
   function peShotLines(no, lines) {
     const ls = cleanLines(lines);
-    if (isZoned(ls)) return ['镜头' + no + '：', ...ls];
+    if (isZoned(ls) && !leadOf(ls)) return ['镜头' + no + '：', ...ls];
     return ls.length ? ['镜头' + no + '：' + ls[0], ...ls.slice(1)] : ['镜头' + no + '：'];
   }
   /* 一镜正文的指纹：另一种写法是照哪一版写的（对不上就是「旧了」）。页面和本机服务一个算法 */
@@ -303,7 +312,7 @@
     for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 0x01000193) >>> 0; }
     return x.toString(16).padStart(8, '0');
   }
-  const ZONED = Object.freeze({ HEAD: ZONE_HEAD, SUB: ZONE_SUB, TAIL: ZONE_TAIL, isZoned, of: zonedOf, lines: zonedLines, subName, shotLines: peShotLines, key: linesKey });
+  const ZONED = Object.freeze({ HEAD: ZONE_HEAD, SUB: ZONE_SUB, TAIL: ZONE_TAIL, isZoned, isLead: l => tagLine(String(l || '').trim()), of: zonedOf, lines: zonedLines, subName, shotLines: peShotLines, key: linesKey });
 
   function changed(doc, key, source) {
     const now = contentOf(doc);
