@@ -74,7 +74,7 @@ function modeControls() {   // 摆在左栏最上面（2026-11-15）；说明收
     h('div', { class: 'mode-tabs', role: 'tablist', 'aria-label': '分镜写法', title: '只换分镜的写法；生成目标、素材等其他几块两种写法共用' },
       h('button', { id: 'modeStructured', class: 'mini-b', role: 'tab', onclick: () => switchMode('分镜') }, '分镜模式'),
       h('button', { id: 'modeFree', class: 'mini-b', role: 'tab', onclick: () => switchMode('自由') }, '自由模式')),
-    h('button', { id: 'importStructured', class: 'mini-b', title: '把分镜模式里各镜的文字接到自由稿后面', onclick: () => { const ta = $('#freeText'); typeInto(ta, ta.value.length, ta.value.length, (ta.value ? '\n\n' : '') + PromptDraft.shotText(collect())); } }, '带入分镜文字'));
+    h('button', { id: 'importStructured', class: 'mini-b', 'data-ins': '', title: '把分镜模式里各镜的文字接到自由稿后面', onclick: () => { const ta = $('#freeText'); typeInto(ta, ta.value.length, ta.value.length, (ta.value ? '\n\n' : '') + PromptDraft.shotText(collect())); } }, '带入分镜文字'));
 }
 function renderFree() {
   const wr = writer('free', 12, window.FreeDraft && FreeDraft.is() ? FreeDraft.HINT : isPe() ? '在这里自由写这一条的戏：谁做什么、说什么，先后照剧本来，一大段也行。\n\n写好点上面「交给 AI 写完」：AI 拆成一镜一镜，生成目标、素材这些一起写好。' : '在这里自由写分镜……\n\n可以写一整段，也可以自己分行、分镜。\n素材、基础设定等统一使用上方的设置。', FREE);
@@ -100,12 +100,14 @@ let switchingMode = false;
 async function switchMode(mode) {
   if (!READY || switchingMode || mode === MODE) return;
   if (WHOLE && mode === '分镜') return toast('这份稿是整页写的老格式，认不出分区：只能照原样整页改');
+  const look = !!(window.Filmed && Filmed.on());   // 出过片锁着（公用/写稿出过片.js）：只换着看，不存、不记恢复草稿（11-28 他说「应该可以切，至少不能改而已」）
   switchingMode = true;
   try {
-    if (!await save()) return;
+    if (!look && !await save()) return;
     DOC = collect(); if (MODE === '自由') FREE = freeText();
     MODE = mode; LASTF = null; LAST = null;
-    closeAt(); renderShotEditor(); setAsk(); paintMarks(); renderNotes(); touch(); await save();
+    closeAt(); renderShotEditor(); setAsk(); paintMarks(); renderNotes();
+    if (!look) { touch(); await save(); }
   } finally { switchingMode = false; }
 }
 function selectShot(id) {

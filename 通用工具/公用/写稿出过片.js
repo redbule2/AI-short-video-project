@@ -1,6 +1,7 @@
 /* 写稿页：出过片的提示词锁住（2026-11-22 他定：「已经出片的提示词不能改，只能新增提示词」）。
    打开时问本机服务（/api/filmed，.agents/skills/annotate-live/filmed.js）这一版出没出过片。出过片的这一页锁着：能看、能翻，不能改字、挂图、交给 AI；
    看图照常（11-24 他说「放开看图」）：右栏点图、钉住照常，插入、挂上的钮藏起来；正文里点 @图片N 小牌子、按住 Ctrl 点字里的 @图片N 看大图，停在上面出小图（relay）。
+   分镜模式、自由模式照常切（11-28 他说「应该可以切，至少不能改而已」）：只换着看，不存（写稿交互.js 的 switchMode）。
    顶上一条说出了哪几条样片。点「另存成「X_改N」」（2026-11-23 晚他定：另存不看审片、批注）：这一页放开，照这一版接着改；
      改了提示词或素材，头一回存就另存成下一版（POST /api/filmed），这一页换成新的一版接着写（写稿改镜头.js 的 retarget，不重开）。原稿、样片不动。
      提示词、素材都没变的不存（本机服务比，回 422）：回到流水线也不会多出一版。还没存成以前，交给 AI 的几样等存成了再交；请 AI 批、交给 AI 改、加减镜头关着。
@@ -13,10 +14,10 @@
      made（另存成了：换成新的一版）、miss（另存没成）、paint（每秒）、hit（存稿撞上 423）、done（任务做完，换到另存的那一版给 true） */
 (function () {
   'use strict';
-  const S = { f: null, pend: '', shown: '', base: '' };   // f：服务给的这一版 { 出过片, 片, 历史, 在出, 下一版, 最新, 不能另存, 批注 }；pend：正在另存成哪一版（还没存成）；shown：流水线顶上那一行写的哪一版；base：点另存那一刻的写稿资料（JSON）
+  const S = { f: null, pend: '', shown: '', base: '', ro: false };   // f：服务给的这一版 { 出过片, 片, 历史, 在出, 下一版, 最新, 不能另存, 批注 }；pend：正在另存成哪一版（还没存成）；shown：流水线顶上那一行写的哪一版；base：点另存那一刻的写稿资料（JSON）；ro：上回摆的锁没锁
   const KINDS = ['按批注改提示词', '照审片批注另存'], FORK_V = 25;   // KINDS：做完会另存成下一版的任务；FORK_V：本机服务第 25 版起带着改好的字另存（filmed.js）
   const NOTE_KEY = 'xiegao:filmed-note';   // 另存好了换页以后，在新的一版上说一句
-  const LOCK = ['#sheet', '#editor-mode', '#pane-ai', '#pane-lint', '#pane-shots'], OFF = ['#askAll', '#sendNotes'];   // 资产栏不锁：插入、挂上的钮带 data-ins，锁着时藏起来（mark），写稿页 insertFromRail 也拦
+  const LOCK = ['#sheet', '#pane-ai', '#pane-lint', '#pane-shots'], OFF = ['#askAll', '#sendNotes'];   // 资产栏不锁：插入、挂上的钮带 data-ins，锁着时藏起来（mark），写稿页 insertFromRail 也拦；左上角换写法的 #editor-mode 不锁（「带入分镜文字」带 data-ins）
   const HOLD = ['#pane-shots'];   // 另存还没存成：加减镜头（要改名字）存成了再做；OFF 那两个也关着
   const segNo = () => SEGDIR.replace(/^第|段$/g, '');
   const me = () => STEM + '.txt';
@@ -29,7 +30,11 @@
     for (const s of OFF) { const b = $(s); if (b && !b.disabled) b.disabled = true; }
   }
   const unlock = list => { for (const s of list) { const el = $(s); if (el && el.inert) el.inert = false; } };
-  const mark = () => { const b = document.body; if (b) b.classList.toggle('filmed-ro', on()); };   // 锁着：藏起插入、挂上的钮
+  const mark = () => {   // 锁着：藏起插入、挂上的钮；锁上、放开的那一下「交给 AI 写完」跟着重摆（锁着灰掉，写稿写完.js）
+    const ro = on(), b = document.body;
+    if (b) b.classList.toggle('filmed-ro', ro);
+    if (ro !== S.ro) { S.ro = ro; Finish.paint(); }
+  };
   let mo = null;
   function watch() {
     if (mo || typeof MutationObserver !== 'function') return;

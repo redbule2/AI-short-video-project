@@ -17,8 +17,8 @@ const Core = require('../公用/核心.js');
 const KIND = '照审片批注另存';
 const OPEN = '项目/试/提示词/第1段/11.txt';
 const BASE = { 名: '11.txt', 出过片: true, 片: ['11.mp4'], 历史: [], 在出: false, 下一版: '11_改1.txt', 最新: '11.txt', 不能另存: '', 批注: [] };
-const LOCK = ['#sheet', '#editor-mode', '#pane-ai', '#pane-lint', '#pane-shots'], OFF = ['#askAll', '#sendNotes'];
-const FREE = ['#pane-assets'];   // 锁着也不锁：资产栏照常点图、钉住
+const LOCK = ['#sheet', '#pane-ai', '#pane-lint', '#pane-shots'], OFF = ['#askAll', '#sendNotes'];
+const FREE = ['#pane-assets', '#editor-mode'];   // 锁着也不锁：资产栏照常点图、钉住；左上角分镜模式、自由模式照常切着看（11-28）
 function page(f, { svc = 25, live = [], hash = '' } = {}) {
   const els = new Map(), locks = new Map(), store = new Map(), cur = { f, post: null };
   const calls = { toast: [], status: [], fetch: [], retarget: [], retitle: [], recover: 0, ask: 0, send: 0, fin: 0 };
@@ -193,6 +193,80 @@ test('锁着能看图：正文里点、停在图上的这一下转给那张图�
   e = ev('click', 10, 70);
   click(e);
   assert.equal(got.length, n); assert.equal(e.stopped, 0);
+});
+
+/* 11-28 他说「为什么不能切换自由模式，应该可以切，至少不能改而已」：左上角两种写法锁着也能切，只换着看 */
+test('锁着能切分镜模式、自由模式：左上角不锁，点了另存、另存成了也不锁；「带入分镜文字」带 data-ins（锁着藏起来）', async () => {
+  const s = page(BASE);
+  await s.F.init();
+  assert.equal(s.locks.get('#editor-mode').inert, false);
+  assert.equal(s.locks.get('#sheet').inert, true);   // 字照旧改不了
+  s.F.paint();
+  assert.equal(s.locks.get('#editor-mode').inert, false);
+  s.btn().attrs.onclick();
+  assert.equal(s.locks.get('#editor-mode').inert, false);
+  s.F.made({ 名: '11_改1.txt' });
+  assert.equal(s.locks.get('#editor-mode').inert, false);
+  assert.match(fs.readFileSync(SAVE_FILE, 'utf8'), /id: 'importStructured', class: 'mini-b', 'data-ins': ''/);
+});
+test('锁上、放开的那一下重摆「交给 AI 写完」（锁着灰掉）；每秒的 paint 没变不重摆', async () => {
+  const s = page(BASE);
+  await s.F.init();
+  assert.equal(s.calls.fin, 1);
+  s.F.paint(); s.F.paint();
+  assert.equal(s.calls.fin, 1);
+  s.btn().attrs.onclick();   // 点另存：放开
+  assert.equal(s.calls.fin, 2);
+  const t = page({ ...BASE, 出过片: false, 片: [], 下一版: '' });   // 没出过片的：不管
+  await t.F.init();
+  assert.equal(t.calls.fin, 0);
+});
+test('交给 AI 写完（公用/写稿写完.js）：出过片锁着灰掉，换到自由模式也不亮；放开了照常亮', async () => {
+  let locked = true;
+  const el = () => { const set = new Set(); return { inert: false, disabled: false, title: '', dataset: {}, has: c => set.has(c), classList: { toggle: (c, on) => { if (on) set.add(c); else set.delete(c); } }, replaceChildren() {} }; };
+  const els = { '#sheet': el(), '#editor-mode': el(), '#sendNotes': el(), '#finBtn': el() };
+  const box = {
+    $: q => els[q] || null, h: () => ({}), setAsk() {}, JOBS: { live: [] }, READY: true, RECOVERY_PENDING: false, MODE: '自由', DOC: { shotsPre: [], event: '', keep: '', basic: [] },
+    PromptDraft: { isLook: () => false }, FLOW: null, Core: { isPF: () => false, scriptFinal: () => true }, SEGDIR: '第1段', STEM: '11', PJ: '试', HOME: 'h', BOM: /^\uFEFF/,
+    FS: { text: async () => ({ text: JSON.stringify({ 场: [{ 段: '1', 剧本定稿: 1 }] }) }), stat: async () => ({ mtime: 0 }) },
+    Filmed: { on: () => locked },
+  };
+  box.window = box;
+  vm.createContext(box);
+  const FIN_FILE = path.join(__dirname, '..', '公用', '写稿写完.js');
+  vm.runInContext(fs.readFileSync(FIN_FILE, 'utf8'), box, { filename: FIN_FILE });
+  const b = els['#finBtn'];
+  await box.Finish.init();
+  assert.equal(b.disabled, true); assert.equal(b.has('dian'), false);
+  locked = false;   // 点了另存
+  box.Finish.paint();
+  assert.equal(b.disabled, false); assert.equal(b.has('dian'), true);
+});
+function switcher(locked) {   // 写稿交互.js 的 switchMode：锁着的只换着看
+  const calls = { save: 0, touch: 0, render: 0, toast: [] };
+  const box = { READY: true, MODE: '分镜', DOC: { shots: [] }, FREE: '', LASTF: 1, LAST: 1, Filmed: { on: () => locked, pending: () => '' } };
+  box.window = box;
+  vm.createContext(box);
+  vm.runInContext(fs.readFileSync(SAVE_FILE, 'utf8'), box, { filename: SAVE_FILE });
+  Object.assign(box, {   // 写稿交互.js 自己也有 renderShotEditor：跑完再换成记一笔
+    save: async () => { calls.save++; return true; }, touch: () => { calls.touch++; }, renderShotEditor: () => { calls.render++; },
+    collect: () => box.DOC, freeText: () => '自由稿的字', closeAt() {}, setAsk() {}, paintMarks() {}, renderNotes() {}, toast: t => calls.toast.push(t),
+  });
+  return { box, calls };
+}
+test('切写法：锁着的只换着看（不存、不记恢复草稿）；没锁的照旧先存、切完再存', async () => {
+  const look = switcher(true);
+  await look.box.switchMode('自由');
+  assert.equal(look.box.MODE, '自由');
+  assert.equal(look.calls.render, 1);
+  assert.equal(look.calls.save, 0); assert.equal(look.calls.touch, 0);
+  await look.box.switchMode('分镜');   // 切回来：自由稿的字记着，照旧不存
+  assert.equal(look.box.MODE, '分镜'); assert.equal(look.box.FREE, '自由稿的字');
+  assert.equal(look.calls.render, 2); assert.equal(look.calls.save, 0); assert.equal(look.calls.touch, 0);
+  const edit = switcher(false);
+  await edit.box.switchMode('自由');
+  assert.equal(edit.box.MODE, '自由');
+  assert.equal(edit.calls.save, 2); assert.equal(edit.calls.touch, 1);
 });
 
 test('写稿页：插入、挂上的钮都带 data-ins（锁着藏起来），看图那一格的「插入」也带；insertFromRail 锁着拦下', () => {

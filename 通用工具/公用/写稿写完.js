@@ -46,7 +46,7 @@
     const send = $('#sendNotes'); if (send) send.disabled = on;
     const b = $('#finBtn');
     if (!b) return;
-    b.disabled = !READY || on || !S.fin;
+    b.disabled = !READY || on || !S.fin || !!(window.Filmed && Filmed.on());   // 出过片锁着只能看（公用/写稿出过片.js）：换到自由模式也别亮
     b.classList.toggle('dian', !b.disabled && !!DOC && (MODE === '自由' || loose(DOC) || !doneOf(DOC)));   // 你写好了、AI 那几块还空着（或者还有没拆的一段）：这一步就该点它
     b.title = on ? 'AI 在写完：进度和「停掉」在左下角。写好整页换上；这时候先别改，要改先点「停掉」'
       : !S.fin ? whyNot() : (pfSeg() ? 'AI 照镜头表、你写的初步剧本和这一段的资产，把这几镜拆好、写完' : 'AI 照定稿的剧本和这一段的资产，把你写的事件脚本拆成一镜一镜、扩写（已经一镜一镜的不动），再写生成目标、素材、基础设定这几块。写过的，AI 先看要不要改，对得上一个字不动');
