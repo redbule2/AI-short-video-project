@@ -185,6 +185,7 @@ function reportConflict(message) {
 }
 async function saveEditor() {
   if (window.Filmed && Filmed.on()) return true;   // 出过片的锁着（公用/写稿出过片.js）：不存，也不挡着离开
+  if (GONE) return goneSave();   // 这一条不在原处了：不再存
   if (!READY || CONFLICT || RECOVERY_PENDING) return false;
   if (PULLING) { clearTimeout(ST); ST = setTimeout(save, 300); return false; }
   if (SAVE_PROMISE) { AGAIN = true; return SAVE_PROMISE; }
@@ -220,6 +221,7 @@ async function saveEditor() {
         setStatus(dirty() ? '正在保存…' : savedText());
         AGAIN = AGAIN || VER !== version;
       } catch (e) {
+        if (await goneCheck()) { ok = goneSave(); break; }   // 存不上是因为这一条不在原处了：不再试
         SAVE_RETRY = true;
         rememberDraft();
         const message = e.message === 'Failed to fetch' ? '暂时连不上本机保存服务，恢复后会自动重试' : e.message;
@@ -231,20 +233,64 @@ async function saveEditor() {
   })();
   try { return await SAVE_PROMISE; } finally { SAVE_PROMISE = null; }
 }
+/* 这一条不在原处了（别处把它挪进了历史记录、合并进了别的稿、改了名），这一页存不回去了。
+   11-28：6.txt 合并进 6-8.txt、挪进了历史记录，开着的写稿页一存就报「找不到文件」，「回到流水线」也一直拦着回不去。
+   存不上时问一回服务：文件夹里真没有它了才算，服务问不到的当是断了一下。不在了：顶上说清挪去了哪，不再存、不再试 */
+let GONE = '', DRAFT_AT = '';   // DRAFT_AT：恢复草稿记在哪一条名下（写稿页的 draftKey），空的就是打开的这一条
+async function goneCheck() {
+  let names = [];
+  try { names = (await window.Base.FS.list(DIR)).map(x => x.name); }
+  catch (e) { if (e.message !== '没有这个文件') return false; }   // 整段的文件夹都不在了也算
+  if (names.includes(PROMPT[PROMPT.length - 1])) return false;
+  const to = (await FS.list(HIST)).map(x => x.name).filter(n => n.startsWith(STEM + '__') && /\.txt$/i.test(n)).sort().pop();
+  GONE = '这一条已经不在了：' + (to ? '挪进了历史记录（' + to + '）' : '挪走了，或者改了名') + '，这里改的存不回去';
+  followDraft(to ? [...HIST.slice(1), to].join('/') : OPENPATH + '__不在了' + Date.now());
+  SAVE_RETRY = false;
+  return true;
+}
+/* 恢复草稿跟着稿子走：挪进历史记录的，记到历史记录那一份名下；不知道挪去哪的，另起一个名。
+   原处以后再有同名的新稿，不把这一份当成新稿没存上的字（11-28 晚：旧 6.txt 挪走后留的草稿，同名的新 6.txt 一打开就问要不要恢复） */
+function followDraft(at) {
+  const from = draftKey();
+  DRAFT_AT = at;
+  try {
+    const v = localStorage.getItem(from);
+    if (v != null && draftKey() !== from) { localStorage.setItem(draftKey(), v); localStorage.removeItem(from); }
+  } catch (e) { /* 浏览器存不了：留在原处 */ }
+}
+/* 写稿资料那几样（EDITOR_KEYS）两份一样不一样。挂图空的和没写算一样：老的写稿资料没这一项，页面一读就补上空的 */
+const sameEditor = (a, b) => EDITOR_KEYS.every(k => { const none = k === '挂图' ? {} : null; return JSON.stringify(a[k] ?? none) === JSON.stringify(b[k] ?? none); });
+/* 不在原处了：不存。页面上的和读进来时一样（没改什么）算存好了、不挡着离开，恢复草稿也清掉；改了的回 false，流水线问一句 */
+function goneSave() {
+  setStatus(GONE, true);
+  if (activeText() !== LASTTEXT || !sameEditor(editorSnapshot(), BASE_EDITOR)) return false;
+  SAVEDVER = VER;
+  try { localStorage.removeItem(draftKey()); } catch (e) { /* 不要紧 */ }
+  return true;
+}
+/* 流水线要走开（回到流水线、点页头去别处，流水线.js 的 openWrite）：先存。存好了、没有要存的回 ''；
+   存不上回一句话（为什么、回去会怎样），流水线照它问一句「回去还是留下」（11-28：原来存不上就一直拦着） */
+async function leaveCheck() {
+  if (!READY || await save()) return '';   // 没打开好（稿子读不出来）：没有要存的
+  return GONE ? GONE + '。现在回去，改的就不要了。' : '这页上还有没存上的字。现在回去，它们留在这台电脑的浏览器里，下回打开这一条会问你要不要恢复。';
+}
+/* 恢复草稿里的正文：照它记的写法拼出来（看草稿、恢复到页面、比它照的那一版都用这一套） */
+const draftText = s => s.写法 === '自由' ? s.写法范围 === '分镜' ? PromptDraft.withShotText(parsePrompt(s.分镜稿 || ''), s.自由稿 || '') : s.自由稿 || '' : s.分镜稿 || '';
 async function offerRecovery() {
   let recovery;
   try { recovery = JSON.parse(localStorage.getItem(draftKey()) || 'null'); } catch (e) { return; }
   if (!recovery?.editor) return;
-  if (JSON.stringify(recovery.editor) === JSON.stringify(editorSnapshot())) { localStorage.removeItem(draftKey()); return; }
+  const same = JSON.stringify(recovery.editor) === JSON.stringify(editorSnapshot());
+  const untouched = !!recovery.baseEditor && draftText(recovery.editor) === recovery.baseText && sameEditor(recovery.editor, recovery.baseEditor);   // 和它照的那一版一模一样：一个字没改，不算没存上的字（11-28 晚：这样一份被同名的新 6.txt 拿出来问）；老草稿没记 baseEditor 的照旧问
+  if (same || untouched) { localStorage.removeItem(draftKey()); return; }
   RECOVERY_PENDING = true; $('#sheet').inert = true;
   const unlock = () => { RECOVERY_PENDING = false; $('#sheet').inert = false; };
   const bar = h('div', { class: 'save-conflict' }, '发现此前未保存的浏览器草稿。',
-    btn('查看恢复草稿', () => showEditorDialog('浏览器里的恢复草稿', recovery.editor.写法 === '自由' && recovery.editor.写法范围 === '分镜' ? PromptDraft.withShotText(parsePrompt(recovery.editor.分镜稿 || ''), recovery.editor.自由稿 || '') : recovery.editor.写法 === '自由' ? recovery.editor.自由稿 : recovery.editor.分镜稿)),
+    btn('查看恢复草稿', () => showEditorDialog('浏览器里的恢复草稿', draftText(recovery.editor))),
     btn('恢复到页面', () => {
       unlock();
       const s = recovery.editor;
-      const text = s.写法 === '自由' ? s.写法范围 === '分镜' ? PromptDraft.withShotText(parsePrompt(s.分镜稿 || ''), s.自由稿 || '') : s.自由稿 || '' : s.分镜稿 || '';
-      const draft = readEditorDraft(text, s);
+      const draft = readEditorDraft(draftText(s), s);
       MODE = draft.mode; FREE = draft.free; WHOLE = !!draft.whole;
       DOC = hydrateShots(draft.doc, s.镜头信息, false); SIDE.挂图 = { ...SIDE.挂图, ...s.挂图 };
       render(); touch(); bar.remove();

@@ -760,7 +760,7 @@ function openShell(parts, title, extra) {   // extra(close)：顶上那一条里
 }
 const openImage = (file, extra) => openShell(at([F.name, ...file.split('/')]), baseOf(file), extra);
 /* 你来写提示词：把写稿那一页（通用工具/项目管理_写稿试用.html）盖上来。它自己读写文件、自己开 AI 任务（请 AI 批、把批注交给 AI 改）；
-   写完点「回到流水线」，没存的字先存上。
+   写完点「回到流水线」，没存的字先存上；存不上（稿子被挪走了、服务断了……）问一句回去还是留下。
    页头不盖（2026-11-15 他要的：写提示词时也得看得见「AI 用」选的是谁、能换）：从页头下面盖起（wf-write）；
    写稿页交 AI 的活现读页头选的 AI、模型、推理（同一份本机记录）。点页头去别的页、换项目，也先把写稿页存上（SHELL.leave，go、pickProject 里调）。
    hand：你来写的稿（11-19 又能写了），顶上写「接着写」，提醒写好事件脚本点「交给 AI 写完」（11-21）。
@@ -770,13 +770,12 @@ function openWrite(seg, name, hand, fork, look) {
   closePop(); hideHov();
   if (SHELL) SHELL.remove();
   const frame = h('iframe', { class: 'wf-shell-frame', title: '写提示词', src: encodeURI('/通用工具/项目管理_写稿试用.html') + '#open=' + [F.name, '提示词', segName(seg), name].map(encodeURIComponent).join('/') + (fork ? '&fork=1' : '') });
-  const keep = async () => {   // 写稿页没存的字先存上；存不上返回 false，留在写稿页
+  const keep = async () => {   // 写稿页没存的字先存上；存不上问一句，点「留下」返回 false、留在写稿页（11-28：原来一直拦着，稿子被挪走了的永远存不上、回不去）
     if (!frame.contentDocument) return true;   // 写稿页没打开（本机服务那会儿断了，框里是浏览器的出错页、碰不得）：没有要存的字，照样回（11-26）
-    try {
-      const w = frame.contentWindow;
-      if (w && typeof w.save === 'function' && await w.save() === false) { toast('草稿还未保存，请在写稿页处理后再离开', 'err'); return false; }
-    } catch (e) { toast('草稿没存上：' + e.message, 'err'); return false; }
-    return true;
+    let why;
+    try { const w = frame.contentWindow; why = w && typeof w.leaveCheck === 'function' ? await w.leaveCheck() : ''; }   // 写稿页给的话：为什么没存上、回去会怎样（公用/写稿交互.js）
+    catch (e) { why = '草稿没存上：' + e.message + '。现在回去，这一回没存上的字可能就没了。'; }
+    return !why || confirmDlg({ title: '这页还没存上', body: why, ok: '不存了，回去', cancel: '留下', danger: true });
   };
   const close = async () => {
     if (!SHELL) return;

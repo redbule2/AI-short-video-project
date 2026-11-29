@@ -593,7 +593,7 @@ const editorPart = side => Object.fromEntries(EDITOR_KEYS.filter(k => Object.pro
 const newShotId = () => 'shot-' + crypto.randomUUID();
 const freeText = () => { const value = $('#freeText').value; return value === FREE.replace(/\r\n?/g, '\n') ? FREE : FREE.includes('\r\n') ? value.replace(/\n/g, '\r\n') : value; };
 const activeText = () => MODE === '自由' ? (WHOLE ? freeText() : PromptDraft.withShotText(collect(), freeText())) : serialize(collect());   // WHOLE：整页自由写、认不出分区的老稿，照原样存（写稿交互.js）
-const draftKey = () => 'xiegao:recovery:' + OPENPATH;
+const draftKey = () => 'xiegao:recovery:' + (DRAFT_AT || OPENPATH);   // DRAFT_AT：这一条不在了，恢复草稿跟着挪到历史记录那一份名下（写稿交互.js 的 followDraft）
 
 /* ---------- 提示词：读成几区，再照原样写回去 ---------- */
 const splitLabel = Core.splitLabel;   // 「标签：内容」照 核心.js 的认法（和项目管理、写稿状态.js 一套）
@@ -628,7 +628,7 @@ function editorSnapshot() {
 }
 function rememberDraft() {
   if (!READY || RECOVERY_PENDING) return;
-  try { localStorage.setItem(draftKey(), JSON.stringify({ baseText: LASTTEXT, editor: editorSnapshot(), time: Date.now() })); }
+  try { localStorage.setItem(draftKey(), JSON.stringify({ baseText: LASTTEXT, baseEditor: BASE_EDITOR, editor: editorSnapshot(), time: Date.now() })); }   // baseText、baseEditor：照的是存好的哪一版，下回打开和它一样的（一个字没改）不问
   catch (e) { setStatus('浏览器恢复草稿未存上，请保持页面打开并保存', true); }
 }
 
