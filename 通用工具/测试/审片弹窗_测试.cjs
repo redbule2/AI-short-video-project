@@ -244,6 +244,24 @@ test('「已定稿」标签：定稿的那条是这一版出的、还在成片�
   assert.equal(RP.tag([], false, '11-13_改2.mp4'), null);
 });
 
+test('定稿的那一版（11-28 他定：删不了、筛选里单独一栏「已定稿」）：finalHere 和「已定稿」标签同一套', async () => {
+  const { RP, s } = page({ here: { '11-13_改2.mp4': 5, '11-13_改1.mp4': 3, '11-12_改1.mp4': 2 }, hist: { '11-13.mp4': 1 } });
+  const prev = { ...L[1], name: '11-13_改1.txt', old: '11-13_改2.txt' };   // 前几版那一行（提示词.html 的 oldVer）
+  const cur = RP.madeOf(s, L[1], L), pm = RP.madeOf(s, prev, L), same = (e, made) => !!RP.finalHere(s, e, made) === /已定稿/.test(textOf(RP.tag(made, false, RP.finalOf(s, e))));
+  assert.equal(RP.finalHere(s, L[1], cur), '', '还没定稿');
+  await RP.final(s, L[1], '11-13_改2.mp4', true);
+  assert.equal(RP.finalHere(s, L[1], cur), '11-13_改2.mp4');
+  assert.equal(RP.finalHere(s, prev, pm), '', '定稿的是改2 出的：改1 那一行照旧算已出片');
+  assert.equal(RP.finalHere(s, L[0], RP.madeOf(s, L[0], L)), '', '别的提示词不受影响');
+  assert.ok(same(L[1], cur) && same(prev, pm));
+  await RP.final(s, L[1], '11-13_改1.mp4', true);
+  assert.equal(RP.finalHere(s, L[1], cur), '');
+  assert.equal(RP.finalHere(s, prev, pm), '11-13_改1.mp4', '定的是前一版出的：前一版那一行是定稿的');
+  assert.ok(same(L[1], cur) && same(prev, pm));
+  const h = page({ hist: { '11-13_改2.mp4': 4 }, sel: { '11-13.txt': '11-13_改2.mp4' } });
+  assert.equal(h.RP.finalHere(h.s, L[1], h.RP.madeOf(h.s, L[1], L)), '', '定稿的那条收进了历史记录：不算');
+});
+
 test('弹窗给审片台的 DESK_HOST：从提示词那一行点开的能定稿（final 记到这一条名下）；历史记录里的一版不给', async () => {
   const a = page({ here: { '11-13_改2.mp4': 5 } });
   a.RP.open(a.s, L[1], L);

@@ -9,6 +9,7 @@
    11-25 起网址带 hp（历史记录里的一版，流水线历史记录那一页点「审片」）：只摆那一版出的样片，字和挂的图照那一版（oldPrompt），不能「这条不要了」
    11-27 加回「定稿」（他要的；11-22 跟审片那一页一起拿掉的）：这一条提示词就用这条样片当成品，也交给弹窗那一页记（window.DESK_HOST.final(样片名, 定还是撤回)，
    记在流水线.json 这一场的「选定」）；已经定稿的再点是撤回；历史记录里的样片不能定
+   11-28 他定：定稿的删不了。定稿的那条「这条不要了」灰掉，先撤回定稿
    ============================================================ */
 (function () {
 'use strict';
@@ -95,11 +96,14 @@ function retireSay() {
   return '这是「' + vpLabel(ver) + '」留在成片里的最后一条：出它的提示词 ' + ver + ' 也一起收进历史记录（提示词和片同进同出）。'
     + (fam && ver === fam.name ? (vers.length > 1 ? '这一条回到「' + vpLabel(vers[vers.length - 2]) + '」。' : '这一条在提示词页就没了。') : '');
 }
-/* 这条不要了：移进 历史记录/成片/第N段（名字不改，批注、截图跟着走），换到这一条成片里的下一条；没有了就收起 */
+/* 这条不要了：移进 历史记录/成片/第N段（名字不改，批注、截图跟着走），换到这一条成片里的下一条；没有了就收起。
+   定稿的那条不能不要（11-28 他定：定稿的删不了），先点「已定稿」撤回 */
+const FIN_KEEP = '这条是定稿的，不能不要：先点「已定稿」撤回定稿';
 async function retire() {
   const ho = host();
   if (!ho || typeof ho.retire !== 'function') { toast('从「提示词」那一步点「审片」打开，才能移走', 'err'); return; }
-  if (!(await confirmDlg({ title: '这条不要了', body: VID + ' 移进这个项目的「历史记录 / 成片 / ' + SEGD + '」，它的批注、截图跟着一起移，名字不改。' + (ONE.fin === VID ? '这条是定稿的：移走以后，这一条提示词就没有定稿的样片了。' : '') + retireSay(), ok: '移进历史记录' }))) return;
+  if (ONE.fin === VID) { toast(FIN_KEEP, 'err'); return; }   // 定稿的不能不要（11-28 他定：定稿的删不了）
+  if (!(await confirmDlg({ title: '这条不要了', body: VID + ' 移进这个项目的「历史记录 / 成片 / ' + SEGD + '」，它的批注、截图跟着一起移，名字不改。' + retireSay(), ok: '移进历史记录' }))) return;
   if (!(await leave())) return;
   D.checking = true;   // 批注马上要挪走：别去看它在不在
   const err = await ho.retire(VID);
@@ -141,7 +145,8 @@ function top(status) {
     status,
     h('button', { class: 'btn sm', type: 'button', title: '把这条的批注复制下来（带样片、提示词、截图的完整路径），贴给你自己的 AI 商量怎么改', onclick: copyNotes }, '复制批注'),
     OLD || HIST ? null : finBtn(),   // 历史记录里的不能定
-    OLD || HIST ? null : h('button', { class: 'btn sm ghost', type: 'button', title: '不要这条样片了：移进历史记录，批注、截图跟着走，名字不改。这一版没有片留在成片里了，出它的提示词也跟着进历史记录', onclick: retire }, '这条不要了'));   // 历史记录里的一版只看（11-25）
+    OLD || HIST ? null : h('button', { class: 'btn sm ghost', type: 'button', disabled: ONE.fin === VID,   // 定稿的不能不要（11-28）
+      title: ONE.fin === VID ? FIN_KEEP : '不要这条样片了：移进历史记录，批注、截图跟着走，名字不改。这一版没有片留在成片里了，出它的提示词也跟着进历史记录', onclick: retire }, '这条不要了'));   // 历史记录里的一版只看（11-25）
 }
 window.DeskOne = { load, oldPrompt, others, top, get fam() { return ONE.fam; }, get items() { return ONE.items; } };
 })();

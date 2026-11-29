@@ -87,6 +87,8 @@
      筛选和标签改成和「审片」能不能点同一套（ReviewPop.madeOf）：历史记录/成片 里的也算，全在历史记录里的标「已出片 · 片在历史记录」。
      11-27 加回「定稿」（他问「为什么没有定稿的按钮」；11-22 跟审片那一页一起拿掉的）：审片弹窗顶上点「定稿」，这一条就用那条样片当成品，
      出它的那一版这一行「已出片」换成「已定稿」（记在这一场的「选定」：原稿名 → 样片名；流水线/审片弹窗.js 的 final、finalOf）。
+     11-28 他定：定稿的单独一栏，筛选成「全部 / 已定稿 / 已出片 / 没出片」，定稿的那一版只在「已定稿」里、不算在「已出片」里（和「已定稿」标签同一套：ReviewPop.finalHere）；
+     定稿的那一版删不了（「⋯」里的删除灰掉），要删先到审片里撤回定稿。看历史记录时没有「已定稿」那一栏（定稿的片在成片里）。
    2026-11-19 筛选那一排最右边加「历史记录」（他要的：默认不摆，点了只看历史记录里收进去的视频提示词：看字、@图片 能点开、和现在的比；流水线/历史记录.js）。
      11-25 他问「历史记录里为什么只能看到提示词、看不到视频」：看历史记录时「全部 / 已出片 / 没出片」照样筛（数历史记录里的几版），
      出过片的那一版标「已出片」、点「审片」弹出审片台，左边放它出的样片、右边是那一版的字（哪一版出的照名字和出片时间认：公用/历史记录.js 的 made）。
@@ -728,6 +730,7 @@ const own = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnPro
 async function removePrompt(s, e) {
   const tf = taskOf(e.name), stem = e.name.replace(/\.txt$/i, ''), rel = ['提示词', segName(s.段)];
   if (AI.jobs.some(j => j.段 === s.段 && jobLive(j) && (j.名 === e.name || j.名 === tf))) { toast('AI 正在做这一条，做完再删', 'err'); return; }
+  if (ReviewPop.finalHere(s, e, ReviewPop.madeOf(s, e, promptsOf(s.段)))) { toast(FIN_KEEP, 'err'); return; }   // 定稿的删不了（11-28 他定）
   const ls = lister(F.name), ents = await ls(rel.join('/'));
   if (ls.failed) { toast('本机服务连不上，这回没删', 'err'); return; }
   const files = new Set(ents.filter(x => x.kind === 'file').map(x => x.name));
@@ -884,7 +887,7 @@ function oldRowOf(s, e, made, list) {
           : btn('进去看', () => openShell(at([...dirOf(s), e.name]), '第' + s.段 + '段 · ' + e.label), '看这一版的字'),
         X.tasks.has(tf) ? h('button', { class: 'fl-link', type: 'button', title: '这一版批准出片时排的任务书：' + tf, onclick: () => showText(at([...dirOf(s), tf])) }, '看任务书') : null,
         btn('审片', () => ReviewPop.open(s, e, list, made[0]), made.length ? '弹出来看这一版出的样片、写批注' : '这一版没出过片', !made.length),
-        h('button', { class: 'fl-ib', type: 'button', title: '删除', 'aria-label': '更多：删除', onclick: ev => moreMenu(ev.currentTarget, s, e, busy) }, icon('more')))));
+        h('button', { class: 'fl-ib', type: 'button', title: '删除', 'aria-label': '更多：删除', onclick: ev => moreMenu(ev.currentTarget, s, e, busy, made) }, icon('more')))));
 }
 async function diffDlg(s, a, b) {
   let ta, tb;
@@ -1160,7 +1163,7 @@ function rowOf(s, e, made, list) {
         : bmLost ? '挂的白模文件不在了：先去掉或者放回去' : stale ? '这一条待核对：先看一眼，点「沿用」或者改好' : bmOld ? '白模改过：先看一眼，点「还对得上」或者改好' : '选好怎么出（模型、清晰度、秒数、积分上限），页面排好任务书，流水线就照它去即梦出一条样片。要花积分', !!fz || busy || !AI.ok || stale || bmOld || bmLost),
       hasTask ? h('button', { class: 'fl-link', type: 'button', title: '上回批准出片时排的任务书：' + tf, onclick: () => showText(at([...dirOf(s), tf])) }, '看任务书') : null,
       ReviewPop.btn(s, e, list || promptsOf(s.段)),
-      h('button', { class: 'fl-ib', type: 'button', title: (fz ? '照审片批注交给 AI 改、' : '') + '出关键帧…、删除', 'aria-label': '更多：出关键帧、删除', onclick: ev => moreMenu(ev.currentTarget, s, e, busy) }, icon('more')))),
+      h('button', { class: 'fl-ib', type: 'button', title: (fz ? '照审片批注交给 AI 改、' : '') + '出关键帧…、删除', 'aria-label': '更多：出关键帧、删除', onclick: ev => moreMenu(ev.currentTarget, s, e, busy, made) }, icon('more')))),
     imp ? h('p', { class: 'fn-note wf-asset', style: 'margin:8px 0 0' }, h('b', null, '剧本改了'), '：' + imp.为什么) : null,
     ed.length ? assetLine(s, e, ed, busy) : null,
     verLine(s, e),
@@ -1173,15 +1176,17 @@ function rowOf(s, e, made, list) {
     busy || !lackJob(s, e) ? null : h('button', { class: 'btn sm zhu', type: 'button', style: 'margin-left:8px', title: '换到别的即梦号接着出：挑那个号名下的画布（没有就新建一张），素材在新画布上重新传', onclick: () => lackAsk(s, e, lackJob(s, e)) }, '换个号出'),
     note ? notesBox(s, e, note) : null);
 }
-/* 不常用的收进「⋯」（11-21 他定：那一行只摆 接着写、批准出片、看任务书、审片） */
-function moreMenu(anchor, s, e, busy) {
+/* 不常用的收进「⋯」（11-21 他定：那一行只摆 接着写、批准出片、看任务书、审片）。made：这一版出的样片（那一行标「已定稿」的，删除灰掉） */
+const FIN_KEEP = '已定稿的删不了：先到「审片」里撤回定稿';   // 11-28 他定
+function moreMenu(anchor, s, e, busy, made) {
   const fz = e.old ? null : X.filmed.get(e.name), no = fz ? reviewWhy(fz, busy) : '';   // 出过片的：多一样「照审片批注交给 AI 改」（11-23 晚）；前几版只有删除
+  const fin = ReviewPop.finalHere(s, e, made || []);
   popover(anchor, close => {
     const item = (label, tip, fn, off) => h('button', { type: 'button', class: 'fl-pi', disabled: !!off, onclick: () => { close(); fn(); } }, h('span', { class: 'pn' }, h('b', null, label), h('small', null, off || tip)));
     return h('div', { class: 'fl-pl', style: 'padding-top:6px' },
       fz ? item('照审片批注交给 AI 改', no ? '' : '把' + fz.批注.map(noteSay).join('、') + '交给 ' + chName() + '，改好的另存成「' + vpLabel(fz.下一版) + '」；AI 一处没改就不另存', () => reviewFork(s, e), no) : null,
       e.old ? null : item('出关键帧…', '定取哪一刻，AI 照分镜先写字，你批过再出图', () => outFrameDlg(s, e)),
-      item('删除', busy ? 'AI 正在做这一条，做完再删' : '移进历史记录，不是彻底删掉', () => removePrompt(s, e)));
+      item('删除', busy ? 'AI 正在做这一条，做完再删' : '移进历史记录，不是彻底删掉', () => removePrompt(s, e), fin ? FIN_KEEP : ''));
   });
 }
 /* 你来写的稿（11-19 又能写了）：认法在 公用/写稿状态.js（写稿页同一条）。没有写稿资料的是 AI 写的初稿 */
@@ -1209,24 +1214,28 @@ function forkBtn(s, e, fz, busy, btn) {
   return btn(fz.下一版 ? '另存成改' + vpVer(fz.下一版) : '另存', () => forkPrompt(s, e), 'ink', why
     || '这一版出过片（' + [...fz.片, ...fz.历史].join('、') + '），原稿不能改。点了打开写稿页照它接着改：改了提示词或素材才存成「' + fz.下一版 + '」，一处没改就不另存；原稿和它出的样片都不动', !!why);
 }
-/* ---------- 筛选（11-16）：全部 / 已出片 / 没出片。选的记在这台电脑的浏览器里，各段、各项目都照它；钉在步骤条下面 ---------- */
+/* ---------- 筛选（11-16）：全部 / 已定稿 / 已出片 / 没出片（已定稿 11-28 加）。选的记在这台电脑的浏览器里，各段、各项目都照它；钉在步骤条下面 ---------- */
 const PF_KEY = 'antou:flow:prompt-filter';
-const PF = [['全部', '全部'], ['已出片', '已出片'], ['没出片', '没出片']];
+const PF = [['全部', '全部'], ['已定稿', '已定稿'], ['已出片', '已出片'], ['没出片', '没出片']];
+/* 一行算哪一栏（11-28 他定：定稿的单独一栏，不算在「已出片」里）：和那一行的标签同一套。made：这一版出的样片（ReviewPop.madeOf） */
+const pfOf = (s, e, made) => (ReviewPop.finalHere(s, e, made) ? '已定稿' : made.length ? '已出片' : '没出片');
 const pfNow = () => { let v = ''; try { v = localStorage.getItem(PF_KEY) || ''; } catch (e) { /* 读不了就看全部 */ } return PF.some(x => x[0] === v) ? v : '全部'; };
 const pfSet = v => { store(PF_KEY, v === '全部' ? null : v); rerender(); };
 const pfPin = () => window.UI.pinUnder(document.getElementById('wf-filter'), document.getElementById('wf-steps'));
 window.addEventListener('scroll', pfPin, { passive: true });
 window.addEventListener('resize', pfPin);
-/* 11-25 起看历史记录时也筛（他要的）：数的是历史记录里的几版，出片时用的是哪一版照 HistView.made 认（还没读好不写数） */
-function filterBar(s, list, made, pf, hc) {   // hc：历史记录里的几版（HistView.prompts，还在读 items 是 null）
+/* 11-25 起看历史记录时也筛（他要的）：数的是历史记录里的几版，出片时用的是哪一版照 HistView.made 认（还没读好不写数）；历史记录里没有「已定稿」那一栏。
+   st：现在的几行各算哪一栏（pfOf） */
+function filterBar(s, list, st, pf, hc) {   // hc：历史记录里的几版（HistView.prompts，还在读 items 是 null）
   const on = HistView.on, hm = on ? HistView.made(s) : null, all = on ? hc.items || [] : list;
-  const n = on ? (hm ? all.filter(it => (hm.get(it.name) || []).length).length : null) : list.filter(e => made.get(e.name).length).length;
-  const cnt = { 全部: all.length, 已出片: n, 没出片: n == null ? null : all.length - n }, pfOn = all.length > 1;
+  const n = on ? (hm ? all.filter(it => (hm.get(it.name) || []).length).length : null) : null;
+  const cnt = on ? { 全部: all.length, 已出片: n, 没出片: n == null ? null : all.length - n } : { 全部: all.length, 已定稿: 0, 已出片: 0, 没出片: 0 }, pfOn = all.length > 1;
+  if (!on) for (const e of list) cnt[st.get(e.name)]++;
   setTimeout(pfPin, 0);   // 画上去以后再量钉在哪
   return h('div', { class: 'wf-filter', id: 'wf-filter' }, h('span', { class: 'faint small' }, '只看'),
-    pfOn ? window.UI.chips(PF.map(([v, t]) => [v, t + (cnt[v] == null ? '' : ' ' + cnt[v])]), pf, pfSet) : null,
+    pfOn ? window.UI.chips(PF.filter(([v]) => !on || v !== '已定稿').map(([v, t]) => [v, t + (cnt[v] == null ? '' : ' ' + cnt[v])]), pf, pfSet) : null,
     !pfOn ? null : on ? h('span', { class: 'faint small', title: '照名字认是哪一条，照出片的时间认是哪一版：收进历史记录以前出的算这一版的，以后出的算后来那一版的。\n删提示词时跟着收进去的样片（名字带同一个时间）就是那一版的；样片后来做的（后期补的、混剪的）也算。' }, '出片时用的是这一版就算')
-      : h('span', { class: 'faint small', title: '和「审片」能不能点同一套：成片 / 第N段、历史记录 / 成片 / 第N段 里有这一版出的样片，名字和这一版对得上（如「1-5_改1.mp4」，老名字里带「镜头1-5改6」「提示词01」）。成片里的还认以前在审片页选定过的、这一段只有一条提示词的。\n审完收进历史记录的也算出过片；删提示词时带「__时间」挪走的不算。样片名是自己起的、对不上的，认不出来，算没出片。' }, '成片、历史记录里有这一版的样片就算'),
+      : h('span', { class: 'faint small', title: '和「审片」能不能点同一套：成片 / 第N段、历史记录 / 成片 / 第N段 里有这一版出的样片，名字和这一版对得上（如「1-5_改1.mp4」，老名字里带「镜头1-5改6」「提示词01」）。成片里的还认以前在审片页选定过的、这一段只有一条提示词的。\n审完收进历史记录的也算出过片；删提示词时带「__时间」挪走的不算。样片名是自己起的、对不上的，认不出来，算没出片。\n已定稿：审片里点了「定稿」的那一版，只在「已定稿」里，不算在「已出片」里；定稿的删不了。' }, '成片、历史记录里有这一版的样片就算'),
     h('span', { class: 'sp' }), HistView.chip(HistView.count(hc), () => rerender(), '视频提示词'));
 }
 function render() {
@@ -1235,8 +1244,10 @@ function render() {
   const writing = AI.jobs.filter(j => j.事 === '写提示词' && j.段 === seg && jobLive(j) && !list.some(e => e.name === j.名));
   const hc = HistView.prompts(s), hn = HistView.count(hc);   // 历史记录里收进去的（11-19）：点「历史记录」只看它们
   const rows = verRows(s, list);   // 几版都摆，一版一行（11-26）
-  const made = new Map(rows.map(e => [e.name, ReviewPop.madeOf(s, e, list)])), pf = (HistView.on ? (hc.items || []).length : rows.length) > 1 ? pfNow() : '全部';   // 只有一行不摆筛选。made：和「审片」能不能点同一套（11-24）；看历史记录时数历史记录里的几版（11-25）
-  const shown = pf === '全部' ? rows : rows.filter(e => (made.get(e.name).length > 0) === (pf === '已出片'));
+  const made = new Map(rows.map(e => [e.name, ReviewPop.madeOf(s, e, list)])), st = new Map(rows.map(e => [e.name, pfOf(s, e, made.get(e.name))]));   // made：和「审片」能不能点同一套（11-24）；st：各算哪一栏（定稿的单独一栏，11-28）
+  const pf0 = (HistView.on ? (hc.items || []).length : rows.length) > 1 ? pfNow() : '全部', pf = HistView.on && pf0 === '已定稿' ? '全部' : pf0;   // 只有一行不摆筛选；看历史记录时数历史记录里的几版（11-25），那里没有定稿的
+  const shown = pf === '全部' ? rows : rows.filter(e => st.get(e.name) === pf);
+  const none = { 已定稿: '这一段还没有定稿的提示词：点「审片」，满意的那条点「定稿」，就到这里。', 已出片: [...st.values()].includes('已定稿') ? '这一段出过片的都定稿了，在「已定稿」里。' : '这一段还没有出过片的提示词。', 没出片: '这一段的提示词都出过片了。' }[pf];
   ShotFloat.paint(s);  // 左边的镜头表（镜头表浮窗.js）
   return [
     h('div', { class: 'wf-bar' },
@@ -1248,10 +1259,10 @@ function render() {
       PROMPT_BTN ? h('button', { class: 'btn sm' + (list.length ? '' : ' ink'), onclick: () => newPrompt(s) }, icon('plus'), list.length ? '再写一条提示词' : '写提示词') : null),
     writing.length ? h('div', { class: 'wf-jobs' }, writing.map(j => h('div', null, jobLine(j), h('span', { class: 'fn-note' }, j.标题)))) : null,
     jobFailed('写提示词', seg, j => !list.some(e => e.name === j.名)),
-    rows.length > 1 || hn || HistView.on ? filterBar(s, rows, made, pf, hc) : null,
+    rows.length > 1 || hn || HistView.on ? filterBar(s, rows, st, pf, hc) : null,
     HistView.on ? HistView.promptView(s, hc, pf, () => pfSet('全部'))
       : shown.length || !list.length ? h('div', { class: 'wf-items' }, shown.map(e => (e.old ? oldRowOf : rowOf)(s, e, made.get(e.name), list)))
-      : h('p', { class: 'fn-note wf-none' }, pf === '已出片' ? '这一段还没有出过片的提示词。' : '这一段的提示词都出过片了。', h('button', { class: 'fl-link', type: 'button', onclick: () => pfSet('全部') }, '看全部')),
+      : h('p', { class: 'fn-note wf-none' }, none, h('button', { class: 'fl-link', type: 'button', onclick: () => pfSet('全部') }, '看全部')),
   ];
 }
 

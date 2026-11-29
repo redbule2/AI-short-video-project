@@ -212,11 +212,24 @@ test('定稿：不是从弹窗打开的说一声；那一页没记上就照实�
   assert.ok(btnOf(b.One, '定稿'));
 });
 
-test('这条不要了：定稿的那条，问的时候提醒一句；不是定稿的不提', async () => {
-  const ask = async sel => { const x = desk({ q: Q13, here: HERE, hist: HIST, prompts: PR, host: { retire: async () => '', close: () => {} }, sel }); await x.One.load(); await btnOf(x.One, '这条不要了').attrs.onclick(); return x.log.find(l => l[0] === '问')[2]; };
-  assert.match(await ask({ '11-13.txt': '11-13_改2.mp4' }), /名字不改。这条是定稿的：移走以后，这一条提示词就没有定稿的样片了。/);
+test('这条不要了：定稿的那条灰掉（11-28 他定：定稿的删不了），点了也不挪、说先撤回定稿；撤回以后照常能不要；不是定稿的照常问', async () => {
+  const moved = [], host = { retire: async v => { moved.push(v); return ''; }, close: () => {}, final: async () => '' };
+  const x = desk({ q: Q13, here: HERE, hist: HIST, prompts: PR, host, sel: { '11-13.txt': '11-13_改2.mp4' } });
+  await x.One.load();
+  const b = btnOf(x.One, '这条不要了');
+  assert.equal(b.attrs.disabled, true);
+  assert.equal(b.attrs.title, '这条是定稿的，不能不要：先点「已定稿」撤回定稿');
+  await b.attrs.onclick();   // 绕过灰掉的按钮：照样不挪
+  assert.deepEqual(moved, []);
+  assert.ok(!x.log.some(l => l[0] === '问'));
+  assert.deepEqual(plain(said(x.log)), ['提示', '这条是定稿的，不能不要：先点「已定稿」撤回定稿', 'err']);
+  await btnOf(x.One, '已定稿').attrs.onclick();   // 撤回定稿
+  assert.equal(btnOf(x.One, '这条不要了').attrs.disabled, false);
+  await btnOf(x.One, '这条不要了').attrs.onclick();
+  assert.deepEqual(moved, ['11-13_改2.mp4']);
+  const ask = async sel => { const y = desk({ q: Q13, here: HERE, hist: HIST, prompts: PR, host: { retire: async () => '', close: () => {} }, sel }); await y.One.load(); const c = btnOf(y.One, '这条不要了'); assert.equal(c.attrs.disabled, false); await c.attrs.onclick(); return y.log.find(l => l[0] === '问')[2]; };
   assert.doesNotMatch(await ask(null), /定稿/);
-  assert.doesNotMatch(await ask({ '11-13.txt': '11-13_改2_2.mp4' }), /这条是定稿的/);
+  assert.doesNotMatch(await ask({ '11-13.txt': '11-13_改2_2.mp4' }), /定稿/, '定稿的是这一条的另一条样片：这条照常能不要');
 });
 
 test('复制批注：没批注说一声；有批注连完整路径一起复制', async () => {

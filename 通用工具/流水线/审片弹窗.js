@@ -6,6 +6,7 @@
    11-26 起提示词和它出的样片同进同出（他定）：挪完片子叫本机服务理一遍（/api/pairs，pair-keeper.js），这一版没有片留在成片里了，提示词跟着收进历史记录。
    11-25 起历史记录里的一版也能审（oldBtn：网址带 hp＝那一版的文件，审片台照它摆字、只摆它出的样片）。
    11-27 加回「定稿」（他要的；11-22 跟审片那一页一起拿掉的）：弹窗顶上点「定稿」，这一条提示词就用这条样片当成品，那一行标「已定稿」（final、finalOf、tag）。
+   11-28 他定：定稿的那一版删不了，提示词页筛选里单独一栏「已定稿」（finalHere）；定稿的那条样片也不能「这条不要了」，先撤回定稿。
    要先引 流水线.js、公用/样片归属.js、流水线/历史记录.js。测试：测试/审片弹窗_测试.cjs
    ============================================================ */
 (function () {
@@ -31,13 +32,17 @@ function tag(made, inHist, fin) {
   if (!made.length) return null;
   const here = made.filter(x => !x.old), nos = [...new Set(here.map(x => ClipOf.noOf(x.vid)).filter(Boolean))].sort((a, b) => a - b);
   const names = '这一版出的样片：\n' + made.map(x => x.vid + (x.old ? '（在历史记录里）' : '')).join('\n');
-  if (fin && here.some(x => x.vid === fin)) return h('span', { class: 'fs-state fin', title: '定稿的样片：' + fin + '\n' + names }, icon('check'), '已定稿' + (ClipOf.noOf(fin) ? ' 第' + ClipOf.noOf(fin) + '条' : ''));
+  if (finIn(made, fin)) return h('span', { class: 'fs-state fin', title: '定稿的样片：' + fin + '\n' + names }, icon('check'), '已定稿' + (ClipOf.noOf(fin) ? ' 第' + ClipOf.noOf(fin) + '条' : ''));
   return h('span', { class: 'fs-state ok', title: names }, icon('check'),
     '已出片' + (inHist ? '' : !here.length ? ' · 片在历史记录' : nos.length ? ' 第' + nos.join('、') + '条' : ''));
 }
 /* 定稿（11-27 他要加回来）：这一条提示词（e）定下用哪条样片当成品，记在流水线.json 这一场的「选定」（原稿名 → 样片名；
    样片归属、删提示词、改名、这条不要了本来就认它，以前审片页的「选定」也是这一份）。一条提示词只定一条；只算还留在成片里的 */
 const finalOf = (s, e) => (own(s.选定, e.key) && clipsOf(s.段).vids.includes(s.选定[e.key]) ? s.选定[e.key] : '');
+/* 这一版是不是定稿的那一版（标「已定稿」的那一行）：定稿的样片（fin）是这一版出的（made）、还在成片里，就给它，不是给 ''。
+   11-28 他定：定稿的那一版删不了；提示词页筛选里单独一栏「已定稿」，不算在「已出片」里 */
+const finIn = (made, fin) => (fin && made.some(x => !x.old && x.vid === fin) ? fin : '');
+const finalHere = (s, e, made) => finIn(made, finalOf(s, e));
 /* on：true 定这条，false 撤回。给 '' 是记好了，不然是为什么没记（没存上就改回去：别这边写着定稿、盘上没有） */
 async function final(s, e, vid, on) {
   if (on && !clipsOf(s.段).vids.includes(vid)) return '「' + vid + '」不在成片里：留在成片里的才能定稿';
@@ -129,5 +134,5 @@ async function retire(s, vid) {
   toast(left.length ? say + '。这几样没跟上：' + left.join('、') : say, left.length ? 'err' : undefined);
   return '';
 }
-window.ReviewPop = Object.freeze({ clipsFor, madeOf, firstOf, tag, btn, oldBtn, open, retire, final, finalOf });
+window.ReviewPop = Object.freeze({ clipsFor, madeOf, firstOf, tag, btn, oldBtn, open, retire, final, finalOf, finalHere });
 })();

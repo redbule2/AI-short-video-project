@@ -36,7 +36,7 @@ function promptButtons(draft, busy, side, made = [], task = false, filmed = null
     frameLine: none, frameWordLine: none, jobFailed: k => { fails.push(k); return null; }, jobLine: none,
     icon: none, at: parts => parts, dirOf: () => ['提示词', '第1段'],
     promptsOf: () => ['这一段的几条'],
-    ReviewPop: { btn: (s, e, list) => ({ tag: 'button', attrs: { class: 'btn sm', disabled: !made.length, onclick: () => calls.push(['审片', s, e, list]) }, children: ['审片'] }), tag: none, finalOf: () => '' },   // 审片弹窗（流水线/审片弹窗.js，11-22；「已出片」标签 11-25 也挪过去了）：它自己的测试在 审片弹窗_测试.cjs
+    ReviewPop: { btn: (s, e, list) => ({ tag: 'button', attrs: { class: 'btn sm', disabled: !made.length, onclick: () => calls.push(['审片', s, e, list]) }, children: ['审片'] }), tag: none, finalOf: () => '', finalHere: () => '' },   // 审片弹窗（流水线/审片弹窗.js，11-22；「已出片」标签 11-25 也挪过去了）：它自己的测试在 审片弹窗_测试.cjs
     openWrite: (...args) => calls.push(['编辑', ...args]),
     openShell: (...args) => calls.push(['查看', ...args]),
     approve: (...args) => calls.push(['出片', ...args]),
@@ -246,7 +246,68 @@ test('历史记录里也能筛「已出片 / 没出片」（11-25）：数法照
   assert.match(fb, /HistView\.made\(s\)/);
   assert.match(fb, /出片时用的是这一版就算/);
   assert.match(r, /HistView\.promptView\(s, hc, pf, /);
-  assert.match(r, /filterBar\(s, rows, made, pf, hc\)/);   // 11-26 起一版一行：数的是摆出来的几行
+  assert.match(r, /filterBar\(s, rows, st, pf, hc\)/);   // 11-26 起一版一行：数的是摆出来的几行；11-28 起带着各行算哪一栏
+});
+
+/* 11-28 他定：定稿的单独一栏「已定稿」，不出现在「已出片」里；定稿的那一版删不了 */
+const filterCode = script.slice(script.indexOf('/* ---------- 筛选'), script.indexOf('function render('));
+function filterPage(histOn = false, hm = null) {
+  const ctx = {
+    h: (tag, attrs, ...children) => ({ tag, attrs: attrs || {}, children: children.flat(Infinity).filter(x => x != null) }),
+    window: { addEventListener() {}, UI: { chips: (opts, v) => ({ tag: 'chips', attrs: {}, opts, v, children: [] }), pinUnder() {} } },
+    localStorage: { getItem: () => '' }, store() {}, rerender() {}, setTimeout() {}, document: { getElementById: () => null },
+    HistView: { on: histOn, made: () => hm, chip: () => null, count: () => 0 },
+    ReviewPop: { finalHere: (s, e, made) => (e.fin && made.some(x => x.vid === e.fin) ? e.fin : '') },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(filterCode + '\nObject.assign(globalThis, { PF, pfOf, filterBar });', ctx, { filename: page });
+  return ctx;
+}
+test('筛选「全部 / 已定稿 / 已出片 / 没出片」：定稿的那一版只算「已定稿」，不算「已出片」；和那一行的标签同一套（ReviewPop.finalHere）', () => {
+  const c = filterPage(), s = { 段: '1-2' };
+  assert.deepEqual(JSON.parse(JSON.stringify(c.PF.map(x => x[0]))), ['全部', '已定稿', '已出片', '没出片']);   // vm 里建的数组：先换成这边的再比
+  const rows = [{ name: '1_改1.txt', fin: '1_改1.mp4' }, { name: '1.txt', fin: '1_改1.mp4' }, { name: '4-5_改2.txt' }, { name: '5.txt' }];
+  const made = new Map([['1_改1.txt', [{ vid: '1_改1.mp4' }]], ['1.txt', [{ vid: '1.mp4', old: true }]], ['4-5_改2.txt', [{ vid: '4-5_改2.mp4' }]], ['5.txt', []]]);
+  const st = new Map(rows.map(e => [e.name, c.pfOf(s, e, made.get(e.name))]));
+  assert.deepEqual([...st.values()], ['已定稿', '已出片', '已出片', '没出片']);   // 前一版（1.txt）出过片、定稿的不是它出的：照旧已出片
+  const bar = c.filterBar(s, rows, st, '已定稿', null), chips = bar.children.find(x => x.tag === 'chips');
+  assert.deepEqual(JSON.parse(JSON.stringify(chips.opts)), [['全部', '全部 4'], ['已定稿', '已定稿 1'], ['已出片', '已出片 2'], ['没出片', '没出片 1']]);
+  assert.equal(chips.v, '已定稿');
+  assert.match(textOf(bar.children.find(x => x.attrs && /已定稿：审片里点了「定稿」/.test(x.attrs.title || ''))), /成片、历史记录里有这一版的样片就算/);
+  const none = filterPage().filterBar(s, rows.slice(2), new Map([['4-5_改2.txt', '已出片'], ['5.txt', '没出片']]), '全部', null).children.find(x => x.tag === 'chips');
+  assert.deepEqual(JSON.parse(JSON.stringify(none.opts))[1], ['已定稿', '已定稿 0'], '没有定稿的也摆、写 0');
+  const hc = { items: [{ name: 'a__1.txt' }, { name: 'b__1.txt' }] }, h = filterPage(true, new Map([['a__1.txt', [{ vid: 'a.mp4' }]]]));
+  const hist = h.filterBar(s, rows, st, '全部', hc).children.find(x => x.tag === 'chips');
+  assert.deepEqual(JSON.parse(JSON.stringify(hist.opts)), [['全部', '全部 2'], ['已出片', '已出片 1'], ['没出片', '没出片 1']], '历史记录里没有「已定稿」那一栏');
+  const r = script.slice(script.indexOf('function render('));
+  assert.match(r, /rows\.filter\(e => st\.get\(e\.name\) === pf\)/);
+  assert.match(r, /HistView\.on && pf0 === '已定稿' \? '全部' : pf0/, '看历史记录时选着「已定稿」：照全部摆');
+  assert.match(r, /这一段还没有定稿的提示词/);
+});
+
+test('定稿的那一版删不了（11-28 他定）：「⋯」里的删除灰掉、写明先撤回定稿；绕过去调删除也不删', async () => {
+  const r = promptButtons(true, false, { 手写: true }, ['1-5.mp4'], false, null), seen = [];
+  r.context.ReviewPop.finalHere = (s, e, made) => { seen.push([s, e, made]); return '1-5.mp4'; };
+  const more = r.buttons.find(b => labelOf(b) === '⋯');
+  more.attrs.onclick({ currentTarget: more });
+  const del = buttonsOf(r.pops[0].el).find(b => textOf(b.children[0].children[0]) === '删除');
+  assert.equal(del.attrs.disabled, true);
+  assert.equal(textOf(del.children[0].children[1]), '已定稿的删不了：先到「审片」里撤回定稿');
+  assert.deepEqual(seen[0], [r.scene, r.entry, ['1-5.mp4']], '照那一行的样片认');
+  r.context.ReviewPop.finalHere = () => '';
+  more.attrs.onclick({ currentTarget: more });
+  assert.equal(buttonsOf(r.pops[1].el).find(b => textOf(b.children[0].children[0]) === '删除').attrs.disabled, false, '不是定稿的照常能删');
+
+  const at = script.indexOf('async function removePrompt('), code = script.slice(at, script.indexOf('\n}\n', at) + 3), log = [];
+  const ctx = {
+    taskOf: () => '出片任务.txt', segName: s => '第' + s + '段', AI: { jobs: [] }, jobLive: () => true, promptsOf: () => ['几条'],
+    ReviewPop: { madeOf: (s, e, list) => { log.push(['认样片', e.name, list]); return [{ vid: '1-5.mp4' }]; }, finalHere: () => '1-5.mp4' },
+    toast: (t, k) => log.push(['提示', t, k]), lister: () => { log.push(['读文件夹']); const f = async () => []; return f; },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(script.match(/const FIN_KEEP = [^\n]*/)[0] + '\n' + code, ctx, { filename: page });
+  await ctx.removePrompt({ 段: '1' }, { name: '1-5.txt', label: '镜头1-5' });
+  assert.deepEqual(JSON.parse(JSON.stringify(log)), [['认样片', '1-5.txt', ['几条']], ['提示', '已定稿的删不了：先到「审片」里撤回定稿', 'err']]);
 });
 
 test('几版都摆，一版一行（11-26 他定：删 11-12 点了五回删除，每回一版顶上来，看着像没删）：前几版那一行只有 进去看、看任务书、审片、⋯', () => {
@@ -260,7 +321,7 @@ test('几版都摆，一版一行（11-26 他定：删 11-12 点了五回删除�
     famOf: (s, n) => [fam, one].find(x => x.vers.includes(n)) || null,
     X: { filmed: new Map([['11-12_改1.txt', { 出过片: true }]]), tasks: new Set([Core.vpTask('11-12_改1.txt')]) },
     AI: { jobs: [] }, jobLive: () => true, icon: () => null, at: p => p, dirOf: () => ['提示词', '第3-4段'],
-    ReviewPop: { tag: () => null, finalOf: () => '', open: (...a) => calls.push(['审片', ...a]) },
+    ReviewPop: { tag: () => null, finalOf: () => '', finalHere: () => '', open: (...a) => calls.push(['审片', ...a]) },
     openWrite: (...a) => calls.push(['进去看', ...a]), openShell: (...a) => calls.push(['看字', ...a]), showText: (...a) => calls.push(['任务书', ...a]),
     moreMenu: (...a) => calls.push(['⋯', ...a]),
   };
@@ -283,7 +344,7 @@ test('几版都摆，一版一行（11-26 他定：删 11-12 点了五回删除�
   bs[2].attrs.onclick();
   assert.deepEqual(calls.at(-1), ['审片', s, rows[1], 'list', made[0]]);   // 先开这一版出的片
   bs[3].attrs.onclick({ currentTarget: bs[3] });
-  assert.deepEqual(calls.at(-1), ['⋯', bs[3], s, rows[1], false]);
+  assert.deepEqual(calls.at(-1), ['⋯', bs[3], s, rows[1], false, made]);   // 带着这一版出的样片：定稿的那一版删除灰掉（11-28）
 
   const bare = buttonsOf(ctx.oldRowOf(s, rows[2], [], 'list'));
   assert.deepEqual(bare.map(labelOf), ['进去看', '审片', '⋯']);
