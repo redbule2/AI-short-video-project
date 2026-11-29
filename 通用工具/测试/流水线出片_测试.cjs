@@ -448,3 +448,28 @@ T('换到新号的空画布：素材一样一样全传上去，接着出（不�
   assert.equal(old.named('resource upload').length, 0);
   assert.equal(readJson(pr.P('资产', '生成记录.json'))['出片_第1-1段_4-6'].profile, 'benpao');
 });
+
+/* 11-28 药膳鸡 1-2 镜头6：存出片进度时 Windows 报 EPERM（杀毒、索引这类正开着它），认素材到一半整条没成 */
+T('存文件撞上别的程序正开着（EPERM）：歇一下再换，照常出；一直换不上才停，说清没花积分、不留临时文件', async () => {
+  const real = fs.promises.rename, tries = new Map();
+  const eperm = () => Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+  try {
+    fs.promises.rename = async (a, b) => {   // 出片进度、成片：每回头两下换不上，第三下才成
+      const k = path.basename(b), n = (tries.get(k) || 0) + 1;
+      tries.set(k, n);
+      if (/^(出片进度\.json|4-6\.mp4)$/.test(k) && n % 3) throw eperm();
+      return real(a, b);
+    };
+    const pr = project(), jm = fakeJimeng();
+    const r = await go(pr, jm);
+    assert.match(r.结果, /^出好了：4-6\.mp4/);
+    assert.ok(tries.get('出片进度.json') > 9 && tries.get('4-6.mp4') === 3);
+    assert.equal(readJson(path.join(pr.dir, '出片进度.json')).已提交, true);
+    assert.deepEqual(fs.readdirSync(pr.dir).filter(f => /\.part$|antou-tmp/.test(f)), []);
+    fs.promises.rename = async (a, b) => { if (path.basename(b) === '出片进度.json') throw eperm(); return real(a, b); };   // 一直换不上
+    const pr2 = project(), jm2 = fakeJimeng();
+    await assert.rejects(go(pr2, jm2), e => e.plain && e.message === '出片进度没存上（EPERM，多半是杀毒软件或别的程序正开着它）：还没提交，没花积分。过一会儿再点「批准出片」');
+    assert.equal(jm2.calls.length, 0);
+    assert.deepEqual(fs.readdirSync(pr2.dir), []);
+  } finally { fs.promises.rename = real; }
+});

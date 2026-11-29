@@ -39,11 +39,19 @@ module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, c
   const isDraft = n => !!n && String(n.status) === 'empty' && !(n.resources || []).length;
   const SUBMITTED = /^(accepted|pending|running|succeeded|success|failed|canceled|cancelled)$/i;
   async function readJson(f) { try { return JSON.parse(unbom(await fsp.readFile(f, 'utf8'))); } catch (e) { return null; } }
+  const BUSY = /^(EPERM|EBUSY|EACCES)$/;   // Windows：杀毒、索引这类正开着这个文件，改名换不上
+  const ioWhy = e => (e.code || e.message) + (BUSY.test(e.code) ? '，多半是杀毒软件或别的程序正开着它' : '');
+  async function move(from, to) {   // 改名换上：被占着就歇一下再换，一共等约 6 秒（11-28 存出片进度撞上过一回，认素材到一半整条没成）
+    for (let i = 1; ; i++) {
+      try { return await fsp.rename(from, to); }
+      catch (e) { if (i >= 12 || !BUSY.test(e.code)) throw e; await new Promise(r => setTimeout(r, i * TICK / 10)); }
+    }
+  }
   async function writeText(f, text) {   // 先写临时文件再换上：写到一半断了不留半截
     await fsp.mkdir(path.dirname(f), { recursive: true });
     const t = f + '.antou-tmp';
     await fsp.writeFile(t, text);
-    await fsp.rename(t, f);
+    await move(t, f).catch(async e => { await fsp.unlink(t).catch(() => {}); throw e; });
   }
   const writeJson = (f, o) => writeText(f, JSON.stringify(o, null, 1) + '\n');
   /* 即梦回的错：英文摘要＋已知原因，带请求号（反馈问题时用） */
@@ -105,7 +113,7 @@ module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, c
       st = { 说明: '流水线自己出片的进度（jm-video.js 写；服务重开后照它接着做）。不记积分凭证', 计划: plan, 开始: stamp(), 素材: {}, 传: {}, 改名: {} };
     }
     const P = st.计划, base = path.join(HOME, P.项目), abs = rel => path.join(base, ...String(rel).split('/'));
-    const save = () => writeJson(stFile, st);
+    const save = () => writeJson(stFile, st).catch(e => { throw fail('出片进度没存上（' + ioWhy(e) + '）：' + left() + '。过一会儿再点「批准出片」' + (st.已提交 ? '，出好了会直接下载，不再扣积分' : '')); });
     const note = line => fsp.appendFile(logFile, '[' + stamp() + '] ' + line + '\n').catch(() => {});
     const cid = String(P.画布号 || '').toLowerCase(), profile = String(P.登录位 || '');
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(cid)) throw fail('出片设置里的画布网址认不出是哪张画布：没出片、没花积分');
@@ -393,7 +401,7 @@ module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, c
       if (!size || size !== Number(r.data && r.data.size) || h !== String((r.data && r.data.sha256) || '').toLowerCase()) throw fail('下下来的文件和即梦说的对不上（大小或 SHA-256）：没放进成片，下了一半的在 ' + part);
       if (await exists(out)) throw fail('下好了，可是成片里刚有了同名的 ' + clip + '（别处先下好了？）：新下的在 ' + part);
       await fsp.mkdir(path.dirname(out), { recursive: true });
-      await fsp.rename(part, out);
+      await move(part, out).catch(e => { throw fail('片子下好了，没放进成片（' + ioWhy(e) + '）：下好的在 ' + part + '。过一会儿再点「批准出片」会直接下载，不再扣积分'); });
       st.文件 = { 路径: P.存到, 大小: size, sha256: h, 秒: gd.video && gd.video.durationSeconds, 积分: gd.creditsAmount };
       st.结束 = stamp();
       await save();
