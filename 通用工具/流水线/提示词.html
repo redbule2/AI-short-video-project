@@ -40,6 +40,7 @@
 <script src="审片弹窗.js"></script>
 <script src="镜头表浮窗.js"></script>
 <script src="换号出片.js"></script>
+<script src="出片写法.js"></script>
 <script>
 /* ============================================================
    流水线 · 提示词（一场的第四道工序，最后一道：2026-11-22 起审片是这里每条上的弹窗）
@@ -57,6 +58,7 @@
      点「批准出片」时时长自动填合计，下面列每镜几秒。估完以后稿子又改过（进去改的），弹窗提醒秒数是改之前估的。
    写好并确认满意后，点「批准出片」，选好怎么出，页面排好任务书，流水线就照它去即梦出样片（11-21 起自己做，不再交给 Codex；出了错停下说为什么）。
    出片要花积分：页面只在你点了「批准出片」、在弹窗里又点了一次以后才发出去。2026-11-15 他定：「生成任务书」和「批准出片」合成一个按钮。
+   分镜用分区还是合并出（2026-11-30 他要）：弹窗里「分镜写法」挑；挑了另一种，先把这一条整条换过去再出（原来那一版进历史记录），另一种还没写、旧了的不能挑（出片写法.js）。
    前面（剧本、资产、拍摄风格）在这一条写好以后又动过的，标「待核对」：看一眼，沿用或者改。
    2026-11-13 晚加了白模（和 DeepSeek 商量定的，见 白模与分段_讨论.md；同时加的「分条」一览和「分成几条…」11-13 他说不要，拿掉了）：
      白模：资产/关键帧/第N段（含下一层文件夹）里的视频挂在某一条上当 @视频N。你来写的稿记在写稿过程文件的「挂图」里、素材段带两句 sd25-pe 白模模板句；
@@ -225,7 +227,7 @@ async function editDraft(s, e, fn, free) {
   if (!out) return false;
   const patch = { 挂图: out.挂图, ...(out.patch || {}) }, own = k => Object.prototype.hasOwnProperty.call(side, k);
   const base = {};
-  for (const k of ['写法', '写法范围', '分镜稿', '自由稿', '镜头信息', '挂图']) if (own(k)) base[k] = side[k];
+  for (const k of ['写法', '写法范围', '分镜稿', '自由稿', '镜头信息', '挂图', '镜头写法']) if (own(k)) base[k] = side[k];   // 镜头写法：出片换写法时要改（11-30），本机服务照它核对
   try {
     const r = await fetch(LINK.url(p) + '?draft', { method: 'POST', cache: 'no-store', headers: { 'X-Antou': '1', 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: out.text, baseText: raw, sidePatch: patch, baseEditor: base, archive: out.text !== raw }) });
@@ -634,11 +636,15 @@ function priceOf(model, res, secs, vid) {
    用哪个即梦账号不在这里选：和画布一起记在项目的 资产/出片设置.json，服务排任务书时先核对这个号能不能改这张画布（11-14：两样分开选，出过对不上）。
    11-26 他要：原来的号没积分了能换号——弹窗里写着用哪个号出、还剩多少积分，点「换个号」换到别的号和它的画布（号和画布还是一起换，换号出片.js）；
    同一天又要：批准的时候把具体哪个号、哪张画布摆给他看——挪到弹窗最上面一块，号写登录位和昵称，画布写名字（换号出片.js 的 card）；
-   出片报完价才发现不够的，服务停在草稿、任务上记「缺积分」，这里问要不要换个号接着出（lackAsk） */
+   出片报完价才发现不够的，服务停在草稿、任务上记「缺积分」，这里问要不要换个号接着出（lackAsk）。
+   11-30 他要：出片时挑分镜用分区还是合并——弹窗里「分镜写法」一格，默认提示词里现在那种；挑另一种，先整条换过去再出（出片写法.js、swapWay） */
 async function approve(s, e) {
   const vids = vidRefs(e), gap = await gapOf(s, e), fix = !!gap && e.draft && !gap.p.blocked;   // 编号有空号：你来写的稿，生成以前先往前挪（11-15）
-  let dur = 0, durs = [], end = 0, txt = '';
+  let dur = 0, durs = [], end = 0, txt = '', side = null;
   try { txt = C.decodeText((await FS.read(at([...dirOf(s), e.name]))).buf).text; for (const m of txt.matchAll(/(\d+)\s*[-－—–~～至到]\s*(\d+)\s*秒/g)) end = Math.max(end, +m[2]); } catch (err) { /* 读不了就不看 */ }
+  if (e.draft) { try { side = await readJson(at([...dirOf(s), sideOf(e.name)])); } catch (err) { /* 读不了就不摆分镜写法 */ } }
+  const way = side && txt ? ShotWay.of(txt, side) : null;   // 分镜两种写法（11-30）：没有两种的稿（自由模式、老稿、AI 写的没写稿资料）不摆这一格
+  const wayEl = way ? h('select', { class: 'inp' }, [way.cur, way.to].map(v => h('option', { value: v, disabled: v !== way.cur && !way.ok }, ShotWay.label(way, v)))) : null, wayHint = h('span');
   const est = X.secs.get(e.name), es = Secs.state(est, txt), ai = es.st === 'none' ? 0 : Secs.total(est);   // AI 写稿时估的
   if (vids.length) {
     try { durs = await Promise.all(vids.map(r => vidSecs(r.path))); dur = durs.reduce((x, y) => x + y, 0); } catch (err) { toast('白模读不出时长：' + err.message + '。秒数照默认的填', 'err'); }
@@ -670,12 +676,13 @@ async function approve(s, e) {
     const p = priceOf(model.value, res.value, Math.round(+sec.value || 0), vids.length > 0);
     price.textContent = p ? '估价：约 ' + p.total + ' 积分（' + (vids.length ? '带参考视频的' : '') + model.value + ' ' + res.value + ' 每秒 ' + p.per + '；照以往实扣估的，以即梦报价为准）' : '这种出法以前没实扣过，价钱以即梦报价为准。';
     warn.textContent = vids.length && /2\.0/.test(model.value) ? '2.0 这一家会把白模原样搬进片子（灰模、白柱子照出），带白模建议用 2.5。' : '';
+    if (way) wayHint.textContent = ShotWay.say(way, wayEl.value);
     paintAcct();
   };
-  for (const x of [model, res, sec]) x.addEventListener('input', paint);
+  for (const x of [model, res, sec, wayEl]) if (x) x.addEventListener('input', paint);
   paint();
   const r = await dialog(close => dlgShell('批准出片 · ' + e.label, '点「批准出片」：页面先排好任务书（用哪份提示词、挂哪几个素材、怎么出、存到哪），流水线再照它去即梦出一条样片：传素材、报价、提交、等出完、下载进成片。要花积分；出了错会停下说为什么。',
-    [acctEl, gapNote, kbNote, field('模型', model), field('清晰度', res, resHint), field('时长（秒）', sec, aiSay + (end ? '事件脚本写到第 ' + end + ' 秒；' : '') + (vids.length && dur ? '白模' + (vids.length > 1 ? '合计' : '') + ' ' + dur.toFixed(1) + ' 秒；' : '') + '可填 4 到 30'), price, warn,
+    [acctEl, gapNote, kbNote, way ? field('分镜写法', wayEl, wayHint) : null, field('模型', model), field('清晰度', res, resHint), field('时长（秒）', sec, aiSay + (end ? '事件脚本写到第 ' + end + ' 秒；' : '') + (vids.length && dur ? '白模' + (vids.length > 1 ? '合计' : '') + ' ' + dur.toFixed(1) + ' 秒；' : '') + '可填 4 到 30'), price, warn,
       field('最多花多少积分', cap, '不填：报完价直接提交。填了：报价超过这个数就停在草稿，不花积分'),
       err],
     [h('button', { class: 'btn ghost', onclick: () => close(null) }, '取消'),
@@ -684,11 +691,29 @@ async function approve(s, e) {
         if (!(n >= 4 && n <= 30)) { err.textContent = '时长写 4 到 30 之间的整数'; return; }
         if (short.length) { err.textContent = '白模不到 2 秒，即梦不收：' + short.map(x => stemOfFile(x.path)).join('、'); return; }
         if (dur > 30) { err.textContent = '挂的视频合计超过 30 秒（' + dur.toFixed(1) + ' 秒），即梦不收'; return; }
-        close({ 模型: model.value, 清晰度: res.value, 秒数: Math.round(n), 积分上限: Math.max(0, Math.round(+cap.value || 0)) });
+        close({ 模型: model.value, 清晰度: res.value, 秒数: Math.round(n), 积分上限: Math.max(0, Math.round(+cap.value || 0)), ...(way && wayEl.value !== way.cur ? { 换写法: wayEl.value } : {}) });
       } }, '批准出片')]));
   if (!r) return;
+  const to = r.换写法;
+  delete r.换写法;   // 出法（模型、清晰度、秒数、积分上限）原样交给任务书
+  if (to && !(await swapWay(s, e, to))) return;   // 挑了另一种分镜写法：先整条换过去（编号要挪的，换好再挪）
   if (fix && !(await fixGaps(s, e, gap))) return;
   await issue(s, e, r);
+}
+/* 出片换一种分镜写法（11-30 他要，出片写法.js）：整条换过去再出，和写稿页拨「合并｜分区」一样，原来那一版进历史记录，
+   出的片和换好的字对得上。稿子刚在别处改过、另一种这会儿不齐了，就不换、不出 */
+async function swapWay(s, e, to) {
+  let before = '', after = '', why = '';
+  const ok = await editDraft(s, e, (text, side) => {
+    const st = ShotWay.of(text, side);
+    if (!st || st.to !== to || !st.ok) { why = st && st.to === to ? ShotWay.gap(st) + '，先到写稿页点' + ShotWay.fixBtn(st) : '稿子刚在别处改过'; return null; }
+    before = text; after = st.text;
+    return { text: st.text, 挂图: side.挂图, patch: st.patch };
+  });
+  if (!ok) { if (why) toast(why + '。这回没换成' + to + '，也没出片', 'err'); return false; }
+  try { await remarkSecs(s, e, before, after); } catch (err) { /* 记号没跟上：出片弹窗多提醒一句，不碍事 */ }
+  toast('换成' + to + '了，接着出片：原来那一版进了历史记录');
+  return true;
 }
 /* 排任务书、出片：点了「批准出片」走这里；积分不够换了号接着出也走这里（r：模型、清晰度、秒数、积分上限） */
 async function issue(s, e, r) {
