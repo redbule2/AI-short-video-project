@@ -92,7 +92,8 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     await s.K.写完提示词.prep(j);
     const book = await s.K.写完提示词.book(j);
     assert.ok(book.includes('## 人写的事件脚本（要拆成分镜的就是它）\n' + PARA + '\n'));
-    assert.ok(book.includes('【合并】\n镜头1：……') && book.includes('【分区】\n镜头1：\n机位/景别/角度：……') && book.includes('小节一\n动作/表情：……') && book.includes('【标题】'));
+    assert.ok(book.includes('【合并】\n镜头1：……') && book.includes('【分区】\n镜头1：\n机位/景别/角度：……\n画面：……\n音效：……\n') && book.includes('【标题】'));
+    assert.ok(book.includes('台词写在说话的那一刻') && !book.includes('小节一\n动作/表情：……'), '分区照三栏写（11-30）');
     assert.ok(book.includes('【生成目标】\n……') && book.includes('【秒数】') && book.includes('不写 @图片N') && book.includes('## 写戏规矩'));
     assert.ok(!book.includes('【判断】'), '头一回写不先判断');
     assert.equal(j.拆, true); assert.equal(j.已写, false); assert.match(j.底, /^[0-9a-f]{8}$/);
@@ -240,7 +241,17 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     const m = s.map();
     assert.equal(m.prompt_sha256, shaOf(out)); assert.equal(Secs.state(m.秒数, out).st, 'fresh');
     assert.match(r.结果, /两种都写了，提示词里放的是分区这种/);
-    assert.ok(source.includes('Styles.writeRule') && source.includes('...Styles.writeEg()'));
+    assert.ok(source.includes('Styles.writeRule') && source.includes('Styles.writeEg()'));
+  });
+
+  await check('写提示词（11-30 三栏）：AI 回三栏的分区照样放进提示词，读得出三栏、记下分区', async () => {
+    const s = setup(null, null);
+    const three = ['【分区】', '镜头1：', '机位/景别/角度：中景。', '画面：甲走过去，把书递给乙。', '音效：<脚步声>。', '', '镜头2：', '机位/景别/角度：近景。', '画面：乙接过，说{谢谢}。'].join('\n');
+    await s.K.写提示词.apply({ ...job(), assets: [] }, '【提示词】\n' + aiPrompt + '\n【素材登记】\n[]\n【秒数】\n镜头1：2\n镜头2：3\n' + three);
+    const out = s.raw(), doc = PromptDraft.parse(out);
+    assert.ok(out.includes('【事件脚本】\n镜头1：\n机位/景别/角度：中景。\n画面：甲走过去，把书递给乙。\n音效：<脚步声>。\n\n镜头2：\n'));
+    assert.deepEqual(doc.shots.map(x => !!(Z.of(x.lines) || {}).three), [true, true]);
+    assert.equal(s.side().镜头写法, '分区');
   });
 
   await check('写提示词：分区那份对不上就只放合并的，不建写稿资料；没写分区的照旧', async () => {
@@ -282,6 +293,34 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     t.put(at('提示词', '第1段', '1-2_批注.md'), '# 批注\n');
     assert.doesNotMatch(await t.K.按批注改提示词.book(k), /另一种写法/);   // 没存另一种的照旧
     assert.equal(k.另一种, undefined);
+  });
+
+  await check('按批注改提示词（11-30）：写稿资料里的分镜稿跟着换成改好的字；改出来一字不差的不多留一版；自由模式的不动', async () => {
+    const s = await tidied(), j = { ...job(), rel: ['提示词', '第1段', '1-2_批注.md'] }, before = s.raw();
+    const copies = () => s.hist('.txt').filter(p => path.basename(p).startsWith('1-2__'));
+    s.put(at('提示词', '第1段', '1-2_批注.md'), '# 批注\n');
+    await s.K.按批注改提示词.book(j);
+    await s.K.按批注改提示词.apply(j, JSON.stringify([{ 原文: '切点：甲转身时切。', 第几处: 1, 改成: '切点：别处切。' }]));
+    assert.notEqual(s.raw(), before); assert.equal(s.side().分镜稿, s.raw());
+    assert.ok(copies().some(p => s.files.get(p).toString() === before));   // 改之前那一版留了一份
+    for (const p of copies()) s.files.delete(p);
+    const k = { ...job(), rel: ['提示词', '第1段', '1-2_批注.md'] };
+    s.put(at('提示词', '第1段', '1-2_批注.md'), '# 批注\n');
+    await s.K.按批注改提示词.book(k);
+    await s.K.按批注改提示词.apply(k, JSON.stringify([{ 原文: '切点：别处切。', 第几处: 1, 改成: '切点：别处切。' }]));
+    assert.equal(copies().length, 0);   // 一字不差：不再留一版
+    const t = setup(handRaw, { ...handSide(), 写法: '自由', 分镜稿: '分镜那边的老稿' }), m = { ...job(), rel: ['提示词', '第1段', '1-2_批注.md'] };
+    t.put(at('提示词', '第1段', '1-2_批注.md'), '# 批注\n');
+    await t.K.按批注改提示词.book(m);
+    await t.K.按批注改提示词.apply(m, JSON.stringify([{ 原文: '甲给乙递书。', 第几处: 1, 改成: '甲把书递给乙。' }]));
+    assert.ok(t.raw().includes('甲把书递给乙。')); assert.equal(t.side().分镜稿, '分镜那边的老稿');   // 自由模式：分镜稿不是正文，不替它换
+    const u = await tidied(), w = { ...job(), rel: ['提示词', '第1段', '1-2_批注.md'] }, now = u.raw();
+    u.put(at('历史记录', '提示词', '第1段', '1-2__20991231-235959.txt'), now);   // 请 AI 批时刚留过这一版
+    u.put(at('提示词', '第1段', '1-2_批注.md'), '# 批注\n');
+    await u.K.按批注改提示词.book(w);
+    await u.K.按批注改提示词.apply(w, JSON.stringify([{ 原文: '切点：甲转身时切。', 第几处: 1, 改成: '切点：别处切。' }]));
+    assert.ok(u.raw().includes('切点：别处切。'));
+    assert.equal(u.hist('.txt').filter(p => path.basename(p).startsWith('1-2__') && u.files.get(p).toString() === now).length, 1);   // 和历史记录里最新那一份一样：不再留
   });
 
   console.log(tested + ' 项回归检查通过；真实项目数据未读写。');

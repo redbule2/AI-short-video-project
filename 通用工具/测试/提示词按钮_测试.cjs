@@ -322,6 +322,7 @@ test('几版都摆，一版一行（11-26 他定：删 11-12 点了五回删除�
     X: { filmed: new Map([['11-12_改1.txt', { 出过片: true }]]), tasks: new Set([Core.vpTask('11-12_改1.txt')]) },
     AI: { jobs: [] }, jobLive: () => true, icon: () => null, at: p => p, dirOf: () => ['提示词', '第3-4段'],
     ReviewPop: { tag: () => null, finalOf: () => '', finalHere: () => '', open: (...a) => calls.push(['审片', ...a]) },
+    wayChip: n => ({ tag: 'span', attrs: {}, children: ['写法标签:' + n] }),   // 写法标签（11-30）定义在 rowOf 那一段，这里只看前几版那一行摆的是不是自己那一版的
     openWrite: (...a) => calls.push(['进去看', ...a]), openShell: (...a) => calls.push(['看字', ...a]), showText: (...a) => calls.push(['任务书', ...a]),
     moreMenu: (...a) => calls.push(['⋯', ...a]),
   };
@@ -337,8 +338,9 @@ test('几版都摆，一版一行（11-26 他定：删 11-12 点了五回删除�
   assert.equal(ctx.rowEntry(s, '11-12_改2.txt'), fam);
   assert.equal(ctx.rowEntry(s, '9.txt'), null);
 
-  const made = [{ vid: '11-12_改1.mp4', ver: '11-12_改1.txt', old: true }], bs = buttonsOf(ctx.oldRowOf(s, rows[1], made, 'list'));
+  const made = [{ vid: '11-12_改1.mp4', ver: '11-12_改1.txt', old: true }], oldRow = ctx.oldRowOf(s, rows[1], made, 'list'), bs = buttonsOf(oldRow);
   assert.deepEqual(bs.map(labelOf), ['进去看', '看任务书', '审片', '⋯']);   // 不能改、不能批准出片：改稿、出片用最新那一版
+  assert.ok(textOf(oldRow).includes('写法标签:11-12_改1.txt'), '前几版那一行也摆写法标签，标的是这一版');
   bs[0].attrs.onclick();
   assert.deepEqual(calls.at(-1), ['进去看', '3-4', '11-12_改1.txt', false, false, true]);   // 出过片的：写稿页锁着只能看
   bs[2].attrs.onclick();
@@ -368,4 +370,21 @@ test('积分不够：出片报完价这个号不够，这一条上多一个「�
   assert.deepEqual(a.calls.pop(), ['换号', a.scene, a.entry, lack]);
   assert.ok(!promptButtons(false, false).buttons.some(x => labelOf(x) === '换个号出'));
   assert.ok(!promptButtons(false, true, null, [], true, null, 25, lack).buttons.some(x => labelOf(x) === '换个号出'), '正在做的时候不摆');
+});
+
+test('写法标签（11-30 他要）：那一行摆这一版是哪种写法；写稿页会认错的标红、写明认不出；没认出来的不摆', () => {
+  const { context, scene, entry } = promptButtons(true, false, { 写法: '台词' });
+  context.X.way = new Map([['1-5.txt', { t: '台词写法·唱歌', tip: '台词写法·唱歌：只写节奏、镜头原则和一句一行的唱词', bad: false }]]);
+  const chips = row => { const out = [], walk = n => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) return n.forEach(walk); if (n.tag === 'span' && /台词写法|老格式/.test(textOf(n))) out.push(n); n.children.forEach(walk); }; walk(row); return out; };
+  let got = chips(context.rowOf(scene, entry, []));
+  assert.equal(got.length, 1);
+  assert.equal(textOf(got[0]), '台词写法·唱歌');
+  assert.match(got[0].attrs.title, /唱词/);
+  assert.ok(!got[0].attrs.style, '认得对的不标红');
+  context.X.way = new Map([['1-5.txt', { t: '老格式', tip: '老格式：……点进去会是空的', bad: true }]]);
+  got = chips(context.rowOf(scene, entry, []));
+  assert.equal(textOf(got[0]), '老格式 · 写稿页认不出');
+  assert.match(got[0].attrs.style, /--zhu/);
+  context.X.way = new Map();
+  assert.equal(chips(context.rowOf(scene, entry, [])).length, 0, '读不了字的不摆');
 });

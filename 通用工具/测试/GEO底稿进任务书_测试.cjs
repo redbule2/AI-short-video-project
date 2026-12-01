@@ -44,3 +44,26 @@ test('真底稿：贴进任务书的不再点名工程、几何数据、脚本�
   assert.ok(!seg.includes('俯视草稿') && !xx.includes('俯视草稿') && !all.includes('## 来源与版本'));
   assert.ok(all.includes('## 地标、数量与朝向') && xx.length > 200);
 });
+/* 场景段按条裁（2026-11-27 他定）：这一条拍不到的地标不进这一条。任务书那句话两条路都要带；任务书叫 AI 读的 scene-geo 第六节里要真有这一小节。
+   起因：李云龙 3-4 镜头11（镜头在敌群里、背对我军阵地）把「沙袋墙、重机枪架在墙后」整句抄进了提示词。 */
+const JOBS = fs.readFileSync(path.resolve(__dirname, '../../.agents/skills/annotate-live/jobs.js'), 'utf8');
+const GEO_SKILL = fs.readFileSync(path.resolve(__dirname, '../../.agents/skills/scene-geo/SKILL.md'), 'utf8');
+test('按条裁：任务书里有底稿、看图现建两条路都带这一句', () => {
+  const m = /const GEO_TRIM = '([^']+)';/.exec(JOBS);
+  assert.ok(m, 'jobs.js 里没找到 GEO_TRIM');
+  for (const s of ['按条裁', '拍得到', '不点名', '不入画', '不改字', '背对']) assert.ok(m[1].includes(s), '那句话少了：' + s);
+  const part = JOBS.slice(JOBS.indexOf('async function geoPart('), JOBS.indexOf('async function saveGeo('));
+  assert.equal(part.split("' + GEO_TRIM + '").length - 1, 2, '有底稿、看图现建两条路都要带');
+});
+test('没有底稿的两条路（不用 GEO、没图没底稿）也带「只写拍得到的」', () => {
+  const m = /const SCENE_SEEN = '([^']+)';/.exec(JOBS);
+  assert.ok(m && m[1].includes('拍得到') && m[1].includes('不点名'), 'jobs.js 里没找到 SCENE_SEEN，或话不全');
+  const part = JOBS.slice(JOBS.indexOf('async function geoPart('), JOBS.indexOf('async function saveGeo('));
+  assert.equal(part.split("' + SCENE_SEEN").length - 1, 2, '两条路都要带');
+});
+test('按条裁：scene-geo 第六节有这一小节，铁律 5 不再叫整段照贴', () => {
+  const six = GEO_SKILL.slice(GEO_SKILL.indexOf('## 六、翻译成场景段'), GEO_SKILL.indexOf('## 七、场景参考图的写法'));
+  assert.match(six, /^### 按条裁/m, '第六节没有「按条裁」小节（任务书点名叫 AI 读它）');
+  for (const s of ['拍得到的地标关系', '不点名', '不改字']) assert.ok(six.includes(s), '「按条裁」少了：' + s);
+  assert.ok(!GEO_SKILL.includes('特写和空镜也照贴'), '铁律 5 还写着整段照贴');
+});

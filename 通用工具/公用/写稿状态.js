@@ -231,13 +231,17 @@
   }
 
   /* ---------- 分区写法的一镜（2026-11-20 他定：分镜可以照分区写法写，素材这些照 pe 不变） ----------
-     「镜头N：」下面一栏一行：机位/景别/角度、本镜调用、画面构图、环境音、进入状态；小节一、小节二……各四栏：动作/表情、音效、镜头、台词；
+     三栏（2026-11-30 他定，新写的都是这种）：「镜头N：」下面一栏一行：机位/景别/角度、画面、音效。台词写进画面里说话的那一刻；没音效就不写那一栏。
+     老分区（11-20 到 11-30 写的）照旧认、照旧写回：机位/景别/角度、本镜调用、画面构图、环境音、进入状态；小节一、小节二……各四栏：动作/表情、音效、镜头、台词；
      最后退出状态、切点。栏名就是 核心.js 七分区稿分镜那一套（PROMPT_SHOT_HEAD、PROMPT_SUB、PROMPT_SHOT_TAIL、RE_SUB）。
+     一镜里只有三栏的栏名、没有小节的，算三栏（z.three）；有老分区才有的栏或小节的，算老分区。
      写稿页一栏一个框；读成栏再写回来和原来一字不差才算标准的样子（zonedOf 给 null 的照旧一镜一个框写，页面不替人改字）。
      白模那种稿（公用/白模关键帧写法.js）每一镜开头写几秒到几秒、参考哪张，接在「镜头N：」后面：「镜头1：0-2秒，首帧参考@图片2。」下面再一栏一行（2026-11-27），
      这一句读成 lead，写回去还在「镜头N：」那一行 */
   const ZONE_HEAD = Core.PROMPT_SHOT_HEAD, ZONE_SUB = Core.PROMPT_SUB, ZONE_TAIL = Core.PROMPT_SHOT_TAIL, RE_ZONE_SUB = Core.RE_SUB;
-  const ZONE_ALL = [...ZONE_HEAD, ...ZONE_SUB, ...ZONE_TAIL];
+  const ZONE_THREE = ['机位/景别/角度', '画面', '音效'];
+  const ZONE_ALL = [...new Set([...ZONE_HEAD, ...ZONE_SUB, ...ZONE_TAIL, ...ZONE_THREE])];
+  const OLD_ONLY = ZONE_ALL.filter(k => !ZONE_THREE.includes(k));
   const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
   const subName = i => '小节' + (i < CN_NUM.length ? CN_NUM[i] : String(i + 1));
   const zoneField = line => { const f = labelOf(String(line).trim()); return f && ZONE_ALL.includes(f.label) ? { k: f.label, v: f.value.trim() } : null; };
@@ -246,13 +250,28 @@
   /* 一镜的头一行整行就是白模那句秒数、后面还有字：给这一行；不是给 ''（ls：cleanLines 过的） */
   const tagLine = l => { const B = bmKey(), t = B && l ? B.tagOf(l) : null; return !!t && t.len >= l.length; };
   const leadOf = ls => ls.length > 1 && tagLine(ls[0]) ? ls[0] : '';
-  /* 这一镜是不是分区写法：有「小节N」一行，或者第一行（开头写了秒数的，秒数后面那行）是开头那几栏 */
+  /* 这一镜是不是分区写法：有「小节N」一行，或者第一行（开头写了秒数的，秒数后面那行）是开头那几栏（三栏的头一栏没写时是「画面」） */
   function isZoned(lines) {
     const ls = cleanLines(lines);
     if (!ls.length) return false;
     if (ls.some(l => RE_ZONE_SUB.test(l))) return true;
     const f = zoneField(ls[leadOf(ls) ? 1 : 0]);
-    return !!f && ZONE_HEAD.includes(f.k);
+    return !!f && (ZONE_HEAD.includes(f.k) || f.k === '画面');
+  }
+  /* 三栏还是老分区（body：去掉秒数那行的）：没有小节、也没有老分区才有的栏，就是三栏 */
+  const isThree = body => !body.some(l => RE_ZONE_SUB.test(l) || OLD_ONLY.includes((zoneField(l) || {}).k));
+  function threeOf(lead, body, ls, loose) {
+    const z = { lead, three: true, head: blankBox(ZONE_THREE), subs: [], tail: {} }, seen = new Set();
+    let at = '', got = 0;
+    for (const l of body) {
+      const f = zoneField(l);
+      if (f && !seen.has(f.k)) { z.head[f.k] = f.v; seen.add(f.k); at = f.k; got++; continue; }
+      if (f && !loose) return null;   // 同一栏写了两回
+      if (!at) return null;   // 第一栏前面还有字（贴进来的也不拆，照常贴）
+      z.head[at] = z.head[at] ? z.head[at] + '\n' + l : l;   // 接着上一栏写的一行（一镜几刀，画面一刀一行）
+    }
+    if (loose) return got >= 2 ? z : null;
+    return equal(zonedLines(z), ls) ? z : null;
   }
   /* 读成栏：{ lead: 开头那句秒数, head: {栏: 字}, subs: [{ name: '小节一', f: {栏: 字} }], tail: {栏: 字} }。一栏写了几行，字里用 \n 隔开。
      loose：贴进来的字照能认的认（开头一行「镜头N：」不要，「镜头N：0-2秒。」留下秒数），认不全不算错；不 loose 的要写回来一字不差，不然给 null */
@@ -261,6 +280,7 @@
     if (loose && ls.length) { const m = /^镜头\s*[0-9０-９]+\s*(?:[｜|：:]\s*)?(.*)$/.exec(ls[0]); if (m) ls = m[1] ? [m[1], ...ls.slice(1)] : ls.slice(1); }
     const lead = leadOf(ls), body = lead ? ls.slice(1) : ls;
     if (!loose && !isZoned(body)) return null;
+    if (isThree(body)) return threeOf(lead, body, ls, loose);
     const z = { lead, head: blankBox(ZONE_HEAD), subs: [], tail: blankBox(ZONE_TAIL) }, seen = new Set();
     let part = 'head', at = null, got = 0;
     for (const l of body) {
@@ -284,7 +304,7 @@
     if (loose) return got >= 2 ? z : null;
     return equal(zonedLines(z), ls) ? z : null;
   }
-  /* 栏 → 一行一行（空栏不写；小节没起名的照先后叫「小节一」……；开头那句秒数只占一行） */
+  /* 栏 → 一行一行（空栏不写；小节没起名的照先后叫「小节一」……；开头那句秒数只占一行；三栏的只写那三栏） */
   function zonedLines(z) {
     const out = [], lead = String((z && z.lead) || '').split(/\r\n|\n|\r/).map(x => x.trim()).join('');
     if (lead) out.push(lead);
@@ -294,6 +314,7 @@
         if (v.length) out.push(k + '：' + v[0], ...v.slice(1));
       }
     };
+    if (z && z.three) { put(z.head, ZONE_THREE); return out; }
     put(z.head, ZONE_HEAD);
     (z.subs || []).forEach((s, i) => { out.push(String(s.name || '').trim() || subName(i)); put(s.f, ZONE_SUB); });
     put(z.tail, ZONE_TAIL);
@@ -312,7 +333,7 @@
     for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 0x01000193) >>> 0; }
     return x.toString(16).padStart(8, '0');
   }
-  const ZONED = Object.freeze({ HEAD: ZONE_HEAD, SUB: ZONE_SUB, TAIL: ZONE_TAIL, isZoned, isLead: l => tagLine(String(l || '').trim()), of: zonedOf, lines: zonedLines, subName, shotLines: peShotLines, key: linesKey });
+  const ZONED = Object.freeze({ THREE: ZONE_THREE, HEAD: ZONE_HEAD, SUB: ZONE_SUB, TAIL: ZONE_TAIL, isZoned, isLead: l => tagLine(String(l || '').trim()), of: zonedOf, lines: zonedLines, subName, shotLines: peShotLines, key: linesKey });
 
   function changed(doc, key, source) {
     const now = contentOf(doc);

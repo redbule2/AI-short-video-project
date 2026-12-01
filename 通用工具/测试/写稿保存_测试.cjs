@@ -159,6 +159,30 @@ test('无内容变化不生成历史版本', async () => {
   const io = new MemoryFS(), before = io.snapshot();
   await store(io).save(TARGET, body({ text: '原文', sidePatch: base, archive: true })); io.unchanged(before);
 });
+const histOf = io => [...io.files].filter(([p]) => p.includes(path.sep + '历史记录' + path.sep));
+test('留底（11-30）：字、挂图都没变，只是写稿资料变了，不留底、回 archived:false；没刷新的老页面（不带 archiveOnlyChanged）照旧留', async () => {
+  const only = { text: '原文', sidePatch: { ...base, 镜头信息: [{ id: 's1', no: '01', 作用: '新作用' }] }, archive: true };
+  const io = new MemoryFS();
+  const r = await store(io).save(TARGET, body({ ...only, archiveOnlyChanged: true }));
+  assert.equal(r.archived, false); assert.equal(histOf(io).length, 0);
+  assert.equal(io.side().镜头信息[0].作用, '新作用'); assert.equal(io.text(TARGET), '原文'); io.noTemps();
+  const old = new MemoryFS();
+  assert.equal((await store(old).save(TARGET, body(only))).archived, true); assert.equal(histOf(old).length, 2);
+});
+test('留底（11-30）：换了挂图、改了字都留底，回 archived:true；没要留底的回 false', async () => {
+  const io = new MemoryFS();
+  const r = await store(io).save(TARGET, body({ text: '原文', sidePatch: { ...base, 挂图: { '@图片1': '资产/场景/x.png' } }, archive: true, archiveOnlyChanged: true }));
+  assert.equal(r.archived, true); assert.equal(histOf(io).length, 2); assert.ok(histOf(io).some(([, v]) => v.buf.toString() === '原文'));
+  const io2 = new MemoryFS();
+  assert.equal((await store(io2).save(TARGET, body({ archive: true, archiveOnlyChanged: true }))).archived, true); assert.equal(histOf(io2).length, 2);
+  const io3 = new MemoryFS();
+  assert.equal((await store(io3).save(TARGET, body())).archived, false); assert.equal(histOf(io3).length, 0);
+});
+test('留底（11-30）：原来是空的，改了字不留空白的一版，算留过了', async () => {
+  const io = new MemoryFS('');
+  const r = await store(io).save(TARGET, body({ baseText: '', archive: true, archiveOnlyChanged: true }));
+  assert.equal(r.archived, true); assert.equal(io.text(TARGET), '新文'); assert.equal(histOf(io).length, 0); io.noTemps();
+});
 test('坏 JSON 停止保存，不吞错误和重置侧写', async () => {
   const io = new MemoryFS(); io.put(SIDE, '{broken'); const before = io.snapshot();
   await assert.rejects(store(io).save(TARGET, body()), { status: 409 }); io.unchanged(before);

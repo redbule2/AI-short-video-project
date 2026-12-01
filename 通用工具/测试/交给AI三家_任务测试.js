@@ -164,6 +164,24 @@ const talk = 渠道 => ({ 事: '与AI沟通剧本', 项目: '测试', 批注: NO
     await s.call('POST', '/api/job/' + j.id + '?cancel');
   });
 
+  // 11-28 他定：发进 Codex 了、半路停的（点了停止、出错、回了空的）不算没成，改成给我提示词接着等，别的 AI 交的回复照常接上
+  await check('Codex 半路停了（回合被中止、回了空的）：改成给我提示词，别的 AI 交回复照常接上', async () => {
+    for (const codex of [{ ok: false, thread_id: 't2', error: '这一回合被中止了（在 Codex 里点了停止，或出错）' }, { ok: true, thread_id: 't3' }]) {
+      const s = setup({ hand: { codex: true }, codex });
+      const j = await s.call('POST', '/api/job', talk('codex'));
+      const now = await s.until(j.id, x => /改成给我提示词/.test(x.步骤 || '') || x.状态 === '没成');
+      assert.equal(now.状态, '在做', now.错误);
+      assert.match(now.步骤, /^Codex 半路停了，改成给我提示词：点「交给 AI 的话」复制/);
+      const m = await s.msgOf(j.id);
+      assert.equal(m.方式, 'self');
+      assert.ok(m.话.startsWith('【测试 · ' + j.标题 + '】'));
+      assert.ok(m.回复.endsWith('回复.md'));
+      await s.call('POST', '/api/job/' + j.id + '?reply', '不改。');
+      const done = await s.until(j.id, x => x.状态 !== '在做');
+      assert.equal(done.状态, '做完', done.错误);
+    }
+  });
+
   await check('豆包工作：话头一行是【对话名】，复制好、叫出来；弹窗给对话名；再叫一次；回复照常接上', async () => {
     const s = setup({ hand: { doubao: true } });
     const j = await s.call('POST', '/api/job', talk('doubao'));

@@ -1,6 +1,7 @@
 /* 写稿页：出过片的提示词锁住（2026-11-22 他定：「已经出片的提示词不能改，只能新增提示词」）。
    打开时问本机服务（/api/filmed，.agents/skills/annotate-live/filmed.js）这一版出没出过片。出过片的这一页锁着：能看、能翻，不能改字、挂图、交给 AI；
-   看图照常（11-24 他说「放开看图」）：右栏点图、钉住照常，插入、挂上的钮藏起来；正文里点 @图片N 小牌子、按住 Ctrl 点字里的 @图片N 看大图，停在上面出小图（relay）。
+   字能选、能复制（11-28 他说「不能编辑，但是允许复制啊」）：正文不整块 inert，文字框只读、按钮这些 inert（fix），改字、点按钮的路子在 guard 里拦下。
+   看图照常（11-24 他说「放开看图」）：右栏点图、钉住照常，插入、挂上的钮藏起来；正文里点 @图片N 小牌子、按住 Ctrl 点字里的 @图片N 看大图，停在上面出小图（写稿页自己的，guard 放过）。
    分镜模式、自由模式照常切（11-28 他说「应该可以切，至少不能改而已」）：只换着看，不存（写稿交互.js 的 switchMode）。
    顶上一条说出了哪几条样片。点「另存成「X_改N」」（2026-11-23 晚他定：另存不看审片、批注）：这一页放开，照这一版接着改；
      改了提示词或素材，头一回存就另存成下一版（POST /api/filmed），这一页换成新的一版接着写（写稿改镜头.js 的 retarget，不重开）。原稿、样片不动。
@@ -17,7 +18,7 @@
   const S = { f: null, pend: '', shown: '', base: '', ro: false };   // f：服务给的这一版 { 出过片, 片, 历史, 在出, 下一版, 最新, 不能另存, 批注 }；pend：正在另存成哪一版（还没存成）；shown：流水线顶上那一行写的哪一版；base：点另存那一刻的写稿资料（JSON）；ro：上回摆的锁没锁
   const KINDS = ['按批注改提示词', '照审片批注另存'], FORK_V = 25;   // KINDS：做完会另存成下一版的任务；FORK_V：本机服务第 25 版起带着改好的字另存（filmed.js）
   const NOTE_KEY = 'xiegao:filmed-note';   // 另存好了换页以后，在新的一版上说一句
-  const LOCK = ['#sheet', '#pane-ai', '#pane-lint', '#pane-shots'], OFF = ['#askAll', '#sendNotes'];   // 资产栏不锁：插入、挂上的钮带 data-ins，锁着时藏起来（mark），写稿页 insertFromRail 也拦；左上角换写法的 #editor-mode 不锁（「带入分镜文字」带 data-ins）
+  const LOCK = ['#pane-ai', '#pane-lint', '#pane-shots'], OFF = ['#askAll', '#sendNotes'];   // 正文 #sheet 不整块锁（字要能选、能复制：fix、guard）；资产栏不锁：插入、挂上的钮带 data-ins，锁着时藏起来（mark），写稿页 insertFromRail 也拦；左上角换写法的 #editor-mode 不锁（「带入分镜文字」带 data-ins）
   const HOLD = ['#pane-shots'];   // 另存还没存成：加减镜头（要改名字）存成了再做；OFF 那两个也关着
   const segNo = () => SEGDIR.replace(/^第|段$/g, '');
   const me = () => STEM + '.txt';
@@ -30,22 +31,39 @@
     for (const s of OFF) { const b = $(s); if (b && !b.disabled) b.disabled = true; }
   }
   const unlock = list => { for (const s of list) { const el = $(s); if (el && el.inert) el.inert = false; } };
-  const mark = () => {   // 锁着：藏起插入、挂上的钮；锁上、放开的那一下「交给 AI 写完」跟着重摆（锁着灰掉，写稿写完.js）
+  const RO = '#sheet textarea, #sheet input:not([type=checkbox]):not([type=radio])', CE = '#sheet [contenteditable="true"]',
+    IN = '#sheet button, #sheet select, #sheet input[type=checkbox], #sheet input[type=radio], #sheet .shot-handle';
+  function fix(ro) {   // 正文锁上：文字框只读（字能选、能复制）、AI 写的行关掉可编辑、按钮这些 inert，记在 data-filmed 上；放开：只还原自己改的
+    if (ro) {
+      for (const el of $$(RO)) if (!el.readOnly) { el.readOnly = true; el.dataset.filmed = 'ro'; }
+      for (const el of $$(CE)) { el.setAttribute('contenteditable', 'false'); el.dataset.filmed = 'ce'; }
+      for (const el of $$(IN)) if (!el.inert) { el.inert = true; el.dataset.filmed = 'in'; }
+      return;
+    }
+    for (const el of $$('#sheet [data-filmed]')) {
+      const k = el.dataset.filmed;
+      delete el.dataset.filmed;
+      if (k === 'ro') el.readOnly = false; else if (k === 'ce') el.setAttribute('contenteditable', 'true'); else el.inert = false;
+    }
+  }
+  const mark = () => {   // 锁着：藏起插入、挂上的钮；锁上、放开的那一下正文跟着只读、放开（fix），「交给 AI 写完」跟着重摆（锁着灰掉，写稿写完.js）
     const ro = on(), b = document.body;
     if (b) b.classList.toggle('filmed-ro', ro);
-    if (ro !== S.ro) { S.ro = ro; Finish.paint(); }
+    if (ro !== S.ro) { S.ro = ro; fix(ro); Finish.paint(); }
   };
   let mo = null;
   function watch() {
     if (mo || typeof MutationObserver !== 'function') return;
     mo = new MutationObserver(() => { if (on() || S.pend) lock(); });
     for (const s of [...LOCK, ...OFF]) { const el = $(s); if (el) mo.observe(el, { attributes: true, attributeFilter: ['inert', 'disabled'] }); }
+    const sh = $('#sheet');
+    if (sh) new MutationObserver(() => { if (S.ro) fix(true); }).observe(sh, { childList: true, subtree: true });   // 正文重摆了（换写法、外面改了换上……）：新摆的框照样只读
   }
   function style() {
     if ($('#filmed-css')) return;
     document.head.append(h('style', { id: 'filmed-css' }, '.filmed-bar{margin:0 0 16px;padding:13px 16px;border:1px solid var(--qing-line);border-radius:6px;background:var(--qing-soft);color:var(--ink-2);font:13px/1.8 var(--sans)}'
       + '.filmed-bar b{color:var(--qing)}.filmed-bar .btn{margin:8px 8px 0 0}.filmed-bar small{display:block;color:var(--ink-3)}'
-      + '.filmed-ro [data-ins]{display:none!important}.filmed-ro #canvas.filmed-pic{cursor:zoom-in}'));
+      + '.filmed-ro [data-ins]{display:none!important}.filmed-ro #sheet .hn-b{display:none!important}'));   // hn-b：AI 写的行右边「批注」，锁着不写
   }
   async function ask(n) {
     const r = await fetch('/api/filmed' + q(n), { headers: HDR, cache: 'no-store' });
@@ -153,24 +171,20 @@
     go(j.名, j.结果);
     return true;
   }
-  /* 锁着也能看图（11-24 他说「放开看图」）：正文整块 inert，鼠标点、停都落到底下的 #canvas 上，写稿页认不出是哪张图。
-     照位置找出鼠标底下的文字框、@图片N 小牌子，把这一下照样转给它，照写稿页自己的走：点小牌子看大图、按住 Ctrl 点字里的 @图片N 看大图、停在上面出小图。
-     只转点和移动：按键、拖放、选字都不转，字照旧改不了 */
-  const inBox = (b, x, y) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
-  function under(x, y) {   // 文字框盖在影子上面，先找文字框
-    for (const sel of ['#sheet .wr-ta', '#sheet .ref']) for (const el of $$(sel)) for (const b of el.getClientRects()) if (inBox(b, x, y)) return el;
-    return null;
+  /* 锁着：正文里能选字、复制、按方向键（11-28 他说「不能编辑，但是允许复制啊」），能点 @图片N 小牌子、按住 Ctrl 点字看大图、停在上面出小图（都照写稿页自己的走）。
+     别的都拦下：按键、粘贴、剪切、拖放、松开鼠标（会开 @ 选图）、点字写批注、点按钮，写稿页自己的不接着走；字本身由 fix 设成只读。
+     Ctrl+S 也拦：锁着没东西要存，也别弹浏览器的「另存网页」 */
+  const GUARD = ['keydown', 'keyup', 'keypress', 'beforeinput', 'input', 'paste', 'cut', 'drop', 'dragstart', 'dragover', 'mouseup', 'click', 'dblclick', 'auxclick'];
+  const STOP = new Set(['beforeinput', 'paste', 'cut', 'drop', 'dragstart', 'click', 'auxclick']);   // 这几样连浏览器自己的也拦
+  function guard(e) {
+    if (!on()) return;
+    const t = e.target, ck = e.ctrlKey || e.metaKey;
+    if (e.type === 'keydown' && ck && String(e.key).toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); return; }
+    if (!t || typeof t.closest !== 'function' || !t.closest('#sheet')) return;
+    if (e.type === 'click' && (t.closest('.ref') || (ck && t.closest('.wr-ta, .ed')))) return;   // 看大图
+    if (STOP.has(e.type)) e.preventDefault();
+    e.stopPropagation();
   }
-  function relay(e) {
-    const cv = $('#canvas'), sh = $('#sheet');
-    if (!e.isTrusted || !on() || !cv || e.target !== cv || !sh || !sh.inert || (e.type === 'mousemove' && e.buttons)) return;
-    const el = under(e.clientX, e.clientY);
-    if (e.type === 'mousemove') cv.classList.toggle('filmed-pic', !!el && el.matches('.ref'));   // 小牌子上和写稿页一样是放大镜
-    if (!el) return;
-    e.stopPropagation();   // 落在 #canvas 上的这一下不往下走：写稿页会当成鼠标不在图上，把小图收掉
-    el.dispatchEvent(new MouseEvent(e.type, { bubbles: true, cancelable: true, view: window, detail: e.detail, screenX: e.screenX, screenY: e.screenY, clientX: e.clientX, clientY: e.clientY,
-      ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, button: e.button, buttons: e.buttons }));
-  }
-  if (typeof addEventListener === 'function') for (const t of ['click', 'mousemove']) addEventListener(t, relay, true);
+  if (typeof addEventListener === 'function') for (const t of GUARD) addEventListener(t, guard, true);
   window.Filmed = Object.freeze({ init, on, pending, base: () => S.base, post, made, miss, paint, hit, done });
 })();

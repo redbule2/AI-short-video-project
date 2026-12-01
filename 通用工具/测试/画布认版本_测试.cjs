@@ -46,7 +46,10 @@ function fake(nodes) {
     const ok = data => ({ code: 0, out: JSON.stringify({ ok: true, data }), err: '' });
     const at = k => args[args.indexOf(k) + 1];
     assert.equal(missing(args), '');   // 流水线用到的命令都要记在 jm-cmds.js 的 USED 里
-    if (args.includes('ls')) { const name = at('--name'); return ok({ items: nodes.filter(n => n.title.includes(name)).map(n => ({ nodeId: n.id, type: n.type, status: 'success', title: n.title })), hasMore: false }); }
+    if (args.includes('ls')) {   // 照真的命令行：给了 --type 就只回这几类（11-30：查名字漏了 --type audio，录音节点查不到）
+      const name = at('--name'), types = args.filter((a, i) => args[i - 1] === '--type');
+      return ok({ items: nodes.filter(n => n.title.includes(name) && (!types.length || types.includes(n.type))).map(n => ({ nodeId: n.id, type: n.type, status: 'success', title: n.title })), hasMore: false });
+    }
     if (args.includes('show')) {
       const ids = args.filter((a, i) => args[i - 1] === '--node-id');
       return ok({ nodes: ids.map(id => nodes.find(n => n.id === id)).filter(Boolean).map(n => ({ result: 'FOUND', node: { nodeId: n.id, type: n.type, title: n.title, status: 'success', resources: n.rid ? [{ resourceId: n.rid, type: n.type, status: 'success', createdAt: n.at || 0, [n.type]: {} }] : [] } })) });
@@ -99,6 +102,19 @@ test('视频：下下来比文件；下不下来照上传时间认', async () =>
     { node: 'node_v_old', 版: '20261117-080000', 凭: '文件' }, { node: 'node_v_cur', 版: 'cur', 凭: '文件' },
     { node: 'node_v_t_old', 版: '20261117-080000', 凭: '时间' }, { node: 'node_v_t_cur', 版: 'cur', 凭: '时间' }, { node: 'node_v_t_early', 版: '', 凭: '' },
   ]);
+});
+
+test('录音：画布上的录音节点也要查到（11-30 漏查过，出片时报「又多出了」）；即梦会重编码，照上传时间认、不白下', async () => {
+  const cur = put(P('资产', '关键帧', '第1段', '镜头1_歌声.wav'), Buffer.from('歌声第二版'), T('20261130-043500'));
+  const old = put(P('历史记录', '资产', '关键帧', '第1段', '镜头1_歌声__20261130-043427.wav'), Buffer.from('歌声第一版'), T('20261130-035700'));
+  const { c, f } = canvasOf([
+    { id: 'node_a_cur', title: '第1段_镜头1_歌声', type: 'audio', rid: rid(), at: T('20261130-055414'), bytes: Buffer.from('重编码过的') },   // 第二版写好以后传的
+    { id: 'node_a_old', title: '第1段_镜头1_歌声', type: 'audio', rid: rid(), at: T('20261130-040000'), bytes: Buffer.from('重编码过的') },   // 第一版换下来以前传的
+  ]);
+  const [got] = await ask(c, [item('第1段_镜头1_歌声', cur, [['20261130-043427', old]])]);
+  assert.deepEqual(got, [{ node: 'node_a_cur', 版: 'cur', 凭: '时间' }, { node: 'node_a_old', 版: '20261130-043427', 凭: '时间' }]);
+  assert.ok(f.calls.some(x => x.includes('ls') && x.includes('--type audio')), '查名字要带上录音');
+  assert.ok(!f.calls.some(x => x.includes('download')), '录音下下来也比不了，不白下');
 });
 
 test('上传以后文件又改过、没进历史记录：照时间认不出', async () => {

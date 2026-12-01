@@ -77,6 +77,16 @@ const priceOf = vm.runInNewContext(priceCode + '\npriceOf;', {});
     assert.match(five, /用户批准的积分上限是 300：报价不超过它，就直接完成服务端确认、提交，不用再问我；超过就停在草稿/);
     assert.doesNotMatch(five, /当作批准的积分上限/);
   });
+  await check('难点标红（11-29）：稿里有〖〗的，任务书交代填进节点A 以前去掉括号；没有的不写这一句', async () => {
+    const P = { 模型: 'Seedance 2.5 样片', 清晰度: '480p', 秒数: 10, 积分上限: 0 };
+    assert.doesNotMatch(await bookOf(P), /标红/);
+    const s = setup();
+    s.files.set(promptPath, Buffer.from('【基础设定】\n写实。\n\n【事件脚本】\n镜头1：〖洪七公把草药投进砂锅〗。\n'));
+    await s.K.出片任务书.run({ dir: DIR, 项目: '测试', 段: '1-1', 名: '4-6.txt', 参数: P });
+    const book = s.files.get(taskPath).toString('utf8');
+    assert.match(book, /稿里的〖〗是写稿页标红用的记号：填进节点A 以前先把〖〗两个括号去掉，括号里的字照留/);
+    assert.ok(book.indexOf('写稿页标红用的记号') < book.indexOf('全文原样填进节点A'));
+  });
   await check('页面估价：2.5 720p 每秒 13，带白模 26；没实扣过的不估', async () => {
     assert.deepEqual({ ...priceOf('Seedance 2.5', '720p', 13, false) }, { per: 13, total: 169 });
     assert.deepEqual({ ...priceOf('Seedance 2.5', '720p', 6, true) }, { per: 26, total: 156 });
@@ -271,6 +281,25 @@ const priceOf = vm.runInNewContext(priceCode + '\npriceOf;', {});
     assert.deepEqual(await ask('POST', 'switch=1&' + P + '&profile=benpao&to=不是编号'), { ok: false, error: '画布编号不对' });
     assert.deepEqual(await ask('POST', 'switch=1&p=' + encodeURIComponent('没有的项目') + '&profile=benpao&to=' + NEW), { ok: false, error: '没有这个项目' });
     assert.equal(JSON.stringify(setOf()), before);
+  });
+  await check('画面比例（11-30 他要能出竖屏）：默认横屏 16:9、一直横屏的不动出片设置；挑了竖屏 9:16 任务书、出片计划都写，记进出片设置，下回默认它；不认的拦下', async () => {
+    const P = { 模型: 'Seedance 2.5 样片', 清晰度: '480p', 秒数: 5, 积分上限: 0 }, planOf = s => JSON.parse(s.files.get(path.join(DIR, '出片计划.json')).toString('utf8'));
+    const setOf = s => JSON.parse(s.files.get(pjt('资产', '出片设置.json')).toString('utf8'));
+    const s1 = setup();
+    const r1 = await s1.K.出片任务书.run({ dir: DIR, 项目: '测试', 段: '1-1', 名: '4-6.txt', 参数: P });
+    assert.match(s1.files.get(taskPath).toString('utf8'), /Seedance 2\.5 样片，480p，16:9，生成 1 条，5 秒/);
+    assert.equal(planOf(s1).比例, '16:9');
+    assert.equal(setOf(s1).比例, undefined);
+    assert.match(r1.结果, /横屏 16:9/);
+    const s2 = setup();
+    await s2.K.出片任务书.run({ dir: DIR, 项目: '测试', 段: '1-1', 名: '4-6.txt', 参数: { ...P, 比例: '9:16' } });
+    assert.match(s2.files.get(taskPath).toString('utf8'), /480p，9:16（竖屏），生成 1 条/);
+    assert.equal(planOf(s2).比例, '9:16');
+    assert.equal(setOf(s2).比例, '9:16');
+    assert.match(setOf(s2).画布, /ai-canvas\/7bec76b5/);   // 画布照旧
+    await s2.K.出片任务书.run({ dir: DIR, 项目: '测试', 段: '1-1', 名: '4-6.txt', 参数: P });   // 下回弹窗没给比例：照出片设置默认竖屏
+    assert.equal(planOf(s2).比例, '9:16');
+    await assert.rejects(s2.K.出片任务书.run({ dir: DIR, 项目: '测试', 段: '1-1', 名: '4-6.txt', 参数: { ...P, 比例: '4:3' } }), /画面比例不对/);
   });
   console.log(tested + ' 项检查通过；真实项目数据未读写。');
 })().catch(e => { console.error(e); process.exitCode = 1; });

@@ -286,6 +286,7 @@ module.exports = function makeCanvas({ HOME, JM, run, log, AP = require(path.res
      本地文件换了新的，旧版进历史记录（名字带 __时间），画布上同名的节点可能还是旧版。原来叫 Codex 去生成记录里查节点对哪个
      SHA-256，没记的就停下问人（3-4 第20条）。现在写任务书时这里先认好：
        视频：下下来算 SHA-256（即梦原样存，和上传时一样）；图：各版都是 PNG 就比像素（即梦会重压，文件不一样、像素一样）；
+       录音：即梦会重新编码（11-30 实测 5.3MB 的 wav 下下来 0.96MB），比不了，照上传时间认；
        比不了的（下不来、有不是 PNG 的）照上传时间认：历史记录的 __时间 是那一版被换下来的时候，上传以后头一回换下来的那一版就是它，
        那一版（没换过的就是现在的文件）要在上传前就写好了，不然认不出。
      items：[{ title 节点名, titles 画布上可能叫的几个名字（现在的在前，11-20 以前的老名字在后；没给就只查 title）, cur 现在的文件（绝对路径）, sha 它的 SHA-256, olds: [{ t __时间, f 那一版的文件, sha }] }]
@@ -295,7 +296,7 @@ module.exports = function makeCanvas({ HOME, JM, run, log, AP = require(path.res
     const findAll = async t => {   // 一个名字翻页查完：按名字查出来的还有 名字__时间、名字_上层 这些，只留一字不差的
       const got = [];
       for (let off = 0; off <= 1000;) {
-        const d = await call(profile, ['node', 'ls', '--project-id', canvas, '--name', t, '--type', 'image', '--type', 'video', '--limit', '50', '--offset', String(off)]);
+        const d = await call(profile, ['node', 'ls', '--project-id', canvas, '--name', t, '--type', 'image', '--type', 'video', '--type', 'audio', '--limit', '50', '--offset', String(off)]);   // 录音也要查（11-30：漏了它，任务书说画布上没有，出片时又查到，回回停在「又多出了」）
         const page = d.items || d.nodes || [];
         page.filter(n => n && n.nodeId && String(n.title || '').trim() === t).forEach(n => got.push(n.nodeId));
         if (!d.hasMore || !page.length) break;

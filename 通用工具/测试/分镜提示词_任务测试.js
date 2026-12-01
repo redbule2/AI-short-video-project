@@ -257,14 +257,17 @@ const sideData = () => ({ 写法: '分镜', 分镜稿: structured, 自由稿: '�
     const old = await t.K.按批注改提示词.book(j18());
     assert.ok(old.includes('## sd25-pe（') && !old.includes('测试技能'));
   });
-  await check('教训只带公用的那一份（11-18 晚）：批注带它、去掉标题；没有这份就不带；真的那份两百字内', async () => {
+  await check('教训只带公用的那一份（11-18 晚）：批注带它、去掉标题；没有这份就不带；真的那份三百二十五字内（11-26 他把上限从两百放到两百五；11-27 加「拍不到的不写」一条，放到两百六十五；同一天晚上加「音效只写声音」一条，放到两百七十五；11-28 他要加「重要的、难生成的要反复写」一条，放到三百二十五）', async () => {
     const lessonFile = path.join(path.dirname(backend), '公用教训.md'), s = setup(pe, peSide());
     assert.ok(!(await s.K.批注提示词.book(job())).includes('## 公用教训'));
     s.files.set(lessonFile, Buffer.from('# 公用教训（测试）\n\n1. 甲。\n2. 乙。\n'));
     const book = await s.K.批注提示词.book(job());
     assert.ok(book.includes('## 公用教训（批的时候记着）\n1. 甲。\n2. 乙。') && !book.includes('# 公用教训（测试）'));
     const real = fs.readFileSync(lessonFile, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').split('\n').slice(1).map(l => l.replace(/^\d+\.\s*/, '').trim()).join('');
-    assert.ok(real.length > 0 && real.length <= 200, '公用教训要在两百字内，现在 ' + real.length + ' 字');
+    assert.ok(real.length > 0 && real.length <= 325, '公用教训要在三百二十五字内，现在 ' + real.length + ' 字');
+    assert.ok(real.includes('这一条拍不到的，不写'), '公用教训里要有「这一条拍不到的，不写」（2026-11-27 他点头加的）');
+    assert.ok(real.includes('音效只写声音，不写像什么'), '公用教训里要有「音效只写声音，不写像什么」（2026-11-27 晚他点头加的）');
+    assert.ok(real.includes('要在几处反复写') && real.includes('别当重复删掉'), '公用教训里要有「重要的、难生成的东西，要在几处反复写……别当重复删掉」（2026-11-28 他要加的，来历是持械入宋第 2 课炸路改一）');
   });
   /* 2026-11-21 他定：人只写事件脚本，剩下的「交给 AI 写完」一次写完（pe-finish.js，以前的「AI 铺底」并进来了）。
      这里是已经一镜一镜写好的（镜头一个字不动）；自由模式写的一大段拆成镜头，在 分镜两种写法_任务测试.js */
@@ -367,6 +370,72 @@ const sideData = () => ({ 写法: '分镜', 分镜稿: structured, 自由稿: '�
     await assert.rejects(setupFin(structured).K.写完提示词.prep(job()), /旧格式/);
     await assert.rejects(setupFin('【生成目标】\r\n甲给乙递书。\r\n\r\n【事件脚本】\r\n声音包括翻书声。\r\n').K.写完提示词.prep(job()), /事件脚本还空着/);   // 只有「声音包括」那一行也算空着
     await setupFin().K.写完提示词.prep(job());
+  });
+  /* 2026-11-26 他定：整个流水线不许再把戏补进素材句（查什么在 公用/素材职责.js）。AI 交稿时查，不合格当成「没按要的格式回」打回去。
+     【主体与关系】照 sd25-pe 是用得上才写（只保留当前任务需要的段落），分没分四组都一样：以前分四组的一律丢掉，现在 AI 写了就留、没写也收 */
+  const grouped = seg => finReply.replace('【参考素材职责】\n' + line1 + '\n@图片2用于书的外形和颜色，不采用图片背景。', ['【人物】', '甲对应@图片1，只采用五官、发型和服装。', '【道具】', '书对应@图片2，只采用外形和颜色；只属于甲。'].join('\n')).replace('甲坐在桌边，乙站在对面。', seg);
+  await check('交给 AI 写完（11-26）：分四组的写了【主体与关系】照存、没写也收（用得上才写）；素材句后面补了戏的不存', async () => {
+    const s = setupFin(), j = await booked(s), good = grouped('甲坐在桌边，乙站在对面。全程只有一本书。');
+    assert.ok(good.includes('【人物】\n甲对应@图片1'));
+    await s.K.写完提示词.apply(j, good);
+    assert.ok(s.raw().includes('【道具】\r\n书对应@图片2，只采用外形和颜色；只属于甲。\r\n') && s.raw().includes('【主体与关系】\r\n甲坐在桌边，乙站在对面。全程只有一本书。\r\n'));
+    const b = setupFin(), bj = await booked(b);
+    await assert.rejects(b.K.写完提示词.apply(bj, good.replace('只采用五官、发型和服装。', '只采用五官、发型和服装；甲正坐在桌边翻书。')), /AI 没按要的格式回：素材句只写哪份素材管什么、不要什么.*「甲正坐在桌边翻书」/);
+    assert.equal(b.raw(), handRaw); assert.equal(b.writes.length, 0);
+    await b.K.写完提示词.apply(bj, grouped('无'));   // 用不上就不写这一块：也收
+    assert.ok(b.raw().includes('【人物】\r\n甲对应@图片1') && !b.raw().includes('【主体与关系】'));
+    const book = await setupFin().K.写完提示词.book(job());
+    assert.ok(book.includes('【主体与关系】照第 4 条：用得上才写（写法一、写法二一样），用不上回「无」') && !book.includes('不写【主体与关系】）') && book.includes('只写这份素材管什么、不要什么'));
+    assert.ok(book.includes('4. 【主体与关系】用得上才写，写法一、写法二一样') && book.includes('道具归谁、一共几个可以带在这一句里'));
+  });
+  await check('交给 AI 写完（11-26）：稿里素材句带着戏的，回「对得上」不收，要它回「要改」写全', async () => {
+    const s = setupFin(), j = await booked(s);
+    await s.K.写完提示词.apply(j, finReply);
+    const stuffed = s.raw().replace(line1, line1.replace('不采用图片背景。', '不采用图片背景；甲正坐在桌边翻书。'));
+    assert.notEqual(stuffed, s.raw());
+    s.files.set(promptPath, Buffer.from(stuffed)); s.files.set(sidePath, Buffer.from(JSON.stringify({ ...s.side(), 分镜稿: stuffed })));
+    const j2 = job(), book = await s.K.写完提示词.book(j2), n = s.writes.length;
+    assert.ok(book.includes('也算对不上：回「要改」，把素材整块写全，挪出来的话照第 4、11 条放'));
+    await assert.rejects(s.K.写完提示词.apply(j2, '【判断】\n对得上\n都对得上'), /AI 没按要的格式回：素材句只写哪份素材/);
+    assert.equal(s.raw(), stuffed); assert.equal(s.writes.length, n);
+    await s.K.写完提示词.apply(j2, '【判断】\n要改\n素材句带了戏\n' + finReply);
+    assert.ok(!s.raw().includes('甲正坐在桌边翻书'));
+  });
+  await check('按批注改（11-26）：这一回往素材句后面补的戏不收；老毛病不逼着改；人在批注里整行照抄的照收；结果里说长了多少字', async () => {
+    const notePath = path.join(root, '项目', '测试', '提示词', '第1段', '视频提示词_批注.md'), jn = () => ({ ...job(), rel: ['提示词', '第1段', '视频提示词_批注.md'] });
+    const old = pe.replace('不采用图片背景。', '不采用图片背景；甲坐在桌边。');   // 稿里本来就带着一处
+    const s = setup(old, peSide());
+    const r = await s.K.按批注改提示词.apply(jn(), '[{"原文": "镜头2：乙接过。", "第几处": 1, "改成": "镜头2：乙双手接过。"}]');
+    assert.ok(s.raw().includes('不采用图片背景；甲坐在桌边。') && s.raw().includes('镜头2：乙双手接过。'));
+    assert.match(r.结果, /改了 1 处（比原来多 2 字）/);
+    const op = JSON.stringify([{ 原文: line1, 第几处: 1, 改成: line1.replace('不采用图片背景。', '不采用图片背景；甲站在门口，一共两个人。') }]);
+    const t = setup(pe, peSide());
+    await assert.rejects(t.K.按批注改提示词.apply(jn(), op), /AI 没按要的格式回：素材句只写哪份素材管什么、不要什么.*【主体与关系】.*「甲站在门口，一共两个人」/);
+    assert.equal(t.raw(), pe); assert.equal(t.writes.length, 0);
+    t.files.set(notePath, Buffer.from('# 批注\n\n## 1\n- 原文：' + line1 + '\n- 批注：' + line1.replace('不采用图片背景。', '不采用图片背景；甲站在门口，一共两个人。') + '\n'));
+    await t.K.按批注改提示词.apply(jn(), op);   // 人自己把这一行写成这样的：照抄，不拦
+    assert.ok(t.raw().includes('不采用图片背景；甲站在门口，一共两个人。'));
+    const u = setup(pe, peSide());
+    u.files.set(notePath, Buffer.from('# 批注\n\n## 整体\n批注：慢一点\n'));
+    const book = await u.K.按批注改提示词.book(jn());   // 任务书里写明要加的话放哪
+    assert.ok(book.includes('要加的话照「提示词格式」第 11 条放进它该在的那一块，不接在素材句后面') && book.includes('11. 一样东西写在它该在的那一块') && book.includes('重点可以在别的块再说一遍'));
+    assert.ok(book.includes('不互相交换。」') && book.includes('共同定义〔称谓〕」，后面写明成片里是几个人') && book.includes('年纪、身份照剧本、不照图写'));   // 人物句照 sd25-pe 的几条
+  });
+  await check('写提示词（11-26）：新写的稿素材句后面带戏、【动作与声音】里没有视频录音的不收；格式里写明主体与关系用得上才写，分四组的不再一律不写', async () => {
+    const s = setup(structured, sideData());
+    s.files.delete(promptPath);
+    const mk = refs => '【提示词】\n【生成目标】\n' + '甲给乙递书。'.repeat(20) + '\n\n' + refs.join('\n') + '\n\n【主体与关系】\n甲坐在桌边。\n\n【事件脚本】\n镜头1：甲递书。\n【素材登记】\n[]';
+    await assert.rejects(s.K.写提示词.apply(job(), mk(['【人物】', '甲对应@图片1，只采用五官、发型和服装；甲正全速冲向门口。'])), /AI 没按要的格式回：素材句只写哪份素材/);
+    await assert.rejects(s.K.写提示词.apply(job(), mk(['【人物】', '甲对应@图片1，只采用五官、发型和服装。', '【动作与声音】', '人的动作有真实的重心和惯性。'])), /AI 没按要的格式回：【动作与声音】只放视频、录音管什么/);
+    assert.equal(s.files.has(promptPath), false); assert.equal(s.writes.length, 0);
+    await s.K.写提示词.apply(job(), mk(['【人物】', '甲对应@图片1，只采用五官、发型和服装。']));
+    assert.ok(s.raw().includes('【人物】\n甲对应@图片1，只采用五官、发型和服装。'));
+    const src = fs.readFileSync(backend, 'utf8');
+    assert.ok(src.includes('【未采用素材】【基础设定】【主体与关系】（用得上才写，见第 4 条）【事件脚本】【保持一致】；首帧、尾帧那几句放在【场景】最前面') && !src.includes('不写【主体与关系】；') && !src.includes('开场站位放在【场景】最后'));
+    const noRel = '【提示词】\n【生成目标】\n' + '甲给乙递书。'.repeat(20) + '\n\n【人物】\n甲对应@图片1，只采用五官、发型和服装。\n\n【事件脚本】\n镜头1：甲递书。\n【素材登记】\n[]';
+    const t = setup(structured, sideData()); t.files.delete(promptPath);
+    await t.K.写提示词.apply(job(), noRel);   // 分了组、没写【主体与关系】：照收（用不上就不写）
+    assert.ok(t.raw().includes('【人物】\n甲对应@图片1') && !t.raw().includes('【主体与关系】'));
   });
   await check('新建人写稿的空骨架（提示词.html 的 skeleton）：挂关键帧照 sd25-pe 锚点写，五份以内写法一、多于五份写法二；白模只补它自己的两句', () => {
     const html = fs.readFileSync(path.join(__dirname, '../流水线/提示词.html'), 'utf8');

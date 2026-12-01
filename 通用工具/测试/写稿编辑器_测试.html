@@ -831,8 +831,9 @@ async function run() {
       await openEditor(peSource);
       assert(evalIn('Zone.style()') === '分区', '新稿没先用分区');
       evalIn('insertShot()');
-      typeIn(zbox(0, '机位/景别/角度'), '中景，老李抬头。'); await saveNow();
-      assert(textAt(pePath).includes('镜头1：\n机位/景别/角度：中景，老李抬头。') && peSide().镜头写法 === '分区', '新稿没照分区写、或者没记下写法');
+      assert(cardAt(0).querySelector('.zone').dataset.three === '1' && !cardAt(0).querySelector('.zadd') && [...cardAt(0).querySelectorAll('.zf')].map(r => r.dataset.k).join('、') === '机位/景别/角度、画面、音效', '新加的一镜不是三栏（11-30）');
+      typeIn(zbox(0, '机位/景别/角度'), '中景，老李抬头。'); typeIn(zbox(0, '画面'), '老李放下报纸，问：{谁啊？}'); await saveNow();
+      assert(textAt(pePath).includes('镜头1：\n机位/景别/角度：中景，老李抬头。\n画面：老李放下报纸，问：{谁啊？}\n') && peSide().镜头写法 === '分区', '新稿没照三栏写、或者没记下写法');
     });
     $('#summary').textContent = '全部通过：' + completed + ' 项浏览器回归；真实项目写入 0 次，AI 请求 0 次。';
   } catch (error) {

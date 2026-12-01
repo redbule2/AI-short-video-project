@@ -47,9 +47,9 @@
     const b = $('#finBtn');
     if (!b) return;
     b.disabled = !READY || on || !S.fin || !!(window.Filmed && Filmed.on());   // 出过片锁着只能看（公用/写稿出过片.js）：换到自由模式也别亮
-    b.classList.toggle('dian', !b.disabled && !!DOC && (MODE === '自由' || loose(DOC) || !doneOf(DOC)));   // 你写好了、AI 那几块还空着（或者还有没拆的一段）：这一步就该点它
+    b.classList.toggle('dian', !b.disabled && !!DOC && (MODE === '台词' ? !doneOf(DOC) : MODE === '自由' || loose(DOC) || !doneOf(DOC)));   // 台词写法：事件脚本本来就不拆镜头（11-30）   // 你写好了、AI 那几块还空着（或者还有没拆的一段）：这一步就该点它
     b.title = on ? 'AI 在写完：进度和「停掉」在左下角。写好整页换上；这时候先别改，要改先点「停掉」'
-      : !S.fin ? whyNot() : (pfSeg() ? 'AI 照镜头表、你写的初步剧本和这一段的资产，把这几镜拆好、写完' : 'AI 照定稿的剧本和这一段的资产，把你写的事件脚本拆成一镜一镜、扩写（已经一镜一镜的不动），再写生成目标、素材、基础设定这几块。写过的，AI 先看要不要改，对得上一个字不动');
+      : !S.fin ? whyNot() : MODE === '台词' ? '台词写法：你写的台词不动，AI 写生成目标、素材、基础设定这几块（还留着〔〕、写成一大段的，先照台词写法写好）' : (pfSeg() ? 'AI 照镜头表、你写的初步剧本和这一段的资产，把这几镜拆好、写完' : 'AI 照定稿的剧本和这一段的资产，把你写的事件脚本拆成一镜一镜、扩写（已经一镜一镜的不动），再写生成目标、素材、基础设定这几块。写过的，AI 先看要不要改，对得上一个字不动');
     if (b.dataset.on !== String(on)) { b.dataset.on = String(on); b.replaceChildren(...(on ? [h('i', { class: 'wt-ring' }), 'AI 在写完'] : ['交给 AI 写完'])); }   // 变了才换：每秒都来，换了转着的环会跳回原处
   }
   async function ask() {

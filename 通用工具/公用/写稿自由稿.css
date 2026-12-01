@@ -5,8 +5,11 @@
 .free-draft .top, .free-draft .doc-name, .free-draft .sheet-foot, .free-draft #guide,
 .free-draft #sheet > section.sec > .sec-h, .free-draft .tag-try { display: none !important; }
 
-/* 标题那一行和稿纸一样宽、对齐：左边「第N段 初步剧本」，右边「提炼分镜」 */
-.free-draft #sheet .sheet-head { max-width: 780px; margin-left: auto; margin-right: auto; }
+/* 标题那一行和稿纸一样宽、对齐，钉在顶上（写稿编辑.css 的 .sheet-head）：左边「第N段 初步剧本」，中间人物小牌子（多了在中间那一格里折行），右边「提炼分镜」 */
+.free-draft #sheet .sheet-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 18px; max-width: 780px; margin-left: auto; margin-right: auto; }
+.free-draft #sheet .sheet-head .fin-b { position: static; }   /* 写稿编辑.css 窄了把它悬到右上角；这里中间要摆牌子，照格子排 */
+.pf-nav { display: flex; justify-content: flex-end; padding: 4px 0 2px; }
+@container (max-width: 560px) { .free-draft #sheet .sheet-head .pf-chips { grid-column: 1 / -1; grid-row: 2; } }   /* 很窄：牌子另起一行 */
 .pf-kind { margin-left: 12px; color: var(--ink-3); font: 15px var(--kai); letter-spacing: .2em; }
 
 /* 稿纸：暖白的纸、软影子；底下留大半屏空白，写到最后也能把字推到屏幕中间 */
@@ -16,18 +19,31 @@
 .free-draft .free-section .wr-bg, .free-draft .free-section .wr-ta { padding: 0; font: var(--pf-fs, 18px)/2.1 var(--serif); letter-spacing: .02em; }   /* 字号三档：写稿自由稿.js 照记的那一档写 --pf-fs */
 .free-draft .free-section .wr-ta { min-height: 18em; }
 .free-draft .free-section .wr-ta::placeholder { color: var(--ink-4); }
+.free-draft .free-section .wr-bg { overflow: visible; }   /* 名字的底色比字宽出一圈，行头那一个别被切掉 */
 
-/* 顶上：一句打气的话，人物小牌子 */
-.pf-head { margin: 0 0 20px; padding-bottom: 14px; border-bottom: 1px dashed var(--line-2); }
-.pf-cheer { margin: 0 0 10px; color: var(--ink-3); font: 15px/1.7 var(--kai); }
+/* 纸顶上：一句打气的话 */
+.pf-head { margin: 0 0 18px; padding-bottom: 12px; border-bottom: 1px dashed var(--line-2); }
+.pf-cheer { margin: 0; color: var(--ink-3); font: 15px/1.7 var(--kai); }
 .pf-cheer.new { animation: pf-up .6s ease; }
 @keyframes pf-up { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-.pf-chips { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+
+/* 人物小牌子（在标题那一行）；说过话的人一人一种颜色：牌子上一个小点，稿纸上他名字底下一块淡底色（影子层上的 .m-who） */
+.pf-chips { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; min-width: 0; }
 .pf-chips-l { margin-right: 2px; color: var(--ink-4); font-size: 12.5px; }
 .pf-chip { padding: 1px 12px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--sheet); color: var(--ink-2); font: 14px/1.9 var(--sans); cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
 .pf-chip:hover { border-color: var(--qing-line); background: var(--qing-soft); color: var(--qing); }
 .pf-chip.q { font-family: var(--serif); letter-spacing: .12em; }
 .pf-chips-tip { color: var(--ink-4); font-size: 12.5px; }
+.pf-w0 { --pf-w: var(--qing); } .pf-w1 { --pf-w: var(--zhe); } .pf-w2 { --pf-w: var(--zi); } .pf-w3 { --pf-w: var(--lan); } .pf-w4 { --pf-w: var(--lv); }
+.pf-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: rgb(from var(--pf-w) r g b / .6); vertical-align: 1px; }
+.m-who { border-radius: 5px; background: rgb(from var(--pf-w) r g b / .14); box-shadow: 0 0 0 3px rgb(from var(--pf-w) r g b / .14); }
+/* 稿里有英文标点时才出现的「换中文标点」 */
+.pf-chip.pf-tidy { margin-left: 6px; border-style: dashed; color: var(--ink-3); }
+.pf-tidy b { margin-left: 1px; color: var(--qing); font-weight: 600; }
+/* 光标那一行的小提示（Tab 写台词、Tab 换人）：摆在文字框上面的一行淡字，点不着 */
+.pf-ghost { position: absolute; display: flex; align-items: center; gap: 7px; color: var(--ink-4); font: 13.5px var(--sans); letter-spacing: .04em; white-space: nowrap; pointer-events: none; user-select: none; }
+.pf-ghost[hidden] { display: none; }
+.pf-ghost kbd { padding: 1px 7px; border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 5px; background: var(--sheet); color: var(--ink-3); font: 12px/1.4 var(--sans); }
 
 /* 右下角：写了多少字、这回多写了多少、存好没有 */
 .pf-stat { position: fixed; right: 22px; bottom: 16px; z-index: 5; display: flex; gap: 12px; align-items: center; padding: 5px 16px; border: 1px solid var(--edge-2); border-radius: 999px; background: var(--card); color: var(--ink-3); font-size: 13px; box-shadow: var(--lift); }

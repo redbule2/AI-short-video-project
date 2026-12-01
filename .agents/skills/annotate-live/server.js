@@ -5,7 +5,9 @@
    批注分两种，各排各的队：剧本（剧本、镜头表）和提示词（各段的视频提示词）。
      node server.js                     开服务
      node server.js open [文件]         服务没开就开起来，打印要在右边窗格打开的流水线网址（写了文件就把它盖上来看）和接着等批注的命令
-     node server.js wait [剧本|提示词]   等用户点「交给 AI 改」，收到就打印出来退出；不写哪种就两种都等 */
+     node server.js wait [剧本|提示词]   等用户点「交给 AI 改」，收到就打印出来退出；不写哪种就两种都等
+     node server.js reply <任务号> [回复文件]   交给 AI 的任务：回复写好了，告诉项目
+     node server.js 改 <提示词文件> <这回要改什么>   AI 在对话里接着改视频提示词：开一个「照对话改提示词」，打印任务书和交回去那一句（chat-edit.js） */
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -17,7 +19,7 @@ const ROOT = process.env.ANTOU_ROOT ? path.resolve(process.env.ANTOU_ROOT) : pat
 const TOOLS = process.env.ANTOU_TOOLS ? path.resolve(process.env.ANTOU_TOOLS) : path.join(ROOT, '通用工具');   // 页面放在这里；ANTOU_TOOLS：总文件夹用试验的、页面用正式的时候用
 const PAGE = process.env.ANTOU_PAGE || path.join(TOOLS, '项目管理.html');   // ANTOU_PAGE：试新版页面时用
 const PORT = Number(process.env.ANTOU_PORT) || 8766;
-const VERSION = 29;            // 29：初步剧本（11-26 他定：自由稿改回先写剧本、叫初步剧本）：写稿页存 初步剧本.txt，老名字 自由稿.txt 照认（draft-store 收 PF_FILES），任务书说明成片可以二次创作；28：名字巡逻（11-26 他定：项目文件夹里名字、位置不合 AGENTS.md 的，隔五分钟扫一遍、流水线顶栏亮出来，能照规矩改名或记成不用改，门卫掉了能再装；naming-patrol.js，/api/naming，规矩在 通用工具/公用/命名规则.js）；27：提示词和它出的样片同进同出（11-26 他定：一样进了历史记录，另一样也进；别的 AI、人挪的也管）：盯着各项目提示词、成片、历史记录，对不上的跟着收进历史记录（pair-keeper.js，/api/pairs），审片弹窗「这条不要了」挪完片子叫它；26：新建提示词让开用过的名字（改名走的旧名字、还有样片认它的；GET /api/filmed?new=1，filmed.js）：11-23 新建的镜头11 用了改名成 11-12 的旧名字，旧样片 11.mp4 算到它头上被锁；25：出过片的「另存成改N」不看审片、批注（11-23 晚他定）：写稿页照这一版改，改了头一回存就另存成下一版（POST /api/filmed 带着改好的字，filmed.js），提示词、素材都没变的不许存（另存、另存出来的一版存稿、PUT 回 422）；照审片批注另存挪进提示词页「⋯」；24：出过片的「另存成改N」不再照抄，交给 AI 照审片批注改出新的一版（11-23 他定；照审片批注另存，review-fork.js），照抄另存的口子 POST /api/filmed 拿掉了；23：拿掉对剧本（11-22 他定：以后都先写提示词；script-check.js、/api/builtin-ai、顶栏「内置 AI」都删了），新加的段一律先写提示词；22：出过片的提示词不能改，只能另存新的一版（11-22 他定；/api/filmed，filmed.js：存稿、PUT、DELETE、交给 AI 写完拦下，按批注改另存成下一版）；21：先写提示词的段（11-21 他定：没有剧本，先写自由稿，AI 照它提炼分镜、照镜头表写完；prompt-first.js）；20：交给 AI 写完（11-21 他定：没有 AI 铺底，人写好事件脚本，生成目标、分镜、素材这些 AI 一次写完；直接铺底、整理分镜并成「写完提示词」，pe-finish.js；新稿分镜一律先放分区）；19：写稿页分镜两种写法（合并、分区都留着，提示词里放挑中的那种；「AI 整理成分镜」「照X重写Y」两种任务，写稿资料记「镜头写法」；shot-styles.js）；18：批准出片时参考素材映射这一条照任务书写齐（正文指纹和 核对参考素材.py 同一算法），Codex 不再因登记对不上停下；17：写稿页「参考」（/api/prompts：各项目现在的、历史记录里的视频提示词，能按字找；prompt-lib.js）；16：认接力稿（一个镜头拆成前后两条出片：1_改6_前半条.txt、1_改8_后半条.txt，前半条、后半条各算一条，比整条稿新就不再摆整条稿；名字规则在 公用/核心.js）；15：照片子改剧本（对剧本写的批注带「改成」，项目自己照着改，剧本定稿照旧算数；写提示词时整镜删掉的，镜头表跟着删；script-check.js）；14：剧本「与AI继续沟通」（先和人商量，他说定稿才写回来；script-talk.js）；13：对剧本（定稿、审片批注和剧本对不上，自动写剧本批注；先 Codex 命令行，不行 DeepSeek 接口）；12：流水线不直接调 AI，一律给我提示词（11-15 他定）；11：用 AI 的地方都有两种（「AI 用」里选「给我提示词」，或者直接调；直接调 Claude、DeepSeek 开看得见的窗口，handoff.js）；10：资产页「从电脑里找」（/api/pc，pc-files.js）；9：自己交给 AI（任务复制出来贴进自己开的对话，回复写进 回复.md 或跑 reply 命令）；8：审片以后让 AI 出修改方案、照方案改（另存 _改N）；7：流水线「网盘」那一页（/api/wangpan/）；6：双模式草稿的冲突保护与正文/写稿记录联合保存；5：AI 任务
+const VERSION = 30;            // 30：照对话改提示词（11-28 他定：流水线开的对话里接着改，AI 每回都自己交回流水线，不用人提醒；交给 AI 的话末尾说清，node server.js 改 开任务，chat-edit.js）；29：初步剧本（11-26 他定：自由稿改回先写剧本、叫初步剧本）：写稿页存 初步剧本.txt，老名字 自由稿.txt 照认（draft-store 收 PF_FILES），任务书说明成片可以二次创作；28：名字巡逻（11-26 他定：项目文件夹里名字、位置不合 AGENTS.md 的，隔五分钟扫一遍、流水线顶栏亮出来，能照规矩改名或记成不用改，门卫掉了能再装；naming-patrol.js，/api/naming，规矩在 通用工具/公用/命名规则.js）；27：提示词和它出的样片同进同出（11-26 他定：一样进了历史记录，另一样也进；别的 AI、人挪的也管）：盯着各项目提示词、成片、历史记录，对不上的跟着收进历史记录（pair-keeper.js，/api/pairs），审片弹窗「这条不要了」挪完片子叫它；26：新建提示词让开用过的名字（改名走的旧名字、还有样片认它的；GET /api/filmed?new=1，filmed.js）：11-23 新建的镜头11 用了改名成 11-12 的旧名字，旧样片 11.mp4 算到它头上被锁；25：出过片的「另存成改N」不看审片、批注（11-23 晚他定）：写稿页照这一版改，改了头一回存就另存成下一版（POST /api/filmed 带着改好的字，filmed.js），提示词、素材都没变的不许存（另存、另存出来的一版存稿、PUT 回 422）；照审片批注另存挪进提示词页「⋯」；24：出过片的「另存成改N」不再照抄，交给 AI 照审片批注改出新的一版（11-23 他定；照审片批注另存，review-fork.js），照抄另存的口子 POST /api/filmed 拿掉了；23：拿掉对剧本（11-22 他定：以后都先写提示词；script-check.js、/api/builtin-ai、顶栏「内置 AI」都删了），新加的段一律先写提示词；22：出过片的提示词不能改，只能另存新的一版（11-22 他定；/api/filmed，filmed.js：存稿、PUT、DELETE、交给 AI 写完拦下，按批注改另存成下一版）；21：先写提示词的段（11-21 他定：没有剧本，先写自由稿，AI 照它提炼分镜、照镜头表写完；prompt-first.js）；20：交给 AI 写完（11-21 他定：没有 AI 铺底，人写好事件脚本，生成目标、分镜、素材这些 AI 一次写完；直接铺底、整理分镜并成「写完提示词」，pe-finish.js；新稿分镜一律先放分区）；19：写稿页分镜两种写法（合并、分区都留着，提示词里放挑中的那种；「AI 整理成分镜」「照X重写Y」两种任务，写稿资料记「镜头写法」；shot-styles.js）；18：批准出片时参考素材映射这一条照任务书写齐（正文指纹和 核对参考素材.py 同一算法），Codex 不再因登记对不上停下；17：写稿页「参考」（/api/prompts：各项目现在的、历史记录里的视频提示词，能按字找；prompt-lib.js）；16：认接力稿（一个镜头拆成前后两条出片：1_改6_前半条.txt、1_改8_后半条.txt，前半条、后半条各算一条，比整条稿新就不再摆整条稿；名字规则在 公用/核心.js）；15：照片子改剧本（对剧本写的批注带「改成」，项目自己照着改，剧本定稿照旧算数；写提示词时整镜删掉的，镜头表跟着删；script-check.js）；14：剧本「与AI继续沟通」（先和人商量，他说定稿才写回来；script-talk.js）；13：对剧本（定稿、审片批注和剧本对不上，自动写剧本批注；先 Codex 命令行，不行 DeepSeek 接口）；12：流水线不直接调 AI，一律给我提示词（11-15 他定）；11：用 AI 的地方都有两种（「AI 用」里选「给我提示词」，或者直接调；直接调 Claude、DeepSeek 开看得见的窗口，handoff.js）；10：资产页「从电脑里找」（/api/pc，pc-files.js）；9：自己交给 AI（任务复制出来贴进自己开的对话，回复写进 回复.md 或跑 reply 命令）；8：审片以后让 AI 出修改方案、照方案改（另存 _改N）；7：流水线「网盘」那一页（/api/wangpan/）；6：双模式草稿的冲突保护与正文/写稿记录联合保存；5：AI 任务
 const STATIC = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };   // 通用工具 里只发这几种
 const ONLINE_MS = 15 * 60e3;   // 这么久之内 AI 来等过，就算它在
 const WAIT_MS = 4 * 60e3;      // 一次最多挂这么久，没有就让等的那头再来一次
@@ -281,6 +283,55 @@ async function reply(id, file) {
   if (j.状态 === '没成' || j.状态 === '停了') { console.error('项目没接上：' + (j.错误 || j.状态)); return 3; }
   console.log('项目收到了，还在存盘，结果在页面上看'); return 0;
 }
+/* AI 在对话里接着改视频提示词（11-28 他定：「每次修改都直接改流水线」；chat-edit.js）：node server.js 改 <提示词文件> <这回要改什么（一句话，或者写着它的文件）>。
+   开一个「照对话改提示词」，等它备好任务书，打印任务书、回复文件和交回去那一句（reply）。同一条有别的任务在做、在等回复的：先说清，不开 */
+async function revise(file, ask) {
+  if (!file || !String(ask || '').trim()) { console.error('要写：node server.js 改 <提示词文件> <这回要改什么（一句话，或者写着它的文件）>'); return 3; }
+  let parts;
+  try { parts = relParts(file); } catch (e) { console.error(e.message); return 3; }
+  if (fileKind(parts) !== '提示词' || parts.length !== 4 || !/^第[0-9-]+段$/.test(parts[2])) { console.error('这一份不是哪一段的视频提示词：' + parts.join('/')); return 3; }
+  const [项目, , dir, 名] = parts, 段 = dir.slice(1, -1), enc = encodeURIComponent, askFile = path.resolve(String(ask));
+  let 要求 = String(ask);
+  if (fs.existsSync(askFile) && fs.statSync(askFile).isFile()) {   // 写在文件里的：UTF-8（带不带 BOM 都行），PowerShell 写成 UTF-16 的也认
+    const buf = fs.readFileSync(askFile), t = buf[0] === 0xFF && buf[1] === 0xFE ? buf.slice(2).toString('utf16le') : buf.toString('utf8');
+    要求 = t.charCodeAt(0) === 0xFEFF ? t.slice(1) : t;
+  }
+  const ask0 = async (url) => { const r = await get(url, 5000); if (r.status !== 200) throw new Error(r.text || String(r.status)); return JSON.parse(r.text); };
+  let list, 最新 = 名;
+  try { list = (await ask0('/api/job?p=' + enc(项目))).jobs || []; }
+  catch (e) { console.error(`项目管理服务没开着（端口 ${PORT}）：先开流水线，再跑一次这一句（${e.message}）`); return 2; }
+  try { 最新 = (await ask0('/api/filmed?p=' + enc(项目) + '&s=' + enc(段) + '&n=' + enc(名))).最新 || 名; } catch (e) { /* 认不出哪版最新：照点的这一版，开的时候再查 */ }
+  const busy = list.find(x => (x.状态 === '排队' || x.状态 === '在做') && x.段 === 段 && (x.名 === 名 || x.名 === 最新));
+  if (busy) {
+    const m = busy.交给 && busy.交给.等 ? await ask0('/api/job/' + busy.id + '?msg').catch(() => null) : null;
+    if (m && m.回复) console.error('这一条还有「' + busy.标题 + '」在等 AI 回复（任务号 ' + busy.id + '）：先把那一回交上。照任务书 ' + path.join(path.dirname(m.回复), '任务书.md')
+      + ' 写回复，存进 ' + m.回复 + '，再跑 node "' + __filename.replace(/\\/g, '/') + '" reply ' + busy.id);
+    else console.error('这一条还有「' + busy.标题 + '」' + (busy.状态 === '排队' ? '排着队' : '在做') + '（任务号 ' + busy.id + '）：等它做完再改');
+    return 4;
+  }
+  let j;
+  try {
+    const r = await post('/api/job', JSON.stringify({ 事: '照对话改提示词', 渠道: '自己交给 AI', 项目, 段, 名, 要求 }));
+    if (r.status !== 200) throw new Error(r.text);
+    j = JSON.parse(r.text);
+  } catch (e) { console.error('没开成：' + e.message); return 3; }
+  for (let i = 0; i < 600; i++) {   // 一般一两秒就备好任务书；排着队的最多等三分钟
+    const m = await ask0('/api/job/' + j.id + '?msg').catch(() => null);
+    if (m && m.回复) {
+      const now = await ask0('/api/job/' + j.id).catch(() => j);
+      console.log('开好了：' + m.标题 + '（任务号 ' + j.id + '）' + (now.名 && now.名 !== 名 ? '。「' + 名 + '」不是最新一版，改的是「' + now.名 + '」' : ''));
+      console.log('任务书：' + path.join(path.dirname(m.回复), '任务书.md'));
+      console.log('照任务书写好回复（只要「回复的格式」那几块，用 UTF-8），存进：' + m.回复);
+      console.log('写好跑这一句交回流水线：node "' + __filename.replace(/\\/g, '/') + '" reply ' + j.id);
+      return 0;
+    }
+    const s = await ask0('/api/job/' + j.id).catch(() => null);
+    if (s && !['排队', '在做'].includes(s.状态)) { console.error('没开成：' + (s.错误 || s.结果 || s.状态)); return 3; }
+    await sleep(300);
+  }
+  console.error('任务开了（任务号 ' + j.id + '），一直没轮到：同一份稿还有别的任务在做，在流水线「后台任务」里看');
+  return 4;
+}
 /* 服务开着就返回 { root, v }（改前开的没有 v）；端口上是别的程序返回 {}；没开返回 null */
 async function ping() {
   let r;
@@ -365,4 +416,5 @@ const [cmd, arg] = process.argv.slice(2);
 if (cmd === 'wait') wait(arg).then(code => process.exit(code));
 else if (cmd === 'open') open(arg).then(code => process.exit(code), e => { console.error(e.message); process.exit(3); });
 else if (cmd === 'reply') reply(arg, process.argv[4]).then(code => process.exit(code), e => { console.error(e.message); process.exit(3); });
+else if (cmd === '改') revise(arg, process.argv[4]).then(code => process.exit(code), e => { console.error(e.message); process.exit(3); });
 else serve();

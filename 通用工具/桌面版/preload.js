@@ -79,3 +79,39 @@ if (skin) {
   document.addEventListener('readystatechange', () => { paint(); watchHead(); });                                   // 页面的样式读进来了：标纸面
   document.addEventListener('load', e => { if (e.target && e.target.tagName === 'LINK') soon(); }, true);          // 后来才读完的样式表
 }
+
+/* 流水线内容区意外消失时，挂回同一个 body。原有按钮和输入框还在；
+   写稿框如果随之重新打开，照它自己的恢复草稿流程接回没存上的字。 */
+function keepFlowBody() {
+  const root = document.documentElement;
+  let body = document.body;
+  if (!body) return;
+  let focus = document.activeElement;
+  const scroll = new WeakMap();
+  document.addEventListener('focusin', e => { focus = e.target; });
+  document.addEventListener('scroll', e => {
+    const el = e.target === document ? document.scrollingElement : e.target;
+    if (document.body && el) scroll.set(el, [el.scrollLeft, el.scrollTop]);
+  }, { capture: true, passive: true });
+  const restore = () => {
+    if (document.body) {
+      if (body !== document.body) { body = document.body; focus = document.activeElement; }
+      return;
+    }
+    if (!root.isConnected) return;
+    root.append(body);
+    for (const el of [document.scrollingElement, body, ...body.querySelectorAll('*')]) {
+      const pos = scroll.get(el);
+      if (pos) [el.scrollLeft, el.scrollTop] = pos;
+    }
+    if (body.contains(focus)) focus.focus({ preventScroll: true });
+    console.error('流水线内容区意外消失，已恢复原页面');
+  };
+  /* 写稿 iframe 的退出回调可能在移除过程中触发，等这次操作完了再挂回。 */
+  new MutationObserver(() => { setTimeout(restore, 0); }).observe(root, { childList: true });
+}
+
+if (skin && document.location?.pathname.startsWith(encodeURI('/通用工具/流水线/'))) {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', keepFlowBody, { once: true });
+  else keepFlowBody();
+}

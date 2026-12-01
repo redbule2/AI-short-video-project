@@ -61,7 +61,7 @@ test('照新资产改的批注：MARK 开头，一样一段（缩进，底稿里
   assert.ok(!md.includes('洪七公') && !md.includes('童大圣'));   // 页面没给「字」（图在哪、新描写）的不写
   assert.ok(!md.includes('换过的图') && !md.includes('换了出场的') && !md.includes('挂图照 sd25-pe'));   // 没有这几种，就不说怎么对
   assert.ok(md.includes('都对得上，就回一个空列表 []') && md.includes('已经挂的 @图片、@视频、@音频，编号和文件不动'));
-  assert.ok(md.includes('不写他、她') && md.includes('只改它在【主体与关系】里的那一行') && !md.includes('各镜头写成一样'));   // 11-17 第二版：长相不抄进镜头、写名字
+  assert.ok(md.includes('不写他、她') && md.includes('只改写它样子的那一行（挂了图的在素材句里，没挂图的在【主体与关系】里）') && !md.includes('各镜头写成一样'));   // 11-17 第二版：长相不抄进镜头、写名字
   const back = Core.parseNotes(md);
   assert.equal(back.items.length, 0);
   assert.ok(back.general.includes('门朝南'));

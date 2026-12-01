@@ -20,7 +20,7 @@ const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
 
-module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, cmds = { check: async () => '' }, withFileLocks = async (paths, fn) => fn(), now = () => Date.now(), WAIT_MAX = 40 * 60e3, PAUSE = 5000, TICK = 1000 }) {   // cmds：jm-cmds.js（命令行还认不认流水线的命令）
+module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, cmds = { check: async () => '' }, withFileLocks = async (paths, fn) => fn(), now = () => Date.now(), WAIT_MAX = 40 * 60e3, PAUSE = 5000, TICK = 1000, marks = null }) {   // marks：公用/难点标红.js（出片去掉〖〗）   // cmds：jm-cmds.js（命令行还认不认流水线的命令）
   /* 页面上的叫法 → 即梦命令行的模型名（2026-11-21 照 model ls --type video） */
   const MODELS = { 'Seedance 2.5 样片': 'seedance_2.5_draft', 'Seedance 2.5': 'seedance_2.5', 'Seedance 2.0 mini': 'seedance_2.0_mini', 'Seedance 2.0 VIP': 'seedance_2.0_vip' };
   const KIND = { 图片: 'image', 视频: 'video', 音频: 'audio' };
@@ -239,7 +239,8 @@ module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, c
     if (gap) throw fail(gap + '。' + left());
     await save();
     const out = abs(P.存到), clip = path.basename(out);
-    const want = { title: P.节点名, prompt: '', mode: P.素材.length ? 'm2v' : 't2v', model: MODELS[P.模型] || '', ratio: '16:9', resolution: String(P.清晰度 || ''), secs: Number(P.秒数), refs: [] };
+    const want = { title: P.节点名, prompt: '', mode: P.素材.length ? 'm2v' : 't2v', model: MODELS[P.模型] || '', ratio: String(P.比例 || '16:9'), resolution: String(P.清晰度 || ''), secs: Number(P.秒数), refs: [] };   // 比例：出片计划里记的（11-30 起能出竖屏），以前的计划没记是 16:9
+    if (!/^(16:9|9:16)$/.test(want.ratio)) throw fail('出片计划里的画面比例不对（' + want.ratio + '）：没出片、没花积分');
     const used = { 原有: 0, 改名: 0, 新传: 0 };
     if (st.提交 && !st.已提交 && await opDone(st.提交)) { st.已提交 = true; await save(); }   // 服务重开前提交到一半：先用原编号查，收了就只等
     if (!st.已提交 && !st.片) {
@@ -250,6 +251,7 @@ module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, c
       if (!pbuf) throw fail('提示词文件不在了（' + P.提示词.路径 + '）：没出片、没花积分');
       if (sha(pbuf) !== P.提示词.sha256) throw fail('提示词在排好任务书以后又改过：没出片、没花积分。改完了再点一次「批准出片」');
       want.prompt = unbom(pbuf.toString('utf8'));
+      if (/[〖〗]/.test(want.prompt)) { if (!marks) throw fail('提示词里有〖〗难点记号，流水线没装上去括号的那一份（公用/难点标红.js）：没出片、没花积分'); want.prompt = marks.strip(want.prompt); }   // 难点标红的括号不发给即梦（11-29）
       if (want.prompt.includes('{{')) throw fail('提示词里有「{{」，即梦会当成挂素材的记号：改掉再点「批准出片」。没出片、没花积分');
       if (!want.model) throw fail('流水线还不会自己出「' + P.模型 + '」：没出片、没花积分');
       if (!(want.secs >= 4 && want.secs <= 30) || !/^(480p|720p|1080p)$/i.test(want.resolution)) throw fail('时长或清晰度不对：没出片、没花积分');
@@ -418,7 +420,7 @@ module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, c
       const all = raw.trim() ? JSON.parse(unbom(raw)) : {};   // 读不懂就不写（报出去，记不上不算没成），免得把以前的记录冲掉
       if (!all || typeof all !== 'object' || Array.isArray(all)) throw new Error('生成记录.json 不是一张表');
       all[key] = { status: 'downloaded_verified', by: '流水线自己出片（jm-video.js）', projectId: String(P.画布号).toLowerCase(), account: P.账号 || '', profile: P.登录位 || 'default', region: 'cn',
-        taskFile: P.任务书, promptFile: P.提示词.路径, promptSha256: P.提示词.sha256, model: want.model || MODELS[P.模型] || P.模型, mode: P.素材.length ? 'm2v' : 't2v', ratio: '16:9', resolution: P.清晰度, durationSeconds: P.秒数, count: 1,
+        taskFile: P.任务书, promptFile: P.提示词.路径, promptSha256: P.提示词.sha256, model: want.model || MODELS[P.模型] || P.模型, mode: P.素材.length ? 'm2v' : 't2v', ratio: want.ratio, resolution: P.清晰度, durationSeconds: P.秒数, count: 1,
         approvedCeiling: st.上限, quote: st.报价, authorization: '用户在流水线页面点了批准出片' + (P.积分上限 > 0 ? '，上限 ' + P.积分上限 + ' 积分' : '，按报价提交'),
         nodeId: st.节点 && st.节点.id, submitId: st.提交 || null, title: P.节点名,
         references: P.素材.map(r => ({ ref: r.ref, name: r.name, file: r.path, sha256: r.sha256, nodeId: st.素材[r.ref] || null, method: st.传[r.ref] ? 'uploaded_cli' : 'reused' })),

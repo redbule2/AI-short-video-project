@@ -4,8 +4,12 @@
 /* 新稿只替换分镜正文。旧版整页自由稿原样保留在自由分镜里，首次保存才迁移。
    认不出分区的整页老稿（不是新格式、也不是标准旧稿）：whole，照原样整页改、整页存，不往骨架里套（2026-11-20） */
 let WHOLE = false;
+/* 台词写法（11-30，公用/台词写法.js）：唱歌、对话专用。事件脚本一整块一个框，照文件里的写（没有另一份分镜稿），不换成分镜、自由模式 */
+const freeLike = () => MODE === '自由' || MODE === '台词';
+const taiciKind = () => !window.Taici ? '对话' : Taici.kindOk(SIDE && SIDE.台词) ? SIDE.台词 : Taici.kindOf(LASTTEXT || '');
 function readEditorDraft(text, side) {
   const parsed = parsePrompt(text);
+  if (side.写法 === '台词' || (!side.写法 && window.Taici && Taici.is(text))) return { mode: '台词', doc: parsed, free: PromptDraft.shotText(parsed), conflict: false };
   const mode = side.写法 === '自由' || (!side.写法 && !parsed.has.shots) ? '自由' : '分镜';
   if (mode === '分镜') return { mode, doc: parsed, free: String(side.自由稿 || ''), conflict: false };
   let doc = parsePrompt(side.分镜稿 || (parsed.fmt === 'pe' ? PromptDraft.skeleton('\n') : '本段事件：\n\n素材\n\n基础设定\n\n本段\n\n分镜\n\n保持一致：\n'));
@@ -54,7 +58,7 @@ function paintOutline() {
   if (!nav || !DOC) return;
   nav.replaceChildren(h('p', { class: 'faint small' }, '本条提示词'),
     ...SECS.filter(s => s.key !== 'shots').map(s => h('button', { class: 'outline-link', onclick: () => openCommonSection(s.key) }, s.name)),
-    h('button', { class: 'outline-link on', onclick: () => $('[data-sec="shots"]').scrollIntoView({ behavior: 'smooth', block: 'start' }) }, '分镜' + (MODE === '分镜' ? ' ' + $$('.p-shot').length : ' · 自由')),
+    h('button', { class: 'outline-link on', onclick: () => $('[data-sec="shots"]').scrollIntoView({ behavior: 'smooth', block: 'start' }) }, '分镜' + (MODE === '分镜' ? ' ' + $$('.p-shot').length : MODE === '台词' ? ' · 台词' : ' · 自由')),
     ...$$('.p-shot').map(el => h('button', { class: 'outline-link outline-shot' + (el.dataset.id === SELECTED_ID ? ' selected' : ''), onclick: () => {
       foldMine(el, false); selectShot(el.dataset.id); el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } }, el.dataset.no + ' ' + ($('.shot-title', el).value || Zone.peekOf(el).trim().slice(0, 14) || '未命名镜头'))));
@@ -68,20 +72,23 @@ function renderMode() {
     $('#' + id).disabled = !DOC || (WHOLE && mode === '分镜');   // 整页自由写的老稿：认不出分区，不往分镜模式换
   }
   if ($('#importStructured')) $('#importStructured').hidden = MODE !== '自由';
+  if ($('#modeTabs')) $('#modeTabs').hidden = MODE === '台词';   // 台词写法不换模式（11-30）
+  if ($('#modeTaici')) { $('#modeTaici').hidden = MODE !== '台词'; $('#modeTaici').textContent = '台词写法 · ' + taiciKind(); }
 }
 function modeControls() {   // 摆在左栏最上面（2026-11-15）；说明收进鼠标悬停提示
   return h('div', { class: 'mode-bar' },
-    h('div', { class: 'mode-tabs', role: 'tablist', 'aria-label': '分镜写法', title: '只换分镜的写法；生成目标、素材等其他几块两种写法共用' },
+    h('span', { id: 'modeTaici', class: 'mini-b on', hidden: true, title: '唱歌、对话专用：事件脚本里写节奏、镜头原则、台词，镜头交给模型。不换成分镜、自由模式，要换就新写一条' }, '台词写法'),
+    h('div', { id: 'modeTabs', class: 'mode-tabs', role: 'tablist', 'aria-label': '分镜写法', title: '只换分镜的写法；生成目标、素材等其他几块两种写法共用' },
       h('button', { id: 'modeStructured', class: 'mini-b', role: 'tab', onclick: () => switchMode('分镜') }, '分镜模式'),
       h('button', { id: 'modeFree', class: 'mini-b', role: 'tab', onclick: () => switchMode('自由') }, '自由模式')),
     h('button', { id: 'importStructured', class: 'mini-b', 'data-ins': '', title: '把分镜模式里各镜的文字接到自由稿后面', onclick: () => { const ta = $('#freeText'); typeInto(ta, ta.value.length, ta.value.length, (ta.value ? '\n\n' : '') + PromptDraft.shotText(collect())); } }, '带入分镜文字'));
 }
 function renderFree() {
-  const wr = writer('free', 12, window.FreeDraft && FreeDraft.is() ? FreeDraft.HINT : isPe() ? '在这里自由写这一条的戏：谁做什么、说什么，先后照剧本来，一大段也行。\n\n写好点上面「交给 AI 写完」：AI 拆成一镜一镜，生成目标、素材这些一起写好。' : '在这里自由写分镜……\n\n可以写一整段，也可以自己分行、分镜。\n素材、基础设定等统一使用上方的设置。', FREE);
+  const wr = writer('free', 12, window.FreeDraft && FreeDraft.is() ? FreeDraft.HINT : MODE === '台词' ? '一句一行写台词：01 谁（怎么说）：{原话}；要的运镜、动作写在那一句下面「画面：……」。\n\n节奏、轴线里的〔〕填好，点上面「交给 AI 写完」：你写的不动，AI 写生成目标、素材这些。' : isPe() ? '在这里自由写这一条的戏：谁做什么、说什么，先后照剧本来，一大段也行。\n\n写好点上面「交给 AI 写完」：AI 拆成一镜一镜，生成目标、素材这些一起写好。' : '在这里自由写分镜……\n\n可以写一整段，也可以自己分行、分镜。\n素材、基础设定等统一使用上方的设置。', FREE);
   $('.wr-ta', wr).id = 'freeText';
   $('.wr-ta', wr).setAttribute('aria-label', '自由提示词');
   $('#shot-editor').replaceChildren(Zone.bar() || '', WHOLE ? h('div', { class: 'whole-note' }, '这份稿是整页写的老格式，认不出分区：这里照原样整页改，存的时候一字不添。') : '', h('div', { class: 'free-section' },
-    wr, h('div', { class: 'free-footer' }, '分镜正文 · 输入 @ 引用素材', h('span', { id: 'freeCount' }, FREE.length + ' 字'))));
+    wr, h('div', { class: 'free-footer' }, (MODE === '台词' ? '台词写法 · ' + taiciKind() : '分镜正文') + ' · 输入 @ 引用素材', h('span', { id: 'freeCount' }, FREE.length + ' 字'))));
   if (window.FreeDraft && FreeDraft.is()) FreeDraft.dress();   // 写初步剧本：稿纸上加打气的话、人物小牌子、字数（公用/写稿自由稿.js，11-26）
   grow($('#freeText'));
   LASTF = $('#freeText'); LAST = null;
@@ -89,7 +96,7 @@ function renderFree() {
 function renderShotEditor() {
   renderMode();
   $('#sheet').classList.toggle('whole', MODE === '自由' && WHOLE);   // 整页老稿：共用的几区不摆（公用/写稿分区.css）
-  if (MODE === '自由') renderFree();
+  if (freeLike()) renderFree();
   else {
     $('#shot-editor').replaceChildren(Zone.bar() || '', h('div', { class: 'pshots' }, DOC.shots.length ? DOC.shots.flatMap((s, i) => [shotEl(s), i < DOC.shots.length - 1 ? h('button', { class: 'mini-b insert-shot', onclick: () => insertShot(i + 1) }, '＋ 在这里插入一镜') : null]) : h('p', { class: 'empty-shots' }, '还没有镜头，从空白开始写。')), h('button', { class: 'add-shot', onclick: () => addShot() }, '＋ 添加空白镜头'));
     $$('.wr-ta', $('#shot-editor')).forEach(grow); updateShotControls();
@@ -99,6 +106,7 @@ function renderShotEditor() {
 let switchingMode = false;
 async function switchMode(mode) {
   if (!READY || switchingMode || mode === MODE) return;
+  if (MODE === '台词') return toast('台词写法不换成分镜、自由模式：要换就新写一条');
   if (WHOLE && mode === '分镜') return toast('这份稿是整页写的老格式，认不出分区：只能照原样整页改');
   const look = !!(window.Filmed && Filmed.on());   // 出过片锁着（公用/写稿出过片.js）：只换着看，不存、不记恢复草稿（11-28 他说「应该可以切，至少不能改而已」）
   switchingMode = true;
@@ -199,7 +207,7 @@ async function saveEditor() {
       const fork = !!(window.Filmed && Filmed.pending());   // 出过片的另存还没存成：这一回存就另存成下一版（公用/写稿出过片.js）；没改过的不存
       if (!dirty() && JSON.stringify(snapshot) === (fork ? Filmed.base() : JSON.stringify(BASE_EDITOR))) break;   // 另存的：和点另存那一刻比（页面读进来时补的几样不算改过）
       try {
-        const r = fork ? await Filmed.post(text, snapshot) : await fetch(api(PROMPT, '?draft'), { method: 'POST', headers: { ...HDR, 'Content-Type': 'application/json' }, body: JSON.stringify({ text, baseText: LASTTEXT, sidePatch: snapshot, baseEditor: BASE_EDITOR, archive: !ARCHIVED }) });
+        const r = fork ? await Filmed.post(text, snapshot) : await fetch(api(PROMPT, '?draft'), { method: 'POST', headers: { ...HDR, 'Content-Type': 'application/json' }, body: JSON.stringify({ text, baseText: LASTTEXT, sidePatch: snapshot, baseEditor: BASE_EDITOR, archive: !ARCHIVED, archiveOnlyChanged: true }) });
         if (r.status === 422) {   // 提示词、素材都和出过片的那一版一样（11-23 晚他定）：不存，也不挡着离开；页面上的字都在出过片的那一版里
           SAVEDVER = version;
           try { localStorage.removeItem(draftKey()); } catch (e) { /* 下次打开会比较内容 */ }
@@ -216,7 +224,8 @@ async function saveEditor() {
         LASTTEXT = text; MTIME = result.mtime; SIDE_MT = result.sideMtime; BASE_EDITOR = structuredClone(editorPart(result.side));
         const pendingBindings = SIDE.挂图; SIDE = result.side;
         if (VER !== version) SIDE.挂图 = { ...SIDE.挂图, ...pendingBindings };
-        ARCHIVED = true; SAVEDVER = version; SAVED_AT = new Date();
+        if (result.archived !== false) ARCHIVED = true;   // 服务说这回没留底（字、挂图都没变）：等真改了再留；老服务不回这一项，照旧算留过了
+        SAVEDVER = version; SAVED_AT = new Date();
         if (!dirty()) { try { localStorage.removeItem(draftKey()); } catch (e) { /* 下次打开会比较内容 */ } }
         setStatus(dirty() ? '正在保存…' : savedText());
         AGAIN = AGAIN || VER !== version;

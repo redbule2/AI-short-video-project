@@ -180,6 +180,7 @@ section.sec.fold > .wr, .p-shot.fold > .wr { display: none; }
 .m-nm { border-bottom: 1px dotted var(--qing); }
 .m-ref { background: var(--qing-soft); border-bottom: 1px solid var(--qing-line); }
 .m-lint { text-decoration: underline wavy var(--zhu); text-underline-offset: 4px; }
+.m-hard { background: rgb(from var(--zhu) r g b / .1); border-bottom: 2px solid rgb(from var(--zhu) r g b / .55); }   /* 文字框里的难点：字色改不了，垫红底、画红线 */
 .m-ai { background: rgb(from var(--dian) r g b / .18); }
 
 /* AI 写的几区里的资产名牌：文件里还是 @图片N，这里带上小图和名字 */
@@ -198,6 +199,9 @@ section.sec.fold > .wr, .p-shot.fold > .wr { display: none; }
 ::highlight(ph) { color: color-mix(in srgb, var(--cheng) 50%, var(--ink)); background-color: rgba(232, 184, 60, .32); }
 ::highlight(lint) { text-decoration: underline wavy var(--zhu); text-underline-offset: 4px; }
 ::highlight(ainote) { background-color: rgb(from var(--dian) r g b / .18); }
+::highlight(nm) { text-decoration: underline dotted var(--qing); text-underline-offset: 4px; }
+::highlight(hard) { color: var(--zhu); background-color: rgb(from var(--zhu) r g b / .07); }   /* 难点：〖〗里的字画红（公用/难点标红.js，2026-11-29） */
+::highlight(hardmk) { color: rgb(from var(--zhu) r g b / .4); }
 
 /* 分镜 */
 .pshots { display: flex; flex-direction: column; gap: 18px; margin-top: 12px; }
@@ -236,7 +240,6 @@ section.sec.fold > .wr, .p-shot.fold > .wr { display: none; }
 
 /* ---------- 右栏 ---------- */
 .rail { flex: none; width: 340px; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--sheet); }
-body.norail .rail { display: none; }
 .rail-tabs { flex: none; display: flex; gap: 2px; padding: 8px 12px 0; border-bottom: 1px solid var(--line); }
 .rail-tab { flex: 1; margin-bottom: -1px; padding: 8px 0 9px; border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; font-size: 12.5px; color: var(--ink-3); letter-spacing: .04em; white-space: nowrap; }
 .rail-tab:hover { color: var(--ink); }
@@ -401,7 +404,6 @@ body.norail .rail { display: none; }
       <span class="status" id="save"><i class="dot"></i><span>正在打开…</span></span>
       <button class="btn sm zhu" id="sendNotes" title="把你写给 AI 那几区的批注交给 AI，它照着改，改好这里自动换上" hidden>把批注交给 AI 改</button>
       <button class="btn sm" id="previewBtn">预览全文</button>
-      <button class="btn sm ghost" id="railBtn" title="收起或展开右侧资产、批注">收起侧栏</button>
       <button class="btn dian" id="askAll" title="AI 批整条提示词" disabled>请 AI 批</button>
     </div>
   </div>
@@ -444,11 +446,14 @@ body.norail .rail { display: none; }
 <script src="公用/核心.js"></script>
 <script src="公用/资产路径.js"></script>
 <script src="公用/写稿状态.js"></script>
+<script src="公用/台词写法.js"></script>
 <script src="公用/写稿交互.js"></script>
 <script src="公用/写稿AI行.js"></script>
 <script src="公用/关键帧写法.js"></script>
 <script src="公用/白模关键帧写法.js"></script>
 <script src="公用/音色.js"></script>
+<script src="公用/素材名字.js"></script>
+<script src="公用/难点标红.js"></script>
 <script src="公用/点图.js"></script>
 <script src="公用/交给AI.js"></script>
 <script src="公用/等待.js"></script>
@@ -466,6 +471,7 @@ body.norail .rail { display: none; }
 <script src="公用/写稿分区.js"></script>
 <script src="公用/写稿批注定位.js"></script>
 <script src="公用/写稿资产栏.js"></script>
+<script src="公用/写稿右栏收起.js"></script>
 <script>
 'use strict';
 const $ = (s, r) => (r || document).querySelector(s);
@@ -588,11 +594,11 @@ let PJ = '', OPENPATH = '', PROMPT = [], DIR = [], STEM = '', SEGDIR = '', KEY =
 let DOC = null, MTIME = 0, LASTTEXT = '', VER = 0, SAVEDVER = 0, SAVING = false, AGAIN = false, READY = false;
 const dirty = () => VER !== SAVEDVER;
 let MODE = '分镜', FREE = '', BASE_EDITOR = {}, SAVE_PROMISE = null, SAVE_RETRY = false, CONFLICT = false, ARCHIVED = false, SELECTED_ID = '', RECOVERY_PENDING = false;
-const EDITOR_KEYS = ['写法', '写法范围', '分镜稿', '自由稿', '镜头信息', '挂图', '镜头写法'];   // 镜头写法：分镜用合并还是分区（公用/写稿分区.js）
+const EDITOR_KEYS = ['写法', '写法范围', '分镜稿', '自由稿', '镜头信息', '挂图', '镜头写法', '台词'];   // 镜头写法：分镜用合并还是分区（公用/写稿分区.js）；台词：台词写法是对话还是唱歌（11-30）
 const editorPart = side => Object.fromEntries(EDITOR_KEYS.filter(k => Object.prototype.hasOwnProperty.call(side, k)).map(k => [k, side[k]]));
 const newShotId = () => 'shot-' + crypto.randomUUID();
 const freeText = () => { const value = $('#freeText').value; return value === FREE.replace(/\r\n?/g, '\n') ? FREE : FREE.includes('\r\n') ? value.replace(/\n/g, '\r\n') : value; };
-const activeText = () => MODE === '自由' ? (WHOLE ? freeText() : PromptDraft.withShotText(collect(), freeText())) : serialize(collect());   // WHOLE：整页自由写、认不出分区的老稿，照原样存（写稿交互.js）
+const activeText = () => freeLike() ? (WHOLE ? freeText() : PromptDraft.withShotText(collect(), freeText())) : serialize(collect());   // WHOLE：整页自由写、认不出分区的老稿，照原样存（写稿交互.js）
 const draftKey = () => 'xiegao:recovery:' + (DRAFT_AT || OPENPATH);   // DRAFT_AT：这一条不在了，恢复草稿跟着挪到历史记录那一份名下（写稿交互.js 的 followDraft）
 
 /* ---------- 提示词：读成几区，再照原样写回去 ---------- */
@@ -606,7 +612,7 @@ function serialize(d) {
 /* 页面上现在的样子 → 一份稿 */
 const lineOf = blk => { const t = plain($('.ed', blk)); return blk.dataset.lab ? blk.dataset.lab + '：' + t : t; };
 function collect() {
-  const d = { ...DOC, shots: MODE === '自由' ? DOC.shots : [] };
+  const d = { ...DOC, shots: freeLike() ? DOC.shots : [] };
   d.event = $('[data-sec="event"] .wr-ta').value.replace(/\s*\n+\s*/g, '').trim();
   for (const k of ['refs', 'basic', 'seg']) d[k] = $$('section[data-sec="' + k + '"] .blist > .blk').map(lineOf).filter(Boolean);
   d.keep = $$('section[data-sec="keep"] .blist > .blk').map(lineOf).filter(Boolean).join('');
@@ -624,7 +630,8 @@ function hydrateShots(d, metadata, legacy) {
 function shotMetadata(d) { return d.shots.map(s => ({ id: s.id, no: s.no, 作用: s.purpose || '', 关键词: s.keywords || {}, 原编号: s.sourceNo || '', ...(d.fmt === 'pe' ? { 标题: s.title || '' } : {}), ...Zone.meta(s) })); }   // PE 稿的镜头标题不写进文件，记在这里
 function editorSnapshot() {
   const d = collect();
-  return { 写法: MODE, ...(WHOLE ? {} : { 写法范围: '分镜' }), 分镜稿: serialize(d), 自由稿: MODE === '自由' ? freeText() : FREE, 镜头信息: shotMetadata(d), 挂图: { ...(SIDE.挂图 || {}) }, ...Zone.snapshot() };
+  const tai = MODE === '台词';   // 台词写法（11-30）：分镜稿就是正文，自由稿照留，记是对话还是唱歌
+  return { 写法: MODE, ...(WHOLE ? {} : { 写法范围: '分镜' }), 分镜稿: tai ? activeText() : serialize(d), 自由稿: tai ? String(SIDE.自由稿 || '') : MODE === '自由' ? freeText() : FREE, 镜头信息: shotMetadata(d), 挂图: { ...(SIDE.挂图 || {}) }, ...Zone.snapshot(), ...(tai ? { 台词: taiciKind() } : {}) };
 }
 function rememberDraft() {
   if (!READY || RECOVERY_PENDING) return;
@@ -878,7 +885,7 @@ const SECS_OLD = [
   { key: 'keep', name: '保持一致', by: 'ai', fold: true },
   { key: 'shots', name: '分镜', by: 'me', who: '自由增删 · 拖动排序' },
 ];
-/* 照 sd2.5PE 写的稿（2026-11-13 起新写的都是）：顺序照文件里的顺序。写法二（素材按人物、道具、场景分组）不单列主体与关系。
+/* 照 sd2.5PE 写的稿（2026-11-13 起新写的都是）：顺序照文件里的顺序。主体与关系用得上才写（11-26 照 sd25-pe 核过）：写法二（素材按人物、道具、场景分组）以前一律不写，稿里没有这一段就不摆这一格。
    基础设定（2026-11-14 起风格写在事件脚本前面）这一格也管事件脚本最后「声音包括……」那一行，存的时候那一行仍跟在镜头后面 */
 const SECS_PE = [
   { key: 'event', name: '生成目标', by: 'ai' },   // 11-21 起生成目标也归 AI（交给 AI 写完时写），也能自己改
@@ -923,7 +930,7 @@ function allLines() {
   const ai = (k, only) => $$('section[data-sec="' + k + '"] .blist > .blk').forEach(blk => { if (!only || only(blk)) out.push({ text: fullOf(blk), where: SECS.find(s => s.key === k).name, blk }); });
   const look = blk => PromptDraft.isLook(lineOf(blk));   // PE 稿基础设定里「声音包括……」那一行在文件里跟在镜头后面
   if (pe) { ai('refs'); ai('basic', blk => !look(blk)); ai('seg'); } else { ai('refs'); ai('basic'); ai('seg'); }
-  if (MODE === '自由') out.push(...freeText().split(/\r?\n/).map(text => ({ text, where: pe ? '事件脚本' : '分镜' })));
+  if (freeLike()) out.push(...freeText().split(/\r?\n/).map(text => ({ text, where: pe ? '事件脚本' : '分镜' })));
   for (const el of $$('.p-shot')) {
     const ls = Zone.linesOf(el);
     if (pe) { if (ls.length) Zone.fileLines(el.dataset.no, ls).forEach(text => out.push({ text, where: '事件脚本 · 镜头' + el.dataset.no })); continue; }   // PE 稿：分区的「镜头N：」独占一行，别的和正文第一行连着
@@ -1265,10 +1272,25 @@ const LINT_PE = [
 const LINT_BMK = LINT_PE.filter(r => r.id !== 'secs' && r.id !== 'head');
 let LINT_RULES = LINT_OLD;
 let LINT = [];
+/* 字里的称谓对的是哪几份素材（2026-11-26 他要：素材挂上了名字，后面的字里光标停上去就出小图）：素材那几句里认出来的（公用/素材名字.js），
+   加上挂了号的人物、道具的资产名（11-11 起镜头里就这么认）。一个称谓挂了几张的，图排前面，头一张是主图。NM：称谓 → 那几份素材；ED_NM：AI 写的行里画了虚线的那几处 */
+let NM = new Map(), ED_NM = [];
+function nameMap() {
+  const out = new Map(), late = a => a.type === '图片' ? 0 : 1;
+  if (isPe()) for (const x of MatNames.fromLines($$('#sheet section[data-sec="refs"] .ed').map(plain))) {
+    const as = x.refs.map(assetOfRef).filter(Boolean).sort((a, b) => late(a) - late(b));
+    if (as.length) out.set(x.name, as);
+  }
+  for (const a of ASSETS) if (refOf(a) && isNamed(a) && !out.has(a.name)) out.set(a.name, [a]);
+  return out;
+}
+const groupOf = a => [...NM.values()].find(as => as[0] === a) || [a];   // 这个称谓挂的那几张（看大图时能左右翻）
 function paintMarks() {
   if (!READY) return;
   LINT_RULES = isPe() ? (shotOn() ? LINT_BMK : LINT_PE) : LINT_OLD;
-  const sets = { say: [], sfx: [], ph: [], lint: [], ainote: [] };
+  const sets = { say: [], sfx: [], ph: [], lint: [], ainote: [], nm: [], hard: [], hardmk: [] };
+  NM = nameMap(); ED_NM = [];
+  const names = [...NM.keys()];
   LINT = [];
   let phN = 0, phFirst = null, changed = false;
   for (const ed of $$('#sheet .ed')) for (const run of runsOf(ed)) {   // AI 写的几区
@@ -1276,7 +1298,9 @@ function paintMarks() {
     each(/\{[^{}]*\}/g, r => sets.say.push(r));
     each(/<[^<>]*>/g, r => sets.sfx.push(r));
     each(/〔[^〕]*〕/g, r => { sets.ph.push(r); phN++; phFirst = phFirst || r; });
+    each(HardMark.SPAN, r => sets.hard.push(r)); each(HardMark.MARK, r => sets.hardmk.push(r));   // 难点：〖〗里的字画红、括号画淡（出片时去掉括号）
     for (const rule of LINT_RULES) if (!rule.shot) each(rule.re, (r, t) => { sets.lint.push(r); LINT.push({ msg: rule.msg, text: t, range: r }); });
+    if (!ed.closest('section[data-sec="refs"]')) for (const sp of MatNames.spots(run.t, names)) { const r = rangeIn(run, sp.s, sp.e); sets.nm.push(r); ED_NM.push({ ed, r, as: NM.get(sp.name) }); }   // 称谓：画虚线，光标停上去出小图（素材那几句自己不画）
   }
   const hits = [];   // AI 批到的那一句现在在哪（全稿找，公用/写稿批注定位.js）：在你写的框里画影子，在 AI 写的行里上底色
   for (const n of NOTES) {
@@ -1288,15 +1312,15 @@ function paintMarks() {
     if (sp) { hits.push(sp); if (sp.range) sets.ainote.push(sp.range); }
   }
   if (window.Highlight && window.CSS && CSS.highlights) for (const k in sets) CSS.highlights.set(k, new Highlight(...sets[k]));
-  const named = ASSETS.filter(a => refOf(a) && isNamed(a));
   for (const ta of $$('#sheet .wr-ta')) {   // 你写的两处
     const v = ta.value, shot = ta.dataset.kind === 'shot', marks = [];
     const add = (re, c, fn) => { for (const m of v.matchAll(re)) { const mk = { s: m.index, e: m.index + m[0].length, c }; if (!fn || fn(mk, m[0]) !== false) marks.push(mk); } };
-    add(/\{[^{}]*\}/g, 'm-say'); add(/<[^<>]*>/g, 'm-sfx');
-    if (shot) for (const a of named) add(new RegExp(reEsc(a.name), 'g'), 'm-nm', mk => { mk.aid = a.path; });
+    add(/\{[^{}]*\}/g, 'm-say'); add(/<[^<>]*>/g, 'm-sfx'); add(HardMark.SPAN, 'm-hard');
+    if (shot) for (const sp of MatNames.spots(v, names)) marks.push({ s: sp.s, e: sp.e, c: 'm-nm', aid: NM.get(sp.name)[0].path });
     add(/@(?:图片|视频|音频)[0-9]+/g, 'm-ref', (mk, t) => { const a = assetOfRef(t); if (!a) { LINT.push({ msg: t + ' 还没挂上图', text: '', ta, s: mk.s, e: mk.e }); mk.c = 'm-lint'; return; } mk.aid = a.path; });
-    for (const rule of LINT_RULES) if (MODE !== '自由' && (!rule.shot || shot)) add(rule.re, 'm-lint', (mk, t) => { LINT.push({ msg: rule.msg, text: t, ta, s: mk.s, e: mk.e }); });
+    for (const rule of LINT_RULES) if (!freeLike() && (!rule.shot || shot)) add(rule.re, 'm-lint', (mk, t) => { LINT.push({ msg: rule.msg, text: t, ta, s: mk.s, e: mk.e }); });
     for (const sp of hits) if (sp.ta === ta) marks.push({ s: sp.s, e: sp.e, c: 'm-ai' });
+    if (ta.dataset.kind === 'free' && FreeDraft.is()) marks.push(...FreeDraft.marks(v));   // 初步剧本：说话的人名字垫一块淡底色（公用/写稿自由稿.js）
     paintMirror(ta, marks);
   }
   if (phN) LINT.push({ msg: `还有 ${phN} 处没填的〔 〕，按 Tab 挨个填`, range: phFirst, info: true });
@@ -1547,7 +1571,7 @@ async function loadNotes(st) {
 }
 /* 这条批注说的是哪个框：某一镜、本段事件，或者 AI 写的某一区（那就没有框） */
 function boxOf(n) {
-  if (MODE === '自由' && /分镜|镜头|自由稿/.test(n.where)) return $('#freeText');
+  if (freeLike() && /分镜|镜头|自由稿|事件脚本/.test(n.where)) return $('#freeText');
   if (n.shotId) { const el = $$('.p-shot').find(x => x.dataset.id === n.shotId); return el ? Zone.boxFor(el, n) : null; }
   const m = /镜头\s*0*([0-9]+)/.exec(n.where);
   if (m) { const el = $$('.p-shot').find(x => parseInt(x.dataset.no, 10) === +m[1]); return el ? Zone.boxFor(el, n) : null; }
@@ -1606,8 +1630,11 @@ async function askAI() {
   try {
     clearTimeout(ST); if (!await save()) { AI.busy = false; setAsk(); return; }
     const stamp = stampNow();
-    await FS.write([...HIST, STEM + '__' + stamp + '.txt'], LASTTEXT);   // 每批一轮，先留一版
-    if (await has(NOTESF)) await FS.move(NOTESF, [...HIST, STEM + '_AI批注__' + stamp + '.md']);   // 上一轮的批注收进历史记录
+    if (await has(NOTESF)) {   // 上一轮的批注收进历史记录，连着这会儿的字留一版；没有上一轮批注的不留（11-30：留了就是和现在一模一样的重复版）
+      await FS.write([...HIST, STEM + '__' + stamp + '.txt'], LASTTEXT);
+      await FS.move(NOTESF, [...HIST, STEM + '_AI批注__' + stamp + '.md']);
+      ARCHIVED = true;   // 现在的字已经在历史记录里了：这一回再改字不用再留
+    }
     NOTES = []; NOTES_MT = 0; NOTES_SUM = ''; renderNotes(); paintMarks();
     const r = await tellAI('请批注 ' + OPENPATH);
     AI.online = r.online; showRail('ai');
@@ -1651,6 +1678,7 @@ function paintTabs() {
     if (b.textContent !== text) b.textContent = text;
     b.hidden = k === 'shots' && !flowParas().length;
   });
+  RailFold.mark(nAi);   // 右栏收着时，窄边上标批注还剩几条
 }
 function paintLint() {
   if (RAIL !== 'lint') return;
@@ -1858,6 +1886,11 @@ function markAt(ta, x, y) {
   for (const sp of $$('[data-aid]', ta.previousElementSibling)) for (const b of sp.getClientRects()) if (x >= b.left - 1 && x <= b.right + 1 && y >= b.top - 1 && y <= b.bottom + 1) return { a: A[sp.dataset.aid], rect: b };
   return null;
 }
+/* AI 写的行里鼠标底下是不是一个挂了图的称谓：照 paintMarks 记下的那几处对位置 */
+function edNameAt(ed, x, y) {
+  for (const it of ED_NM) if (it.ed === ed) for (const b of it.r.getClientRects()) if (x >= b.left - 1 && x <= b.right + 1 && y >= b.top - 1 && y <= b.bottom + 1) return { a: it.as[0], rect: b };
+  return null;
+}
 document.addEventListener('mousemove', e => {
   if (MM) return;
   MM = requestAnimationFrame(() => {
@@ -1865,8 +1898,8 @@ document.addEventListener('mousemove', e => {
     if (AT || !e.target.closest) return hideHov();
     const c = e.target.closest('.ref');
     if (c && A[c.dataset.aid]) return showHov(A[c.dataset.aid], c.getBoundingClientRect());
-    const ta = e.target.closest('.wr-ta'), nm = ta ? markAt(ta, e.clientX, e.clientY) : null;
-    if (nm && nm.a) showHov(nm.a, nm.rect, nm.a.type === '图片' ? '按住 Ctrl 点一下，看大图' : '按住 Ctrl 点一下，打开'); else hideHov();
+    const ta = e.target.closest('.wr-ta'), ed = ta ? null : e.target.closest('#sheet .ed'), nm = ta ? markAt(ta, e.clientX, e.clientY) : ed ? edNameAt(ed, e.clientX, e.clientY) : null;
+    if (nm && nm.a) showHov(nm.a, nm.rect, (nm.a.type === '图片' ? '按住 Ctrl 点一下，看大图' : '按住 Ctrl 点一下，打开') + (groupOf(nm.a).length > 1 ? '（这个名字挂了 ' + groupOf(nm.a).length + ' 张，能左右翻）' : '')); else hideHov();
   });
 });
 /* 看大图、看视频、听音频：摆在稿子旁边（公用/写稿看图.js），不盖住字；这时才去读原文件。list：同一组里的几个，可以左右翻 */
@@ -1895,7 +1928,7 @@ sheet.addEventListener('input', e => {
     const ai = ed.closest('.blk.ai'); if (ai) ai.classList.add('mine');   // AI 写的这一行你改过了
     if (ai && $('.geo', ai) && !ai.dataset.geoSaid) { ai.dataset.geoSaid = '1'; toast(AiLine.GEO_SAY); }   // 照 GEO 放的：头一回改提醒一句
   }
-  if (MODE === '自由') $('#freeCount').textContent = $('#freeText').value.length + ' 字';
+  if (freeLike()) $('#freeCount').textContent = $('#freeText').value.length + ' 字';
   touch(); paintMarks(); checkAt();
   if (box?.classList.contains('shot-title')) paintOutline();
   clearTimeout(AT_T); AT_T = setTimeout(paintAssets, 600);
@@ -1915,8 +1948,9 @@ sheet.addEventListener('paste', e => { if (!e.target.closest('.ed')) return; e.p
 sheet.addEventListener('click', e => {
   const c = e.target.closest('.ref');
   if (c && A[c.dataset.aid]) return viewAsset(A[c.dataset.aid]);
-  const wt = (e.ctrlKey || e.metaKey) && e.target.closest('.wr-ta'), wm = wt ? markAt(wt, e.clientX, e.clientY) : null;   // 文字框里按住 Ctrl 点 @图片N：看大图（光点一下照旧是放光标）
-  if (wm && wm.a) { hideHov(); return viewAsset(wm.a); }
+  const ck = e.ctrlKey || e.metaKey, wt = ck && e.target.closest('.wr-ta'), we = ck && !wt && e.target.closest('.ed');   // 按住 Ctrl 点 @图片N、点称谓：看大图（光点一下照旧是放光标）
+  const wm = wt ? markAt(wt, e.clientX, e.clientY) : we ? edNameAt(we, e.clientX, e.clientY) : null;
+  if (wm && wm.a) { hideHov(); return viewAsset(wm.a, groupOf(wm.a)); }
   const nb = e.target.closest('.hn-b');   // AI 写的一行右边的「批注」：写批注（点字是放光标、直接改）
   if (nb) { const blk = nb.closest('.blk'); setGuide(blk.dataset.sec); editHNote(blk); }
 });
@@ -1963,7 +1997,6 @@ addEventListener('pagehide', () => { if (READY && dirty() && !Filmed.on()) remem
 addEventListener('beforeunload', e => { if (READY && (dirty() || SAVING || CONFLICT) && !Filmed.on()) { rememberDraft(); e.preventDefault(); e.returnValue = ''; } });
 $('#as-q').addEventListener('input', paintAssets);
 $('#askAll').onclick = () => askAI();
-$('#railBtn').onclick = () => { document.body.classList.toggle('norail'); $('#railBtn').textContent = document.body.classList.contains('norail') ? '展开侧栏' : '收起侧栏'; regrow(); };
 $('#previewBtn').onclick = previewDraft;   // 「保存草稿」11-15 去掉了：边写边自动存（touch 停 0.7 秒就存），Ctrl+S 照旧能立刻存
 document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (READY) { touch(); save(); } } });
 $('#sendNotes').onclick = sendNotes;
@@ -2003,7 +2036,7 @@ function setOpen(open) {
 }
 async function boot() {
   let draftConflict = false;
-  if (innerWidth && innerWidth < 1040) document.body.classList.add('norail');   // 窗格窄：先把右栏收起来，写的地方宽一点
+  RailFold.init();   // 右栏收没收：照他上回点的；没点过的，窗格窄先收起（公用/写稿右栏收起.js）
   paintSteps(); setGuide(null); paintTabs();
   let open = [];
   try { open = decodeURIComponent((/[#&]open=([^&]*)/.exec(location.hash) || [])[1] || '').split('/').filter(Boolean); } catch (e) { /* 网址不对 */ }
@@ -2032,7 +2065,6 @@ async function boot() {
   render(); READY = true;
   setStatus(savedText()); setAsk(); paintMarks(); showRail('assets'); paintScript(); Finish.init();
   $('#tip').hidden = true;
-  $('#railBtn').textContent = document.body.classList.contains('norail') ? '展开侧栏' : '收起侧栏';
   if (!await Filmed.init()) await offerRecovery();   // 出过片的整页锁着、不恢复草稿（公用/写稿出过片.js）：另存成新的一版以后在那边恢复
   if (draftConflict) reportConflict('文件和分镜草稿有不同的修改，请核对后保存');
   await loadNotes();

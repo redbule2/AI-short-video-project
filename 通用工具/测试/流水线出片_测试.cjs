@@ -160,8 +160,8 @@ function locks() {
     return result;
   };
 }
-const go = (pr, jm, { plan = pr.plan, dir = pr.dir, j = { id: 'j1' }, lock, now, WAIT_MAX, cmds } = {}) =>
-  make({ JM: 'dreamina-canvas', run: jm.run, HOME: pr.HOME, canvas: jm.canvas, PAUSE: 0, TICK: 0, withFileLocks: lock, ...(now ? { now } : {}), ...(WAIT_MAX ? { WAIT_MAX } : {}), ...(cmds ? { cmds } : {}) }).go(j, plan, dir);
+const go = (pr, jm, { plan = pr.plan, dir = pr.dir, j = { id: 'j1' }, lock, now, WAIT_MAX, cmds, marks } = {}) =>
+  make({ JM: 'dreamina-canvas', run: jm.run, HOME: pr.HOME, canvas: jm.canvas, PAUSE: 0, TICK: 0, withFileLocks: lock, ...(now ? { now } : {}), ...(WAIT_MAX ? { WAIT_MAX } : {}), ...(cmds ? { cmds } : {}), ...(marks ? { marks } : {}) }).go(j, plan, dir);
 const readJson = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const gen = (pr, refs, over = {}) => ({ mode: 'm2v', model: 'seedance_2.5_draft', prompt: PROMPT, references: refs.map(id => ({ kind: 'node', id, type: 'image' })), ratio: '16:9', resolution: '480p', durationSeconds: 10, outputCount: 1, ...over });
 
@@ -472,4 +472,32 @@ T('存文件撞上别的程序正开着（EPERM）：歇一下再换，照常出
     assert.equal(jm2.calls.length, 0);
     assert.deepEqual(fs.readdirSync(pr2.dir), []);
   } finally { fs.promises.rename = real; }
+});
+
+T('难点标红的〖〗不发给即梦：去掉括号、括号里的字照留；没装上去括号的那一份就停，不连即梦', async () => {
+  const H = require('../公用/难点标红.js');
+  const marked = PROMPT.replace('洪七公把草药投进砂锅', '〖洪七公把草药投进砂锅〗');
+  assert.notEqual(marked, PROMPT);
+  let pr = project(), jm = fakeJimeng();
+  jm.addImage('人物和道具_洪七公'); jm.addImage('道具_砂锅');
+  let b = pr.put('提示词/第1-1段/4-6.txt', Buffer.from(marked));
+  await go(pr, jm, { plan: { ...pr.plan, 提示词: { ...pr.plan.提示词, sha256: sha(b) } }, marks: H });
+  const A = [...jm.nodes.values()].find(x => x.type === 'video');
+  assert.equal(A.generation.prompt, PROMPT);   // 括号去掉了，别的一字不动
+  pr = project(); jm = fakeJimeng();
+  b = pr.put('提示词/第1-1段/4-6.txt', Buffer.from(marked));
+  await assert.rejects(go(pr, jm, { plan: { ...pr.plan, 提示词: { ...pr.plan.提示词, sha256: sha(b) } } }), /〖〗难点记号/);
+  assert.equal(jm.named('node create video').length, 0);
+});
+
+T('画面比例（11-30 他要能出竖屏）：出片计划记了 9:16 就照它建草稿，生成记录也写 9:16；以前的计划没记照 16:9；不认的比例不出片', async () => {
+  const pr = project(), jm = fakeJimeng();
+  jm.addImage('人物和道具_洪七公'); jm.addImage('道具_砂锅');
+  await go(pr, jm, { plan: { ...pr.plan, 比例: '9:16' } });
+  const A = [...jm.nodes.values()].find(x => x.type === 'video');
+  assert.equal(A.generation.ratio, '9:16');
+  assert.equal(JSON.parse(fs.readFileSync(pr.P('资产', '生成记录.json'), 'utf8'))['出片_第1-1段_4-6'].ratio, '9:16');
+  const pr2 = project(), jm2 = fakeJimeng();
+  await assert.rejects(go(pr2, jm2, { plan: { ...pr2.plan, 比例: '4:3' } }), /画面比例不对（4:3）：没出片、没花积分/);
+  assert.equal(jm2.named('node create video').length, 0);
 });

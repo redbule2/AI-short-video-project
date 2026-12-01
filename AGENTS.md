@@ -27,6 +27,7 @@
 - `scene-geo`：锁场景空间。GEO 底稿只给人审，翻成的场景段放进提示词；和 sd25-pe 冲突时以 sd25-pe 为准。
 - `deepseek`：请 DeepSeek 审稿或给第二意见。
 - `codex-chat`：在 Codex 桌面版里开一个看得见的对话，把任务交给 Codex。
+- `antigravity-chat`：给 Antigravity 发话（开新对话或接着说），等它做完读回回复。
 - `dreamina-video-fastlane`：按即梦快线准备素材与视频，使用项目内的技能副本。
 - `annotate-live`：用户说「打开项目管理」时用。在 Claude 应用右边窗格打开项目管理（就是流水线），批注后 AI 直接改。
 

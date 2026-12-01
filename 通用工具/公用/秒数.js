@@ -44,11 +44,14 @@
     for (const n of shots) { const v = per && per[String(n)]; if (v > 0) got[String(n)] = v; else missing.push(n); }
     return { rec: Object.keys(got).length ? { 镜头: got, 记号: mark(text), ...(time ? { 时间: time } : {}) } : null, missing };
   }
+  /* 台词写法（11-30，公用/台词写法.js）没有镜头：整条一个数，流水线照台词字数、唱段录音长度自己算，记成 { 镜头: { 整条: n } } */
+  const whole = (n, text, time) => n > 0 ? { 镜头: { 整条: Math.round(n) }, 记号: mark(text), ...(time ? { 时间: time } : {}) } : null;
   const total = rec => rec && rec.镜头 ? Object.values(rec.镜头).reduce((x, y) => x + (+y || 0), 0) : 0;
   const fit = n => Math.min(MAX, Math.max(MIN, Math.round(n)));
-  /* 弹窗里那一句：镜头1 2 秒、镜头2 5 秒，共 7 秒 */
+  /* 弹窗里那一句：镜头1 2 秒、镜头2 5 秒，共 7 秒（台词写法：整条 18 秒） */
   function say(rec) {
     if (!rec || !rec.镜头) return '';
+    if (rec.镜头.整条 > 0) return '整条 ' + rec.镜头.整条 + ' 秒';
     const ks = Object.keys(rec.镜头).sort((a, b) => a - b);
     return ks.map(k => '镜头' + k + ' ' + rec.镜头[k] + ' 秒').join('、') + '，共 ' + total(rec) + ' 秒';
   }
@@ -58,5 +61,5 @@
     const lack = shotsOf(text).filter(n => !(rec.镜头[String(n)] > 0));
     return { st: rec.记号 === mark(text) ? (lack.length ? 'missing' : 'fresh') : 'changed', lack };
   }
-  return Object.freeze({ MIN, MAX, ASK, ASK_EG, shotsOf, parse, mark, make, total, fit, say, state });
+  return Object.freeze({ MIN, MAX, ASK, ASK_EG, shotsOf, parse, mark, make, whole, total, fit, say, state });
 });

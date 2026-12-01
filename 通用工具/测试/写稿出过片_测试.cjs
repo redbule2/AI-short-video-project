@@ -17,8 +17,8 @@ const Core = require('../公用/核心.js');
 const KIND = '照审片批注另存';
 const OPEN = '项目/试/提示词/第1段/11.txt';
 const BASE = { 名: '11.txt', 出过片: true, 片: ['11.mp4'], 历史: [], 在出: false, 下一版: '11_改1.txt', 最新: '11.txt', 不能另存: '', 批注: [] };
-const LOCK = ['#sheet', '#pane-ai', '#pane-lint', '#pane-shots'], OFF = ['#askAll', '#sendNotes'];
-const FREE = ['#pane-assets', '#editor-mode'];   // 锁着也不锁：资产栏照常点图、钉住；左上角分镜模式、自由模式照常切着看（11-28）
+const LOCK = ['#pane-ai', '#pane-lint', '#pane-shots'], OFF = ['#askAll', '#sendNotes'];
+const FREE = ['#pane-assets', '#editor-mode', '#sheet'];   // 锁着也不锁：资产栏照常点图、钉住；左上角分镜模式、自由模式照常切着看（11-28）；正文不整块锁，字能选、能复制（11-28，fix、guard）
 function page(f, { svc = 25, live = [], hash = '' } = {}) {
   const els = new Map(), locks = new Map(), store = new Map(), cur = { f, post: null };
   const calls = { toast: [], status: [], fetch: [], retarget: [], retitle: [], recover: 0, ask: 0, send: 0, fin: 0 };
@@ -39,7 +39,7 @@ function page(f, { svc = 25, live = [], hash = '' } = {}) {
     $$: sel => (box.SHEET && box.SHEET[sel]) || [], SHEET: null,
     document: { head: { append() {} }, body },
     addEventListener: (t, fn, cap) => listeners.push([t, fn, cap]),
-    MouseEvent: class { constructor(type, init) { this.type = type; Object.assign(this, init); } },
+    MOS: [], MutationObserver: class { constructor(cb) { this.cb = cb; this.on = []; box.MOS.push(this); } observe(el, o) { this.on.push([el, o]); } },
     toast: t => calls.toast.push(t), setStatus: t => calls.status.push(t),
     fetch: async (url, opts) => {
       calls.fetch.push([url, opts]);
@@ -159,40 +159,75 @@ test('锁着能看图：资产栏不锁；插入、挂上的钮藏起来（body 
   assert.equal(u.body.has('filmed-ro'), true);
 });
 
-test('锁着能看图：正文里点、停在图上的这一下转给那张图（照写稿页自己的看大图、悬停小图走），别处不管', async () => {
+/* 11-28 他说「不能编辑，但是允许复制啊」：正文不整块锁，字能选、能复制；改字、点按钮的路子都拦下 */
+const RO = '#sheet textarea, #sheet input:not([type=checkbox]):not([type=radio])', CE = '#sheet [contenteditable="true"]',
+  IN = '#sheet button, #sheet select, #sheet input[type=checkbox], #sheet input[type=radio], #sheet .shot-handle';
+function fields(s) {   // 正文里的几样：文字框、写稿页自己设了只读的框、AI 写的一行、按钮；$$ 照 fix 用的几个选择器给
+  const mk = more => ({ readOnly: false, inert: false, dataset: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, ...more });
+  const f = { ta: mk(), own: mk({ readOnly: true }), ed: mk({ attrs: { contenteditable: 'true' } }), btn: mk() };
+  const all = Object.values(f);
+  s.box.SHEET = {
+    get [RO]() { return [f.ta, f.own]; },
+    get [CE]() { return all.filter(x => x.attrs.contenteditable === 'true'); },
+    get [IN]() { return [f.btn]; },
+    get ['#sheet [data-filmed]']() { return all.filter(x => x.dataset.filmed); },
+  };
+  return f;
+}
+test('锁着：正文不整块锁，字能选能复制——文字框只读、AI 写的行关掉可编辑、按钮这些 inert；点了另存只还原自己改的', async () => {
+  const s = page(BASE);
+  const f = fields(s);
+  await s.F.init();
+  assert.equal(s.locks.get('#sheet').inert, false);
+  assert.equal(f.ta.readOnly, true); assert.equal(f.ed.attrs.contenteditable, 'false'); assert.equal(f.btn.inert, true);
+  assert.equal(f.own.readOnly, true); assert.equal(f.own.dataset.filmed, undefined);   // 写稿页自己设的只读：不记、不还原
+  s.btn().attrs.onclick();   // 点另存：放开
+  assert.equal(f.ta.readOnly, false); assert.equal(f.ed.attrs.contenteditable, 'true'); assert.equal(f.btn.inert, false);
+  assert.equal(f.own.readOnly, true);
+  assert.deepEqual([f.ta, f.ed, f.btn].map(x => x.dataset.filmed), [undefined, undefined, undefined]);
+  const u = page(BASE), g = fields(u);   // 存稿撞上 423 锁上的：一样只读
+  await u.F.hit('这一版刚出了片');
+  assert.equal(g.ta.readOnly, true); assert.equal(g.btn.inert, true);
+});
+test('锁着时正文重摆了（换写法、外面改了换上）：新摆的框照样只读；放开以后不管', async () => {
+  const s = page(BASE);
+  const f = fields(s);
+  await s.F.init();
+  const ob = s.box.MOS.find(m => m.on.some(([el, o]) => el === s.locks.get('#sheet') && o.childList && o.subtree));
+  assert.ok(ob);
+  f.ta.readOnly = false; delete f.ta.dataset.filmed;   // 像是换写法新摆的一个框
+  ob.cb();
+  assert.equal(f.ta.readOnly, true);
+  s.btn().attrs.onclick();
+  ob.cb();
+  assert.equal(f.ta.readOnly, false);
+});
+test('锁着：按键、粘贴、拖放、松开鼠标、点字点按钮都拦下，写稿页自己的不接着走；点 @图片N、按住 Ctrl 点字看大图照常；Ctrl+S 不弹浏览器另存', async () => {
   const s = page(BASE);
   await s.F.init();
-  const [click, move] = ['click', 'mousemove'].map(t => s.listeners.find(l => l[0] === t && l[2] === true)[1]);
-  const got = [];
-  const el = (c, r) => ({ getClientRects: () => [r], matches: sel => sel === '.' + c, dispatchEvent: e => got.push([c, e]) });
-  s.box.SHEET = { '#sheet .wr-ta': [el('wr-ta', { left: 0, right: 100, top: 0, bottom: 50 })], '#sheet .ref': [el('ref', { left: 0, right: 40, top: 60, bottom: 80 })] };
-  const ev = (type, x, y, more) => ({ type, isTrusted: true, target: s.canvas, clientX: x, clientY: y, screenX: x, screenY: y, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false,
-    button: 0, buttons: 0, detail: 1, stopped: 0, stopPropagation() { this.stopped++; }, ...more });
-  let e = ev('click', 10, 70);   // 点 @图片N 小牌子
-  click(e);
-  assert.equal(e.stopped, 1);
-  assert.equal(got.length, 1);
-  assert.equal(got[0][0], 'ref');
-  assert.equal(got[0][1].type, 'click'); assert.equal(got[0][1].clientX, 10); assert.equal(got[0][1].clientY, 70); assert.equal(got[0][1].bubbles, true);
-  click(ev('click', 50, 20, { ctrlKey: true }));   // 按住 Ctrl 点文字框里的 @图片N：Ctrl 跟着转（写稿页照它认是看图）
-  assert.equal(got.at(-1)[0], 'wr-ta'); assert.equal(got.at(-1)[1].ctrlKey, true);
-  for (const x of [ev('click', 300, 300), ev('click', 10, 70, { isTrusted: false }), ev('click', 10, 70, { target: {} }), ev('mousemove', 10, 70, { buttons: 1 })]) {   // 别处、转出来的、没落在 #canvas 上的、按着键拖的：不管
-    const n = got.length;
-    (x.type === 'click' ? click : move)(x);
-    assert.equal(got.length, n); assert.equal(x.stopped, 0);
-  }
-  move(ev('mousemove', 10, 70));   // 停在小牌子上：转过去出小图，鼠标是放大镜
-  assert.equal(got.at(-1)[0], 'ref'); assert.equal(got.at(-1)[1].type, 'mousemove');
-  assert.equal(s.canvas.has('filmed-pic'), true);
-  move(ev('mousemove', 50, 20));   // 文字框上：转过去，鼠标照旧
-  assert.equal(got.at(-1)[0], 'wr-ta'); assert.equal(s.canvas.has('filmed-pic'), false);
-  move(ev('mousemove', 10, 70)); move(ev('mousemove', 300, 300));
-  assert.equal(s.canvas.has('filmed-pic'), false);
-  s.btn().attrs.onclick();   // 点了另存：正文放开了，写稿页自己接得住，不再转
-  const n = got.length;
-  e = ev('click', 10, 70);
-  click(e);
-  assert.equal(got.length, n); assert.equal(e.stopped, 0);
+  const guard = s.listeners.find(l => l[0] === 'keydown' && l[2] === true)[1];
+  for (const t of ['keyup', 'paste', 'drop', 'mouseup', 'click', 'dblclick']) assert.ok(s.listeners.some(l => l[0] === t && l[1] === guard && l[2] === true));
+  const at = (...cls) => ({ closest: sel => sel.split(',').some(x => cls.includes(x.trim())) ? {} : null });   // 落在哪：#sheet、.wr-ta、.ref、.ed……
+  const ev = (type, target, more) => ({ type, target, key: '', ctrlKey: false, metaKey: false, stopped: 0, prevented: 0, stopPropagation() { this.stopped++; }, preventDefault() { this.prevented++; }, ...more });
+  const run = e => { guard(e); return [e.prevented, e.stopped]; };
+  const ta = at('#sheet', '.wr-ta'), out = at('#rail');
+  assert.deepEqual(run(ev('keydown', ta, { key: 'a' })), [0, 1]);   // 打字：写稿页的不走，字本来就只读
+  assert.deepEqual(run(ev('keydown', ta, { key: 'c', ctrlKey: true })), [0, 1]);   // 复制：浏览器照常复制
+  assert.deepEqual(run(ev('keyup', ta, { key: 'ArrowLeft' })), [0, 1]);
+  assert.deepEqual(run(ev('mouseup', ta)), [0, 1]);   // 选完字松开：不开 @ 选图
+  for (const t of ['paste', 'cut', 'drop', 'dragstart', 'beforeinput']) assert.deepEqual(run(ev(t, ta)), [1, 1]);
+  assert.deepEqual(run(ev('dragover', ta)), [0, 1]);   // 不 preventDefault：那样反倒是「可以放」
+  assert.deepEqual(run(ev('click', at('#sheet', '.blk'))), [1, 1]);   // 点字、点按钮：不写批注、不加镜头
+  assert.deepEqual(run(ev('click', ta)), [1, 1]);
+  assert.deepEqual(run(ev('click', at('#sheet', '.ref'))), [0, 0]);   // 点 @图片N 小牌子：看大图
+  assert.deepEqual(run(ev('click', ta, { ctrlKey: true })), [0, 0]);   // 按住 Ctrl 点字里的 @图片N：看大图
+  assert.deepEqual(run(ev('click', at('#sheet', '.ed'), { metaKey: true })), [0, 0]);
+  assert.deepEqual(run(ev('keydown', out, { key: 's', ctrlKey: true })), [1, 1]);   // Ctrl+S：哪里按都拦
+  assert.deepEqual(run(ev('keydown', out, { key: 'a' })), [0, 0]);   // 正文外面（右栏搜资产）：不管
+  assert.deepEqual(run(ev('paste', {})), [0, 0]);   // 落在不是元素的地方：不管
+  s.btn().attrs.onclick();   // 点了另存：放开，都不拦
+  assert.deepEqual(run(ev('keydown', ta, { key: 'a' })), [0, 0]);
+  assert.deepEqual(run(ev('keydown', ta, { key: 's', ctrlKey: true })), [0, 0]);   // 存稿照写稿页自己的
 });
 
 /* 11-28 他说「为什么不能切换自由模式，应该可以切，至少不能改而已」：左上角两种写法锁着也能切，只换着看 */
@@ -200,7 +235,6 @@ test('锁着能切分镜模式、自由模式：左上角不锁，点了另存�
   const s = page(BASE);
   await s.F.init();
   assert.equal(s.locks.get('#editor-mode').inert, false);
-  assert.equal(s.locks.get('#sheet').inert, true);   // 字照旧改不了
   s.F.paint();
   assert.equal(s.locks.get('#editor-mode').inert, false);
   s.btn().attrs.onclick();
@@ -439,6 +473,41 @@ test('存稿：提示词、素材都没变（服务回 422）：不存、不挡�
   assert.equal(await after.box.saveEditor(), true);
   assert.equal(after.box.SAVEDVER, 2);
   assert.equal(after.calls.draft.length, 1);
+});
+test('存稿留底（11-30）：服务回 archived:false（字没变）下回接着要留；回 true、老服务不回这一项，算留过了', async () => {
+  const { box, calls, res } = saver();
+  box.VER = 1; box.next = res(200, { side: { 写法: '分镜', 挂图: {} }, mtime: 2, sideMtime: 3, archived: false });
+  assert.equal(await box.saveEditor(), true);
+  assert.equal(calls.draft[0].archive, true); assert.equal(calls.draft[0].archiveOnlyChanged, true); assert.equal(box.ARCHIVED, false);
+  box.VER = 2; box.TEXT = '改了字'; box.next = res(200, { side: { 写法: '分镜', 挂图: {} }, mtime: 4, sideMtime: 5, archived: true });
+  assert.equal(await box.saveEditor(), true);
+  assert.equal(calls.draft[1].archive, true); assert.equal(box.ARCHIVED, true);
+  box.VER = 3; box.TEXT = '再改'; box.next = res(200, { side: { 写法: '分镜', 挂图: {} }, mtime: 6, sideMtime: 7, archived: false });
+  assert.equal(await box.saveEditor(), true);
+  assert.equal(calls.draft[2].archive, false); assert.equal(box.ARCHIVED, true);   // 留过了就不再留
+  const old = saver();
+  old.box.VER = 1; old.box.next = old.res(200, { side: { 写法: '分镜', 挂图: {} }, mtime: 2, sideMtime: 3 });
+  assert.equal(await old.box.saveEditor(), true); assert.equal(old.box.ARCHIVED, true);
+});
+test('请 AI 批（11-30）：没有上一轮批注的不另留一版；有的连着这会儿的字留一版，这一回再改字不用再留', async () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', '项目管理_写稿试用.html'), 'utf8');
+  const fn = src.match(/\nasync function askAI\(\) \{[\s\S]*?\n\}\n/)[0];
+  const run = async notes => {
+    const box = { AI: { busy: false }, READY: true, ARCHIVED: false, LASTTEXT: '现在的字', HIST: ['历史记录'], STEM: '1-2', NOTESF: ['批注.md'], OPENPATH: 'x', ST: 0,
+      NOTES: [], NOTES_MT: 0, NOTES_SUM: '', writes: [], moves: [] };
+    Object.assign(box, {
+      $$: () => [{ value: '有字' }], evName: () => '生成目标', isPe: () => true, toast() {}, setAsk() {}, clearTimeout() {}, save: async () => true, stampNow: () => '20261130-120000',
+      FS: { write: async (p, t) => { box.writes.push([p.join('/'), t]); }, move: async (a, b) => { box.moves.push(b.join('/')); } }, has: async () => notes,
+      renderNotes() {}, paintMarks() {}, tellAI: async () => ({ online: true }), showRail() {}, paintAi() {}, paintSteps() {},
+    });
+    vm.createContext(box); vm.runInContext(fn + 'globalThis.p = askAI();', box); await box.p;
+    return box;
+  };
+  const none = await run(false);
+  assert.deepEqual(none.writes, []); assert.deepEqual(none.moves, []); assert.equal(none.ARCHIVED, false);
+  const some = await run(true);
+  assert.deepEqual(some.writes, [['历史记录/1-2__20261130-120000.txt', '现在的字']]);
+  assert.deepEqual(some.moves, ['历史记录/1-2_AI批注__20261130-120000.md']); assert.equal(some.ARCHIVED, true);
 });
 test('存稿：另存撞上名字刚被占（409）：交给 Filmed.miss，字记进恢复草稿，这回没存上', async () => {
   const { box, calls, res } = saver({ pend: '11_改1.txt' });

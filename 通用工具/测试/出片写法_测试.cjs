@@ -9,7 +9,8 @@ const vm = require('node:vm');
 
 const file = process.env.WAY_TEST_FILE || path.join(__dirname, '../流水线/出片写法.js');
 const PromptDraft = require(path.join(__dirname, '../公用/写稿状态.js'));
-const ShotWay = vm.runInThisContext('(function (PromptDraft) {' + fs.readFileSync(file, 'utf8') + '\n;return ShotWay; })', { filename: file })(PromptDraft);   // 网页里它是顶层的 const，用页面引的 PromptDraft
+const Taici = require(path.join(__dirname, '../公用/台词写法.js'));
+const ShotWay = vm.runInThisContext('(function (PromptDraft, Taici) {' + fs.readFileSync(file, 'utf8') + '\n;return ShotWay; })', { filename: file })(PromptDraft, Taici);   // 网页里它是顶层的 const，用页面引的 PromptDraft、Taici
 const Z = PromptDraft.Zoned;
 const BOM = String.fromCharCode(0xFEFF);
 
@@ -95,4 +96,31 @@ test('没有两种的稿不摆这一格：自由模式、老的六区稿、还�
   assert.equal(ShotWay.of(undefined, {}), null);
   const none = ShotWay.of(raw, null);   // 写稿资料读不到：照字认得出是分区，合并的都缺
   assert.deepEqual({ cur: none.cur, ok: none.ok, lack: none.lack }, { cur: '分区', ok: false, lack: ['1', '2'] });
+});
+
+/* 提示词那一行的写法标签（11-30 晚他要）：照字认；写稿资料记着分镜、字里却没有镜头的（点进去是空的）标出来 */
+const singText = () => [...HEAD, '节奏：', '开头轻，越唱越投入。', '镜头原则：', ...Taici.numbered('唱歌'), '轴线：镜头在桌子对面这一侧。', '唱词：', '01 服务员（轻轻地唱）：{啦啦啦}', ...TAIL].join('\n');
+const oldText = () => ['一、基础设定', '', '核心氛围：门口喊号。', '', '四、唱段', '', '服务员唱：{啦啦啦}'].join('\n');
+const tagOf = (raw, side) => { const w = ShotWay.tag(raw, side); return w && [w.t, w.bad]; };
+test('写法标签：分区、合并、台词写法、自由模式、还没写镜头、老格式，各认各的', () => {
+  const zoned = zonedText(), merged = [...HEAD, '镜头1：' + M1[0], '镜头2：' + M2[0], ...TAIL].join('\n');
+  assert.deepEqual(tagOf(zoned, sideOf(zoned)), ['分区写法', false]);
+  assert.deepEqual(tagOf(zoned, sideOf(zoned, { 镜头写法: '合并' })), ['分区写法', false], '照字认，不照「镜头写法」');
+  assert.deepEqual(tagOf(merged, null), ['合并写法', false], 'AI 写的、没有写稿资料的也认');
+  assert.deepEqual(tagOf(singText(), { 写法: '台词', 台词: '唱歌' }), ['台词写法·唱歌', false]);
+  assert.deepEqual(tagOf(singText().replace('唱词：', '台词：'), null), ['台词写法·对话', false]);
+  assert.deepEqual(tagOf(zoned, sideOf(zoned, { 写法: '自由' })), ['自由模式', false]);
+  assert.deepEqual(tagOf(['【生成目标】', '门口喊号', '', '【事件脚本】', ''].join('\n'), { 写法: '分镜' }), ['分镜·还没写镜头', false], '新建的分镜稿');
+  assert.deepEqual(tagOf(oldText(), { 写法: '自由' }), ['老格式', false], '整篇写的老稿，写稿页整页摆');
+  assert.deepEqual(tagOf('本段事件：门口喊号\n\n分镜\n镜头 01｜门口\n服务员喊号。\n\n保持一致：门店不变\n', null), ['老格式', false]);
+  assert.equal(ShotWay.tag(undefined, {}), null);
+  assert.match(ShotWay.tag(singText(), null).tip, /唱词.*唱段录音/);
+});
+test('写法标签：写稿资料记着分镜、字里没有镜头的标红（点进去是空的）', () => {
+  for (const raw of [oldText(), singText()]) {
+    const w = ShotWay.tag(raw, { 写法: '分镜', 写法范围: '分镜', 分镜稿: raw });
+    assert.equal(w.bad, true);
+    assert.match(w.tip, /点进去会是空的/);
+  }
+  assert.equal(ShotWay.tag(singText(), { 写法: '分镜' }).t, '台词写法·唱歌', '标签照字认');
 });

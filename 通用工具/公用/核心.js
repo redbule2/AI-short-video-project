@@ -596,7 +596,8 @@ const PROMPT_SECTIONS = [
 ];
 /* sd2.5PE 稿（2026-11-13 起新写的都是）：段名是独占一行的【】。
    写法一（带参考素材的生成）：生成目标、参考素材职责、未采用素材（有才写）、基础设定、主体与关系、事件脚本、保持一致；
-   写法二（多素材组织，素材多于五份）：生成目标、人物、道具、场景、动作与声音、未采用素材、基础设定、事件脚本、保持一致。
+   写法二（多素材组织，素材多于五份）：生成目标、人物、道具、场景、动作与声音、未采用素材、基础设定、主体与关系、事件脚本、保持一致。
+   主体与关系两种写法都是用得上才写（2026-11-26 照 sd25-pe 核过：只保留当前任务需要的段落；以前写法二一律不写）。
    基础设定写影像风格、摄影、光色基调（2026-11-14 用户定：风格放在事件脚本前面）。
    事件脚本里一镜一行「镜头1：……」，最后一行「声音包括……」（老稿是「最终画面采用……，声音包括……」）；也可以写【阶段一】这样的阶段 */
 const PROMPT_SECTIONS_PE = [
@@ -769,8 +770,8 @@ function newPromptShot(n, title) {
     blocks: ['机位/景别/角度：', '本镜调用：', '画面构图：', '环境音：', '进入状态：', '小节一', '动作/表情：', '音效：', '镜头：', '台词：无', '退出状态：', '切点：', ''].map(blk),
   };
 }
-/* 空白模板：sd2.5PE 写法一（带参考素材的生成）。素材多于五份改用写法二：素材按【人物】【道具】【场景】【动作与声音】分组，不写【主体与关系】；
-   挂了没用上的素材，在【主体与关系】前面加【未采用素材】逐个列出 */
+/* 空白模板：sd2.5PE 写法一（带参考素材的生成）。素材多于五份改用写法二：只把【参考素材职责】换成【人物】【道具】【场景】【动作与声音】四组，别的一样；
+   挂了没用上的素材，在【基础设定】前面加【未采用素材】逐个列出 */
 const PROMPT_SKELETON = `【生成目标】
 〔这条视频拍什么：谁要什么，所以发生了什么；结束时什么样〕。
 
@@ -811,9 +812,7 @@ function lintPe(doc) {
   const out = [], table = PROMPT_SECTIONS_PE, keys = doc.sections.map(s => s.key), nameOf = k => (table.find(s => s.key === k) || {}).name || k;
   for (const s of table) if (!s.optional && !keys.includes(s.key)) out.push(issue(s.key === 'keep' ? 'info' : 'warn', '缺少分区：' + s.name, { sec: s.key, missing: true }));
   const idx = keys.map(k => table.findIndex(s => s.key === k));
-  if (idx.some((v, i) => i && v < idx[i - 1])) out.push(issue('warn', '分区顺序和 sd2.5PE 不一致。写法一：生成目标 → 参考素材职责 → 未采用素材 → 基础设定 → 主体与关系 → 事件脚本 → 保持一致；写法二：生成目标 → 人物 → 道具 → 场景 → 动作与声音 → 未采用素材 → 基础设定 → 事件脚本 → 保持一致。'));
-  if (keys.includes('rel') && ['cast', 'props', 'scene', 'avs'].some(k => keys.includes(k))) out.push(issue('info', '写法一用【主体与关系】，写法二用【人物】【道具】【场景】分组；一份稿里选一种。'));
-  let ph = 0;
+  if (idx.some((v, i) => i && v < idx[i - 1])) out.push(issue('warn', '分区顺序和 sd2.5PE 不一致。写法一：生成目标 → 参考素材职责 → 未采用素材 → 基础设定 → 主体与关系 → 事件脚本 → 保持一致；写法二：生成目标 → 人物 → 道具 → 场景 → 动作与声音 → 未采用素材 → 基础设定 → 主体与关系 → 事件脚本 → 保持一致。'));  let ph = 0;
   doc.sections.forEach(s => {
     const lines = s.blocks.filter(b => b.text.trim());
     if (!lines.length) out.push(issue(s.key === 'goal' || s.key === 'script' ? 'warn' : 'info', nameOf(s.key) + ' 还空着', { sec: s.key }));

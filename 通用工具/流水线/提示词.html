@@ -18,6 +18,7 @@
 <script src="../公用/界面.js"></script>
 <script src="../公用/关键帧写法.js"></script>
 <script src="../公用/秒数.js"></script>
+<script src="../公用/台词写法.js"></script>
 <script src="../公用/白模关键帧写法.js"></script>
 <script src="../公用/素材编号.js"></script>
 <script src="../公用/对照.js"></script>
@@ -150,6 +151,13 @@ async function loadExtra() {
   const side = new Map();
   for (const e of promptsOf(s.段)) if (e.draft) { try { side.set(e.name, await readJson(at([...dirOf(s), sideOf(e.name)]))); } catch (err) { /* 读不了就当没有 */ } }
   X.side = side;
+  const way = new Map();   // 每一版是哪种写法（11-30 他要：每一行一个标签，出片写法.js 的 ShotWay.tag）；读不了的不标
+  await Promise.all(promptsOf(s.段).flatMap(e => e.vers).map(async n => {
+    let sd = side.get(n) || null;
+    if (!sd && names.includes(sideOf(n))) { try { sd = await readJson(at([...dirOf(s), sideOf(n)])); } catch (err) { /* 读不了照字认 */ } }
+    try { way.set(n, ShotWay.tag(C.decodeText((await FS.read(at([...dirOf(s), n]))).buf).text, sd)); } catch (err) { /* 读不了不标 */ }
+  }));
+  X.way = way;
   const map = new Map(), secs = new Map(), pre = '提示词/' + segName(s.段) + '/';   // secs：AI 写稿时估的每镜秒数（公用/秒数.js）
   try { for (const [k, v] of Object.entries((await readJson(at([F.name, '资产', '参考素材映射.json']))).prompts || {})) if (k.startsWith(pre)) { map.set(k.slice(pre.length), Array.isArray(v && v.references) ? v.references : []); if (v && v.秒数) secs.set(k.slice(pre.length), v.秒数); } } catch (e) { /* 还没有映射 */ }
   X.map = map; X.secs = secs;
@@ -227,7 +235,7 @@ async function editDraft(s, e, fn, free) {
   if (!out) return false;
   const patch = { 挂图: out.挂图, ...(out.patch || {}) }, own = k => Object.prototype.hasOwnProperty.call(side, k);
   const base = {};
-  for (const k of ['写法', '写法范围', '分镜稿', '自由稿', '镜头信息', '挂图', '镜头写法']) if (own(k)) base[k] = side[k];   // 镜头写法：出片换写法时要改（11-30），本机服务照它核对
+  for (const k of ['写法', '写法范围', '分镜稿', '自由稿', '镜头信息', '挂图', '镜头写法', '台词']) if (own(k)) base[k] = side[k];   // 镜头写法：出片换写法时要改（11-30），本机服务照它核对
   try {
     const r = await fetch(LINK.url(p) + '?draft', { method: 'POST', cache: 'no-store', headers: { 'X-Antou': '1', 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: out.text, baseText: raw, sidePatch: patch, baseEditor: base, archive: out.text !== raw }) });
@@ -471,7 +479,7 @@ const SIDE_NOTE = '写稿页的过程文件，不是提示词。写法仅作用�
 /* 新建用独占写入（底座.js 的 FS.create），两个页面同时创建时后写的不会盖掉先写的 */
 const createPromptFile = (parts, text) => FS.create(parts, C.encodeText(text));
 /* 建一份你来写的空稿和它的写稿资料（记「手写」：列表上标「手写稿」）。shots：拍镜头表哪几镜；bm：挂哪段白模（资产/关键帧/第N段/……mp4）；frames：挂哪几张关键帧（编号 @图片1 起） */
-async function makeDraft(s, name, mode, shots, bm, frames = [], body = '') {
+async function makeDraft(s, name, mode, shots, bm, frames = [], body = '', kind = '') {   // kind：台词写法是对话还是唱歌（11-30）
   const fl = orderFiles(s, frames).map((x, i) => ({ ...x, ref: '@图片' + (i + 1) }));
   const hang = { ...(bm ? { '@视频1': bm } : {}), ...Object.fromEntries(fl.map(x => [x.ref, x.file])) };
   const p = [...dirOf(s), name], side = [...dirOf(s), sideOf(name)], text = skeleton(bm ? '@视频1' : '', fl, body);
@@ -481,7 +489,7 @@ async function makeDraft(s, name, mode, shots, bm, frames = [], body = '') {
   try {
     await createPromptFile(at(side), JSON.stringify({ 说明: SIDE_NOTE,
       流水线: '这一份是从「流水线」开的稿，人来写：全片的梗概、人物、场景、道具（各自引用了哪张图），和这一段（' + segName(s.段) + '）的镜头表，都写在 定稿的剧本/流水线.json 里；这一段定稿的剧本在 定稿的剧本/' + segName(s.段) + ' 里。这一份拍镜头表里的镜头 ' + shots.join('、') + '（名字就是镜头号）。人只写事件脚本（自由模式写一大段），交给 AI 写完：拆成分镜，生成目标、素材这几块一起写；AI 批注、建议都照人写的事件脚本。',
-      写法: mode, 写法范围: '分镜', 分镜稿: text, 自由稿: body, 镜头信息: [], 手写: true, ...(Object.keys(hang).length ? { 挂图: hang } : {}) }, null, 2) + '\n');
+      写法: mode, 写法范围: '分镜', 分镜稿: text, 自由稿: mode === '台词' && Taici.is(text) ? '' : body, 镜头信息: [], 手写: true, ...(mode === '台词' ? { 台词: kind } : {}), ...(Object.keys(hang).length ? { 挂图: hang } : {}) }, null, 2) + '\n');
   } catch (e) { throw new Error('「' + name + '」正文已创建并保留，但写稿资料未保存：' + e.message); }
 }
 /* ---------- 写一条提示词的框：两样小算法（测试/写提示词弹窗_测试.cjs 照这一段测） ---------- */
@@ -509,6 +517,7 @@ async function newPrompt(s) {
   const pickedRows = () => s.段落.filter((x, i) => picked.has(nos[i]));
   const pf = C.isPF(s), hows = pf ? HOW_PF : HOW;
   let name = '', step = 1, how = hows[0][0], top1 = 0, shell = null;
+  let way = '分镜';   // 写法（11-30）：分镜，或者台词写法的对话、唱歌（公用/台词写法.js）
   /* 第 1 步：镜头表一镜一行。号、写什么、秒数；底下一行作用、已经写进哪几条 */
   const shotGrid = h('div', { class: 'np-shots', role: 'group', 'aria-label': '勾这一条拍镜头表里的哪几个镜头' }, s.段落.map((shot, index) => {
     const number = nos[index], had = hadOf(have, number, nos), sec = Why.secOf(shot);
@@ -523,6 +532,10 @@ async function newPrompt(s) {
   /* 第 2 步：谁来写；补充要求（AI 先写才有）；白模；关键帧 */
   const picks = h('div', { class: 'np-picks', role: 'radiogroup', 'aria-label': '谁来写' }, hows.map(([v, t, d]) => h('button', { type: 'button', class: 'np-pick', role: 'radio', 'data-v': v, onclick: () => { how = v; paintHow(); } }, h('b', null, t), h('span', null, d))));
   const whoField = h('div', { class: 'fld' }, h('span', null, '谁来写'), picks);
+  const WAYS = [['分镜', '分镜', '一镜一镜写'], ['对话', '台词 · 对话', '只写台词和节奏，镜头交给模型'], ['唱歌', '台词 · 唱歌', '只写唱词和节奏，镜头交给模型；挂唱段录音']];
+  const TAI_SAY = { 自由: '照剧本一句一行写台词（唱歌写唱词），写好点「交给 AI 写完」：〔〕没填的 AI 补上，生成目标、素材这些一起写', 照自由稿: '照初步剧本，AI 照台词写法把这几镜写好、写完', ai: 'AI 照台词写法写一版，你再批注' };
+  const wayPicks = h('div', { class: 'np-picks', role: 'radiogroup', 'aria-label': '写法' }, WAYS.map(([v, t, d]) => h('button', { type: 'button', class: 'np-pick', role: 'radio', 'data-v': v, onclick: () => { way = v; paintHow(); } }, h('b', null, t), h('span', null, d))));
+  const wayField = h('div', { class: 'fld' }, h('span', { title: '台词写法（11-30）：唱歌、对话专用。事件脚本里写节奏、镜头原则、台词，镜头交给模型；时长照台词字数、唱段录音自己算；关键帧只挂首帧。和分镜不来回换' }, '写法'), wayPicks);
   const what = h('textarea', { class: 'inp', rows: '2', placeholder: '可补充这几个镜头的拍法或重点' });
   const whatField = field('补充要求（可不填）', what);
   let bm = null;   // 白模下拉框：每回进第 2 步照勾的镜头重排，挑过的留着
@@ -562,6 +575,8 @@ async function newPrompt(s) {
   };
   const paintHow = () => {
     for (const b of picks.children) { b.classList.toggle('on', b.dataset.v === how); b.setAttribute('aria-checked', String(b.dataset.v === how)); }
+    for (const b of wayPicks.children) { b.classList.toggle('on', b.dataset.v === way); b.setAttribute('aria-checked', String(b.dataset.v === way)); }
+    for (const b of picks.children) { const d = b.querySelector('span'), o = hows.find(x => x[0] === b.dataset.v); if (d && o) d.textContent = way !== '分镜' && TAI_SAY[o[0]] ? TAI_SAY[o[0]] : o[2]; }   // 台词写法：说法跟着换
     const me = how === '自由';   // 照初步剧本：AI 写完（11-21；选项的值还叫「照自由稿」）
     okBtn.textContent = me ? '开始写' : viaSelf ? '复制任务，自己交给 AI' : '让 ' + chName() + (how === 'ai' ? ' 写' : ' 写完');
     selfBtn.style.display = me || viaSelf || !selfOk() ? 'none' : '';   // .btn 的 display 会盖掉 hidden
@@ -580,7 +595,7 @@ async function newPrompt(s) {
       bmHint.textContent = n ? '管到这几镜的 ' + n + ' 段排在最前' : ''; bmHint.hidden = !n;
       paintF(); paintHow();
     }
-    body.replaceChildren(...(step === 1 ? [shotGrid] : [whoField, whatField, bmField, frameField].filter(Boolean)));
+    body.replaceChildren(...(step === 1 ? [shotGrid] : [whoField, wayField, whatField, bmField, frameField].filter(Boolean)));
     shell.querySelector('.acts').replaceChildren(...(step === 1 ? [sum, cancel, nextBtn] : [backBtn, h('span', { class: 'np-sp' }), cancel, selfBtn, okBtn]));
     body.scrollTop = step === 1 ? top1 : 0;   // 回到第 1 步：镜头表还在原来滚到的地方
   };
@@ -591,7 +606,8 @@ async function newPrompt(s) {
     (step === 1 ? shotGrid.querySelector('input:checked') : picks.querySelector('.on'))?.focus({ preventScroll: true });   // 别让焦点把镜头表滚回顶上
   };
   const r = await dialog(close => {
-    const done = self => () => { if (name && !taken.has(name)) close({ who: how === 'ai' ? 'ai' : how === '照自由稿' ? 'pf' : 'me', mode: how === 'ai' ? '分镜' : how === '照自由稿' ? '自由' : how, self, name, shots: shotNumbers(), bm: bm ? bm.value : '', what: what.value.trim(), frames: fList().map(x => x.file) }); };
+    const done = self => () => { if (way !== '分镜' && fList().length > 1) { toast('台词写法只挂首帧：关键帧只留一张（接上一条的那一张）', 'err'); return; }
+      if (name && !taken.has(name)) close({ way, who: how === 'ai' ? 'ai' : how === '照自由稿' ? 'pf' : 'me', mode: how === 'ai' ? '分镜' : how === '照自由稿' ? '自由' : how, self, name, shots: shotNumbers(), bm: bm ? bm.value : '', what: what.value.trim(), frames: fList().map(x => x.file) }); };
     okBtn.onclick = done(false); selfBtn.onclick = done(true); cancel.onclick = () => close(null);
     shell = dlgShell((have.length ? '再写一条提示词' : '写提示词') + ' · 第' + s.段 + '段', [steps, lead], [], []);
     shell.classList.add('pin', 'np-dlg');
@@ -605,7 +621,7 @@ async function newPrompt(s) {
     try { body = C.decodeText((await FS.read(at([...dirOf(s), C.pfFileIn((F.names.get(s.段) || {}).set || [])]))).buf).text.replace(/\r\n?/g, '\n').trim().split('\n').join('\r\n'); } catch (err) { /* 没有 */ }
     if (!body) { toast('初步剧本还空着：先到「初步剧本」那一步写好', 'err'); return; }
     await flush();
-    try { await makeDraft(s, r.name, r.mode, r.shots, r.bm, r.frames, body); }
+    try { await makeDraft(s, r.name, r.way !== '分镜' ? '台词' : r.mode, r.shots, r.bm, r.frames, body, r.way !== '分镜' ? r.way : ''); }
     catch (err) { toast('没建成：' + err.message, 'err'); await loadSides(); await loadExtra(); rerender(); return; }
     await loadSides(); await loadExtra(); rerender();
     await (r.self ? startSelf : startJob)({ 事: '写完提示词', 段: s.段, 名: r.name });
@@ -614,14 +630,14 @@ async function newPrompt(s) {
   }
   if (r.who === 'me') {   // 我来写：建空稿，进写稿页
     await flush();
-    try { await makeDraft(s, r.name, r.mode, r.shots, r.bm, r.frames); }
+    try { await makeDraft(s, r.name, r.way !== '分镜' ? '台词' : r.mode, r.shots, r.bm, r.frames, r.way !== '分镜' ? Taici.skeleton(r.way).join('\r\n') : '', r.way !== '分镜' ? r.way : ''); }   // 台词写法：事件脚本先放骨架（镜头原则照抄好了）
     catch (err) { toast('没建成：' + err.message, 'err'); await loadSides(); await loadExtra(); rerender(); return; }
     await loadSides(); await loadExtra(); rerender();
     openWrite(s.段, r.name, true);
     return;
   }
-  if (!AI.ok) { await sendAI('写提示词 ' + flowRef() + '｜' + segName(s.段) + '｜' + r.name + '｜只写镜头表里的镜头 ' + r.shots.join('、') + (r.what ? '｜另外交代：' + r.what : '') + (r.frames.length ? '｜挂关键帧：' + r.frames.join('、') : ''), '交给 AI 了。写好这里自动出现'); return; }
-  await (r.self ? startSelf : startJob)({ 事: '写提示词', 段: s.段, 名: r.name, ...(r.what ? { 写什么: r.what } : {}), ...(r.bm ? { 白模: r.bm } : {}), ...(r.frames.length ? { 关键帧: r.frames } : {}) });
+  if (!AI.ok) { await sendAI('写提示词 ' + flowRef() + '｜' + segName(s.段) + '｜' + r.name + '｜只写镜头表里的镜头 ' + r.shots.join('、') + (r.what ? '｜另外交代：' + r.what : '') + (r.frames.length ? '｜挂关键帧：' + r.frames.join('、') : '') + (r.way !== '分镜' ? '｜台词写法：' + r.way : ''), '交给 AI 了。写好这里自动出现'); return; }
+  await (r.self ? startSelf : startJob)({ 事: '写提示词', 段: s.段, 名: r.name, ...(r.what ? { 写什么: r.what } : {}), ...(r.bm ? { 白模: r.bm } : {}), ...(r.frames.length ? { 关键帧: r.frames } : {}), ...(r.way !== '分镜' ? { 台词: r.way } : {}) });
   rerender();
 }
 /* 估个价：照以往实扣的（2026-11-11～13；2.5 720p 照 11-17 的四回）。没实扣过的出法不瞎估。jobs.js 出片任务书里有同一张表，改要两处一起改 */
@@ -637,7 +653,8 @@ function priceOf(model, res, secs, vid) {
    11-26 他要：原来的号没积分了能换号——弹窗里写着用哪个号出、还剩多少积分，点「换个号」换到别的号和它的画布（号和画布还是一起换，换号出片.js）；
    同一天又要：批准的时候把具体哪个号、哪张画布摆给他看——挪到弹窗最上面一块，号写登录位和昵称，画布写名字（换号出片.js 的 card）；
    出片报完价才发现不够的，服务停在草稿、任务上记「缺积分」，这里问要不要换个号接着出（lackAsk）。
-   11-30 他要：出片时挑分镜用分区还是合并——弹窗里「分镜写法」一格，默认提示词里现在那种；挑另一种，先整条换过去再出（出片写法.js、swapWay） */
+   11-30 他要：出片时挑分镜用分区还是合并——弹窗里「分镜写法」一格，默认提示词里现在那种；挑另一种，先整条换过去再出（出片写法.js、swapWay）
+   11-30 他要：出片挑画面比例（横屏 16:9、竖屏 9:16）——默认项目 资产/出片设置.json 记的「比例」，没记是 16:9；挑了别的，服务排任务书时记进去，这个项目下回就默认它 */
 async function approve(s, e) {
   const vids = vidRefs(e), gap = await gapOf(s, e), fix = !!gap && e.draft && !gap.p.blocked;   // 编号有空号：你来写的稿，生成以前先往前挪（11-15）
   let dur = 0, durs = [], end = 0, txt = '', side = null;
@@ -646,13 +663,19 @@ async function approve(s, e) {
   const way = side && txt ? ShotWay.of(txt, side) : null;   // 分镜两种写法（11-30）：没有两种的稿（自由模式、老稿、AI 写的没写稿资料）不摆这一格
   const wayEl = way ? h('select', { class: 'inp' }, [way.cur, way.to].map(v => h('option', { value: v, disabled: v !== way.cur && !way.ok }, ShotWay.label(way, v)))) : null, wayHint = h('span');
   const est = X.secs.get(e.name), es = Secs.state(est, txt), ai = es.st === 'none' ? 0 : Secs.total(est);   // AI 写稿时估的
+  const tai = !!window.Taici && Taici.is(txt), taiN = tai && !ai ? Taici.secs(txt, 0) || 0 : 0, whole = !!(est && est.镜头 && est.镜头.整条);   // 台词写法（11-30）：整条照台词字数、唱段录音算；没记过的对话稿现算
   if (vids.length) {
     try { durs = await Promise.all(vids.map(r => vidSecs(r.path))); dur = durs.reduce((x, y) => x + y, 0); } catch (err) { toast('白模读不出时长：' + err.message + '。秒数照默认的填', 'err'); }
   }
   const model = h('select', { class: 'inp' }, ['Seedance 2.5 样片', 'Seedance 2.5', 'Seedance 2.0 mini', 'Seedance 2.0 VIP'].map(v => h('option', { value: v }, v)));
   const res = h('select', { class: 'inp' }, ['480p', '720p', '1080p'].map(v => h('option', { value: v }, v))), resHint = h('span');
-  const def = ai ? Secs.fit(ai) : end >= 4 && end <= 30 ? end : dur ? Math.min(30, Math.max(4, Math.round(dur))) : 15;
-  const aiSay = ai ? 'AI 估的：' + Secs.say(est) + '。' + (ai < Secs.MIN ? '不到 4 秒，按 4 秒出，剪的时候剪短。' : ai > Secs.MAX ? '超过 30 秒，这一条装不下，要分条。' : '')
+  let was = '16:9';   // 这个项目上回出片用的画面比例（出片设置里的「比例」）
+  try { const st = await readJson(at([F.name, '资产', '出片设置.json'])); if (/^(16:9|9:16)$/.test(st.比例)) was = st.比例; } catch (err) { /* 没有出片设置：默认横屏 */ }
+  const ratio = h('select', { class: 'inp' }, [['16:9', '横屏 16:9'], ['9:16', '竖屏 9:16']].map(([v, t]) => h('option', { value: v }, t)));
+  ratio.value = was;
+  const ratioHint = h('span', null, '这个项目上回出的是' + (was === '9:16' ? '竖屏' : '横屏') + '；换了以后这个项目都默认新的');
+  const def = ai ? Secs.fit(ai) : taiN ? Secs.fit(taiN) : end >= 4 && end <= 30 ? end : dur ? Math.min(30, Math.max(4, Math.round(dur))) : 15;
+  const aiSay = !ai && taiN ? '照台词字数现算的：整条 ' + taiN + ' 秒（每秒约七个字）。' : !ai && tai ? '唱歌的稿还没算时长：照唱段录音的长度填。' : ai ? (whole ? '照台词算的：' : 'AI 估的：') + Secs.say(est) + '。' + (ai < Secs.MIN ? '不到 4 秒，按 4 秒出，剪的时候剪短。' : ai > Secs.MAX ? '超过 30 秒，这一条装不下，要分条。' : '')
     + (es.st === 'changed' ? '估完以后稿子又改过，秒数可能不准。' : es.st === 'missing' ? '镜头' + es.lack.join('、') + ' 没估。' : '') : '这份稿没估过秒数（AI 写稿、改稿时才估）。';
   const sec = h('input', { class: 'inp', type: 'number', min: '4', max: '30', value: String(def) }), cap = h('input', { class: 'inp', type: 'number', min: '0', value: '', placeholder: '比如 300' });
   const err = h('div', { class: 'fld-err' }), price = h('div', { class: 'fn-note' }), warn = h('div', { class: 'fn-note warn' });
@@ -682,7 +705,7 @@ async function approve(s, e) {
   for (const x of [model, res, sec, wayEl]) if (x) x.addEventListener('input', paint);
   paint();
   const r = await dialog(close => dlgShell('批准出片 · ' + e.label, '点「批准出片」：页面先排好任务书（用哪份提示词、挂哪几个素材、怎么出、存到哪），流水线再照它去即梦出一条样片：传素材、报价、提交、等出完、下载进成片。要花积分；出了错会停下说为什么。',
-    [acctEl, gapNote, kbNote, way ? field('分镜写法', wayEl, wayHint) : null, field('模型', model), field('清晰度', res, resHint), field('时长（秒）', sec, aiSay + (end ? '事件脚本写到第 ' + end + ' 秒；' : '') + (vids.length && dur ? '白模' + (vids.length > 1 ? '合计' : '') + ' ' + dur.toFixed(1) + ' 秒；' : '') + '可填 4 到 30'), price, warn,
+    [acctEl, gapNote, kbNote, way ? field('分镜写法', wayEl, wayHint) : null, field('模型', model), field('清晰度', res, resHint), field('画面比例', ratio, ratioHint), field('时长（秒）', sec, aiSay + (end ? '事件脚本写到第 ' + end + ' 秒；' : '') + (vids.length && dur ? '白模' + (vids.length > 1 ? '合计' : '') + ' ' + dur.toFixed(1) + ' 秒；' : '') + '可填 4 到 30'), price, warn,
       field('最多花多少积分', cap, '不填：报完价直接提交。填了：报价超过这个数就停在草稿，不花积分'),
       err],
     [h('button', { class: 'btn ghost', onclick: () => close(null) }, '取消'),
@@ -691,11 +714,11 @@ async function approve(s, e) {
         if (!(n >= 4 && n <= 30)) { err.textContent = '时长写 4 到 30 之间的整数'; return; }
         if (short.length) { err.textContent = '白模不到 2 秒，即梦不收：' + short.map(x => stemOfFile(x.path)).join('、'); return; }
         if (dur > 30) { err.textContent = '挂的视频合计超过 30 秒（' + dur.toFixed(1) + ' 秒），即梦不收'; return; }
-        close({ 模型: model.value, 清晰度: res.value, 秒数: Math.round(n), 积分上限: Math.max(0, Math.round(+cap.value || 0)), ...(way && wayEl.value !== way.cur ? { 换写法: wayEl.value } : {}) });
+        close({ 模型: model.value, 清晰度: res.value, 比例: ratio.value, 秒数: Math.round(n), 积分上限: Math.max(0, Math.round(+cap.value || 0)), ...(way && wayEl.value !== way.cur ? { 换写法: wayEl.value } : {}) });
       } }, '批准出片')]));
   if (!r) return;
   const to = r.换写法;
-  delete r.换写法;   // 出法（模型、清晰度、秒数、积分上限）原样交给任务书
+  delete r.换写法;   // 出法（模型、清晰度、比例、秒数、积分上限）原样交给任务书
   if (to && !(await swapWay(s, e, to))) return;   // 挑了另一种分镜写法：先整条换过去（编号要挪的，换好再挪）
   if (fix && !(await fixGaps(s, e, gap))) return;
   await issue(s, e, r);
@@ -715,7 +738,7 @@ async function swapWay(s, e, to) {
   toast('换成' + to + '了，接着出片：原来那一版进了历史记录');
   return true;
 }
-/* 排任务书、出片：点了「批准出片」走这里；积分不够换了号接着出也走这里（r：模型、清晰度、秒数、积分上限） */
+/* 排任务书、出片：点了「批准出片」走这里；积分不够换了号接着出也走这里（r：模型、清晰度、比例、秒数、积分上限） */
 async function issue(s, e, r) {
   const j = await startJob({ 事: '出片任务书', 段: s.段, 名: e.name, 参数: r }, true);
   if (!j) return;
@@ -905,7 +928,7 @@ function oldRowOf(s, e, made, list) {
   const tf = taskOf(e.name), fz = X.filmed.get(e.name), busy = AI.jobs.some(j => j.段 === s.段 && jobLive(j) && (j.名 === e.name || j.名 === tf));
   const btn = (label, fn, title, off) => h('button', { class: 'btn sm', type: 'button', title: title || null, disabled: !!off, onclick: fn }, label);
   return h('div', { class: 'wf-item', 'data-name': e.name },
-    h('div', { class: 'wf-item-h' }, h('div', { class: 'wf-item-t' }, h('b', null, e.label), h('span', { class: 'faint small' }, e.name), ReviewPop.tag(made, false, ReviewPop.finalOf(s, e)),
+    h('div', { class: 'wf-item-h' }, h('div', { class: 'wf-item-t' }, h('b', null, e.label), h('span', { class: 'faint small' }, e.name), ReviewPop.tag(made, false, ReviewPop.finalOf(s, e)), wayChip(e.name),
       h('span', { class: 'fs-state', title: '改稿、出片都用最新的「' + vpLabel(e.old) + '」；这一版只能看、审片、删' }, '前一版')),
       h('div', { class: 'wf-item-act' },
         fz ? btn('进去看', () => openWrite(s.段, e.name, false, false, true), '打开写稿页看这一版：出过片的锁着，不能改')
@@ -1173,7 +1196,7 @@ function rowOf(s, e, made, list) {
   const btn = (label, fn, cls, title, off) => h('button', { class: 'btn sm ' + (cls || ''), type: 'button', title: title || null, disabled: !!off, onclick: fn }, label);
   const hand = isHandDraft(e), fz = X.filmed.get(e.name);   // fz：这一版出过片（11-22），原稿不能改
   return h('div', { class: 'wf-item', 'data-name': e.name },
-    h('div', { class: 'wf-item-h' }, h('div', { class: 'wf-item-t' }, h('b', null, e.label), h('span', { class: 'faint small' }, e.name), ReviewPop.tag(made, false, ReviewPop.finalOf(s, e)),   // 出过片的标出来（审片弹窗.js，历史记录里的一版也用它）
+    h('div', { class: 'wf-item-h' }, h('div', { class: 'wf-item-t' }, h('b', null, e.label), h('span', { class: 'faint small' }, e.name), ReviewPop.tag(made, false, ReviewPop.finalOf(s, e)), wayChip(e.name),   // 出过片的标出来（审片弹窗.js，历史记录里的一版也用它）；写法标签（11-30）
       hand ? h('span', { class: 'fs-state', title: '你来写的稿：在写稿页接着写事件脚本，写好点「交给 AI 写完」，分镜和生成目标、素材这几块由 AI 写' }, '手写稿')
         : e.draft ? h('span', { class: 'fs-state', title: '在写稿页里改过：AI 估的每镜秒数可能不准，出片时会提醒' }, '改过') : null,
       stale ? [h('span', { class: 'fs-state', style: 'color:var(--zhu);border-color:var(--zhu-line)', title: imp ? '剧本重新定稿了，AI 对新旧剧本说这一条要再看：' + imp.为什么 : ed.length ? '这一条写好以后，这几样资产又改了：' + AssetEdit.say(ed) + '。点下面「照新资产改」交给 AI 对一遍；打开看一眼还对得上就沿用' : '这一条写好以后，前面（剧本、资产、拍摄风格）又动过。打开看一眼还对得上' }, imp ? '剧本改了，待核对' : ed.length ? '资产改了，待核对' : '待核对'),
@@ -1239,6 +1262,8 @@ function forkBtn(s, e, fz, busy, btn) {
   return btn(fz.下一版 ? '另存成改' + vpVer(fz.下一版) : '另存', () => forkPrompt(s, e), 'ink', why
     || '这一版出过片（' + [...fz.片, ...fz.历史].join('、') + '），原稿不能改。点了打开写稿页照它接着改：改了提示词或素材才存成「' + fz.下一版 + '」，一处没改就不另存；原稿和它出的样片都不动', !!why);
 }
+/* 这一版是哪种写法（11-30 他要：每一行一眼看出来，出片写法.js 的 ShotWay.tag）；写稿页会认错、点进去是空的，标红。rowOf、oldRowOf 用 */
+const wayChip = name => { const w = X.way && X.way.get(name); return !w ? null : h('span', { class: 'fs-state', title: w.tip, style: w.bad ? 'color:var(--zhu);border-color:var(--zhu-line)' : null }, w.t + (w.bad ? ' · 写稿页认不出' : '')); };
 /* ---------- 筛选（11-16）：全部 / 已定稿 / 已出片 / 没出片（已定稿 11-28 加）。选的记在这台电脑的浏览器里，各段、各项目都照它；钉在步骤条下面 ---------- */
 const PF_KEY = 'antou:flow:prompt-filter';
 const PF = [['全部', '全部'], ['已定稿', '已定稿'], ['已出片', '已出片'], ['没出片', '没出片']];

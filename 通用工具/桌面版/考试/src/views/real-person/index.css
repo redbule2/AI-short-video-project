@@ -1,0 +1,217 @@
+/* 壳子自己的（不是照搬的）：「真人库」的样式（2026-11-27）。
+   底子是考试页的「清样纸」（views/exam/exam-shared.css），团队几页共用的（纸宽、右上那一排、圆头像、小窗、一句提示）在 style/panel.css。
+   这里只管一张张人的卡片、照片格子和权限名单。颜色都接在皮肤的变量上。 */
+
+.rp-search {
+  width: 180px;
+}
+
+/* 一人一张卡：上面一张脸（3:4），下面名字、说明、几张照片 */
+.rp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 16px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.rp-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  cursor: pointer;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.rp-card:hover,
+.rp-card:focus-visible {
+  border-color: var(--dai-line);
+  box-shadow: 0 4px 14px rgb(from var(--ink) r g b / 8%);
+}
+
+.rp-cover {
+  display: block;
+  aspect-ratio: 3 / 4;
+}
+
+.rp-cover-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  font-size: 12px;
+  color: var(--graphite);
+  background: color-mix(in srgb, var(--ink) 4%, var(--sheet));
+}
+
+.rp-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px 12px;
+}
+
+.rp-card-text strong {
+  overflow: hidden;
+  font-size: 15px;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-card-note {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-card-text small,
+.rp-foot,
+.rp-upload small,
+.rp-photo-card small,
+.rp-detail-info small,
+.rp-grant-default {
+  font-size: 12px;
+  color: var(--graphite);
+}
+
+.rp-foot {
+  margin: 22px 0 0;
+  line-height: 1.7;
+}
+
+/* 一个人的大窗：上面资料和改、删；中间传照片那一行；下面照片格子 */
+.rp-detail-head {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rp-detail-info p {
+  margin: 0 0 6px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  white-space: pre-line;
+}
+
+.rp-consent .exam-stamp {
+  margin-right: 6px;
+}
+
+.rp-detail-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 10px;
+  align-items: center;
+}
+
+.rp-upload {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.rp-angle {
+  width: 92px;
+}
+
+/* 不设滚动框：格子里的下拉（不挪到 body 上，才跟着皮肤走）会被框裁掉；人多了整个小窗往下滚 */
+.rp-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+  padding: 2px;
+  margin: 0;
+  list-style: none;
+}
+
+.rp-photo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rp-photo-img {
+  display: block;
+  aspect-ratio: 3 / 4;
+  padding: 0;
+  overflow: hidden;
+  cursor: zoom-in;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.rp-photo-meta {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* 权限名单：头像、名字、哪一档 */
+.rp-grant-tip {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--graphite);
+}
+
+.rp-grants {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.rp-grants > li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 110px 52px;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rp-grants > li.muted {
+  opacity: 0.6;
+}
+
+.rp-grant-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+.rp-grant-name strong {
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-level {
+  width: 110px;
+}

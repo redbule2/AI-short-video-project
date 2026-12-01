@@ -593,7 +593,8 @@ function adPaintActs() {
     skip === 'save' ? null : h('button', { class: 'btn', type: 'button', disabled: busy || !AD.dirty, title: '存上你改的（改之前的那一版收进历史记录）。Ctrl+S 也行', onclick: () => adSave(s, w) }, '存'),
     w.hasTxt ? (skip === 'fix' ? null : h('button', { class: 'btn', type: 'button', disabled: busy, title: '照批注改：只改你说到的地方', onclick: () => adAskFix(s, w) }, '交给 ' + chName() + ' 改'))
       : skip === 'write' ? null : h('button', { class: 'btn', type: 'button', disabled: busy, title: 'AI 读定稿的剧本写这一样的' + noun + '；批注框里写的当要求', onclick: () => adWrite(s, w) }, '让 ' + chName() + ' 写' + noun),
-    skip === 'draw' || noDraw ? null : h('button', { class: 'btn', type: 'button', disabled: busy || !has, title: '字定了：开一个 Codex 新对话照这份字出图。在那个对话里聊，满意了说「定稿」' + (w.hasImg ? '；定稿前旧图照用' : ''), onclick: () => adDraw(s, w) }, '在 Codex 里出图')].filter(Boolean));
+    skip === 'draw' || noDraw ? null : h('button', { class: 'btn', type: 'button', disabled: busy || !has, title: '字定了：开一个 Codex 新对话照这份字出图。在那个对话里聊，满意了说「定稿」' + (w.hasImg ? '；定稿前旧图照用' : ''), onclick: () => adDraw(s, w) }, '在 Codex 里出图'),
+    typeof RealRef === 'object' ? RealRef.button(s, w, busy) : null].filter(Boolean));   // 人物：从真人库挑真人当脸的参考（11-27，真人参考.js）
   /* 底边：左边存没存、键盘；右边下一样要你看的、这一步要按的那一个 */
   const { list, todo } = AD.nav, u = adUnit(w);
   const st = busy ? ['AI 在做这一样，做完这里自动换', ''] : AD.saveErr ? ['没存上：' + AD.saveErr, 'bad'] : AD.dirty ? ['改了还没存：关掉、换一' + u + '时自动存', 'dirty'] : AD.base ? ['都存上了', ''] : ['在读…', ''];

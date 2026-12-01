@@ -42,6 +42,7 @@ test('写视频提示词那一节：有字照字，没写的照全片设定', ()
   const p = T.promptPart([{ 类别: '人物', 名称: '洪七公', 描写: '老乞丐', 字: '七十来岁，精瘦，白发蓬乱。' }, { 类别: '道具', 名称: '竹棍', 描写: '', 字: '' }]);
   assert.equal(p, '## 只用文字的资产（不挂图，照这几段字写）\n- 人物「洪七公」：七十来岁，精瘦，白发蓬乱。\n- 道具「竹棍」：（还没写文字描写，照全片设定：没写）');
   assert.ok(T.PROMPT_RULE.includes('【主体与关系】'));
+  assert.ok(T.PROMPT_RULE.includes('场景那一份只留这一条各镜拍得到的'), '场景的文字描写要按条裁：拍不到的不写进这一条（2026-11-27）');
   assert.deepEqual(Object.keys(T.RULE), ['人物', '道具', '场景']);
   assert.ok(T.ASK.includes('文字描写') && T.ASK.includes('不写 GEO'));
 });

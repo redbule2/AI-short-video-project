@@ -32,7 +32,7 @@
   function link() {
     if (!coded()) return null;
     return window.UI.h('button', { class: 'linkb shot-edit-b', type: 'button', tabindex: '-1', title: '在右栏「镜头表」里勾：加一镜、去掉一镜，名字跟着改',
-      onclick: () => { if (document.body.classList.contains('norail')) $('#railBtn').click(); showRail('shots'); } }, '加减镜头');
+      onclick: () => { RailFold.open(); showRail('shots'); } }, '加减镜头');
   }
 
   /* 这台浏览器里照稿子路径记的（收起了哪几镜、恢复草稿、AI 批注的处理、参考哪一条……）跟着换到新路径。

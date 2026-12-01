@@ -40,6 +40,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   const SB = (() => { try { return require(path.join(TOOLS, '公用', '关键帧绑定.js')); } catch (e) { log('读不了 公用/关键帧绑定.js：' + e.message); return null; } })();
   /* 每镜几秒（11-15 他定：AI 写稿、照批注改稿时顺手估，出片弹窗照它填时长）：和提示词那一步同一套 */
   const Secs = (() => { try { return require(path.join(TOOLS, '公用', '秒数.js')); } catch (e) { log('读不了 公用/秒数.js：' + e.message); return null; } })();
+  const Taici = (() => { try { return require(path.join(TOOLS, '公用', '台词写法.js')); } catch (e) { log('读不了 公用/台词写法.js：' + e.message); return null; } })();   // 台词写法（11-30）：唱歌、对话专用，事件脚本里写节奏、镜头原则、台词
   /* 镜头表每一镜的作用（「标签｜目的，关系」）和预估秒数（11-16 他定）：和提炼页、写提示词勾镜头同一套 */
   const Why = (() => { try { return require(path.join(TOOLS, '公用', '镜头作用.js')); } catch (e) { log('读不了 公用/镜头作用.js：' + e.message); return null; } })();
   const secOf = x => Why ? Why.secOf(x) : 0;
@@ -48,6 +49,8 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   const TxtWord = (() => { try { return require(path.join(TOOLS, '公用', '文字描写.js')); } catch (e) { log('读不了 公用/文字描写.js：' + e.message); return null; } })();   // 只用文字写的资产的文字描写（11-17）
   const FaceCard = (() => { try { return require(path.join(TOOLS, '公用', '人物卡.js')); } catch (e) { log('读不了 公用/人物卡.js：' + e.message); return null; } })();   // 人物卡（11-26）：人物图左边脸部特写、右边全身；成群的只要全身
   const AssetEdit = (() => { try { return require(path.join(TOOLS, '公用', '资产改过.js')); } catch (e) { log('读不了 公用/资产改过.js：' + e.message); return null; } })();   // 资产改了，照新资产改提示词（11-17）
+  const HardMark = (() => { try { return require(path.join(TOOLS, '公用', '难点标红.js')); } catch (e) { log('读不了 公用/难点标红.js：' + e.message); return null; } })();   // 难点标红（11-29）：〖〗写稿页画红，出片去掉括号
+  const RefDuty = (() => { try { return require(path.join(TOOLS, '公用', '素材职责.js')); } catch (e) { log('读不了 公用/素材职责.js：' + e.message); return null; } })();   // 素材句只写管什么、不要什么（11-26）：AI 交稿时查，不合格打回去重写
   const AP = require(path.join(TOOLS, '公用', '资产路径.js'));   // 资产放哪（2026-11-20：人物和道具、场景、关键帧/第N段）；老路径换新的、画布节点名也照它
   const Scope = (() => { try { return require(path.join(TOOLS, '公用', '资产归类.js')); } catch (e) { log('读不了 公用/资产归类.js：' + e.message); return null; } })();   // 出场的分全局、用在哪几镜，删掉的（11-17）
   const Src = (() => { try { return require(path.join(TOOLS, '公用', '资产照的.js')); } catch (e) { log('读不了 公用/资产照的.js：' + e.message); return null; } })();   // 每张图、每份字照的哪一句描写（11-23）
@@ -208,19 +211,20 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
       async ask(job, book, files, images) {
         // 11-14：原来写「不要运行命令」，Codex 读不了文件，就用 Computer Use 开记事本一份一份读。读文件让它用命令行，只是不许写
         // 11-24：头一行写对话名，叫它先改名（开发规范第 19 条）
+        // 11-28：写、改视频提示词的，只读只管这一回；之后人在这个对话里再让它改，它自己交回流水线（chat-edit.js）
         await writeFile(files.msg, nameLine(job, files.tag) + '\n' + '请读 ' + files.book + '，照里面的要求回复。' + ((images || []).length ? '动笔前先用 view_image 把这几张图各看一遍：' + images.join('　') + '。' : '')
-          + '读文件用命令行（Get-Content -Raw -Encoding UTF8），要用的材料任务书里都带齐了。只读不写：不要改、不要新建任何文件。不要用 Computer Use，不要打开记事本或别的软件、窗口。只回复结果。');
+          + '读文件用命令行（Get-Content -Raw -Encoding UTF8），要用的材料任务书里都带齐了。' + Chat.codexEnd(job));
         const r = await cxRun(job, files.msg, 1500, 27 * 60e3);
         await fsp.unlink(files.msg).catch(() => {});
-        if (!(r.res && r.res.thread_id) && !job.停) {   // 没发进 Codex（没开起来、找不到输入框）：改成给我提示词（开发规范第 18 条）
-          job.换成 = 'Codex 没开起来（' + oneLine((r.res && r.res.error) || r.err || '没有结果').slice(0, 80) + '），改成给我提示词';
-          log(job.标题 + '：' + job.换成);
-          return handoff(job, files, 'self', images, files.check);
-        }
-        if (!r.res || !r.res.ok) throw fail('Codex 没答上来：' + ((r.res && r.res.error) || r.err.trim() || r.out.trim() || '没有结果').slice(0, 300));
-        const text = cxReply(r.out);
-        if (!text.trim()) throw fail('Codex 回了空的');
-        return text;
+        if (job.停) throw fail('停掉了');
+        const sent = !!(r.res && r.res.thread_id), text = sent && r.res.ok ? cxReply(r.out) : '';
+        if (text.trim()) return text;
+        /* 没答上来就改成给我提示词，接着等别的 AI 交回复（开发规范第 18 条）：没发进 Codex 的（没开起来、找不到输入框）；
+           11-28 他定发进去了半路停的也这样（在 Codex 里点了停止、出错、回了空的）：原来记「没成」，他把话贴给别的 AI，回复没处交 */
+        const why = oneLine((r.res && r.res.error) || r.err || (sent ? '回了空的' : '没有结果')).slice(0, 80);
+        job.换成 = sent ? 'Codex 半路停了，改成给我提示词' : 'Codex 没开起来（' + why + '），改成给我提示词';
+        log(job.标题 + '：' + job.换成 + (sent ? '（' + why + '）' : ''));
+        return handoff(job, files, 'self', images, files.check);
       },
     },
     deepseek: HAND.dsHarness ? {
@@ -743,10 +747,12 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         if (Src) for (const x of items) if (x.写 && !x.只字) x.照 = Src.nowOf(flow, x.类别, x.名称);   // 字照的是这会儿的哪一句（11-23）：写好了记下
         j.images = [...items.filter(x => x.有图).map(x => pj(j.项目, ...x.图.split('/'))), ...items.flatMap(x => x.参考.map(g => pj(j.项目, ...g.split('/'))))];
         const geoW = items.some(x => x.写 && x.类别 === '场景' && !x.不写GEO), noGeoW = items.some(x => x.写 && x.不写GEO && !x.只字);   // 有没有要写 GEO 底稿的场景、有没有不写的（只用文字的本来就不写）
+        let kfRatio = '横幅 16:9';   // 关键帧照这个项目出片的画面比例画（11-30 起能出竖屏：出片设置里的「比例」）；人物、道具、场景是参考图，照旧
+        try { const st = JSON.parse(unbom(await fsp.readFile(pj(j.项目, '资产', '出片设置.json'), 'utf8'))); if (str(st.比例) === '9:16') kfRatio = '竖幅 9:16'; } catch (e) { /* 没有出片设置：横屏 */ }
         const RULE = { 人物: FaceCard ? FaceCard.RULE : '人物：定妆照，画面里只有这一个人，正面全身站立，头到脚完整入画，竖幅 2:3，纯中灰色摄影棚背景；分「长相」「姿势」「穿着」「质感」几小段写；长相普通，不是明星脸，不是任何真人的肖像。',
           道具: '道具：画面里只有这一件道具，完整入画，四周留一点空，横幅 16:9，干净的中灰色背景或它平常所在的简单环境；写清结构、材质、颜色、新旧；有状态的画那个状态。',
           场景: '场景：空镜，横幅 16:9，不出现有名有姓的人物；写清是什么时候、在哪、有什么、各在哪、光从哪来。' + (geoW ? '先照 scene-geo 写 GEO 底稿（只给人审：什么在哪、从哪看得见什么、人往哪走），出图提示词照底稿写，两边对得上。' + (noGeoW ? '标了「不写 GEO 底稿」的不写底稿，直接写出图提示词。' : '') : ''),
-          关键帧: '关键帧：这一条视频里某一刻的画面（要求里写着是哪一刻），横幅 16:9；人物、道具、场景的样子照给的参考图，正文里用「图1」「图2」……指它们，长相衣着不再用字描一遍；写清这一刻谁在哪、在做什么、朝哪、镜头从哪拍、光从哪来；画动着的那一刻，别画成摆拍。' };
+          关键帧: '关键帧：这一条视频里某一刻的画面（要求里写着是哪一刻），' + kfRatio + '；人物、道具、场景的样子照给的参考图，正文里用「图1」「图2」……指它们，长相衣着不再用字描一遍；写清这一刻谁在哪、在做什么、朝哪、镜头从哪拍、光从哪来；画动着的那一刻，别画成摆拍。' };
         const cats = [...new Set(items.filter(x => x.写 && !x.只字).map(x => x.类别))], tcats = [...new Set(items.filter(x => x.写 && x.只字).map(x => x.类别))];   // tcats：只用文字、写文字描写的（11-17）
         const tag = x => '【' + x.类别 + '｜' + x.名称 + (x.状态名 ? '｜' + x.状态名 : '') + '】';
         const line = x => '- ' + tag(x) + [x.描写 ? '描写：' + x.描写 : '', x.只字 ? '' : x.有图 ? '有图：' + x.图 + '（' + (x.确认 ? '人确认过可用' : x.旧 ? '这张图照的是原来的描写、镜头，还没重画' : '人还没确认') + '）' : '还没有图',
@@ -948,9 +954,12 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
           }
           j.关键帧 = out;
         }
+        if (j.台词 && !Tai.kindOfJob(j)) throw fail('台词写法只有对话、唱歌两种');   // 台词写法（11-30）
+        if (Tai.kindOfJob(j) && Array.isArray(j.关键帧) && j.关键帧.length > 1) throw fail('台词写法只挂首帧：关键帧只留接上一条的那一张');
       },
       async book(j) {
         const flow = await readFlow(j.项目), s = sceneOf(flow, j.段), sp = srcPath(j.项目, s, j.段);
+        const tai = Tai.kindOfJob(j);   // 台词写法（11-30）：对话、唱歌，不是给 ''
         if (!s) throw fail('流水线里没有第' + j.段 + '段');
         if (!(await exists(sp))) throw fail(PF.isPF(s) ? '要先有初步剧本，才能写提示词' : '要先有定稿的剧本，才能写提示词');
         if (!SB) throw fail('读不了 公用/关键帧绑定.js');
@@ -985,14 +994,14 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         const otherText = sc.others.length ? ['', '## 这一段的其他几条提示词（只看，别改；接头处的人物位置、动作、光线要接得上）', ...sc.others.map(o => '### ' + o.f + (o.no ? '（第 ' + o.no + ' 条）' : '') + '\n' + (o.text || '（还是空的）'))].join('\n') : '';
         const pm = await pePart(j, { voice: vo.length > 0, bm: !!j.白模, frame: frames.length > 0 });
         return ['# 任务：给一段戏写 Seedance 视频提示词', '', '今天 ' + today() + '。这是一个 AI 短视频项目。下面有定稿的剧本、镜头表、全片设定、这一段能用的资产图。请照 sd25-pe 的格式写视频提示词。' + range,
-          '', '## 要求', '1. 格式照下面「提示词格式」：这一条挂的素材五份以内用写法一，多于五份用写法二。镜头由剧情需要来设计，不必和镜头表一一对应，写在【事件脚本】里，一镜一行，一镜只讲一两件事；戏照「写戏规矩」写。' + Styles.writeRule, '2. 素材职责里用 @图片1、@图片2……引用资产图，只能用下面「能用的资产图」里的，镜头里看得见的人物、道具、场景都要挂。' + (txts.length ? TxtWord.PROMPT_RULE : ''),
-          '3. 不写总时长（在生成参数里设）；要说清某一段在第几秒（比如白模只管的那几秒），写整秒「第2-4秒」。不写画面里没有的东西。' + (Secs ? Secs.ASK : ''), '4. ' + gp.rule, '5. 回复' + ['两', '三', '四', '五', '六'][(gp.make ? 1 : 0) + (Secs ? 1 : 0) + Styles.writeMore] + '块' + (gp.make ? '（最前面是【GEO底稿】）' : '') + '，照这个样子：', ...(gp.make ? ['【GEO底稿】', '（照 scene-geo 第五节模板写的底稿）'] : []), '【提示词】', '（整份提示词，从「【生成目标】」开始）', '【素材登记】', '[{"ref": "@图片1", "name": "叫法", "path": "资产/……png"}]', ...(Secs ? Secs.ASK_EG : []), ...Styles.writeEg(),
+          '', '## 要求', '1. 格式照下面「提示词格式」：这一条挂的素材五份以内用写法一，多于五份用写法二。' + (tai ? '【事件脚本】照最后「台词写法」写，不一镜一行；戏照「写戏规矩」写。' : '镜头由剧情需要来设计，不必和镜头表一一对应，写在【事件脚本】里，一镜一行，一镜只讲一两件事；戏照「写戏规矩」写。' + Styles.writeRule), '2. 素材职责里用 @图片1、@图片2……引用资产图，只能用下面「能用的资产图」里的，镜头里看得见的人物、道具、场景都要挂。' + (txts.length ? TxtWord.PROMPT_RULE : ''),
+          '3. 不写总时长（在生成参数里设）；要说清某一段在第几秒（比如白模只管的那几秒），写整秒「第2-4秒」。不写画面里没有的东西。' + (Secs && !tai ? Secs.ASK : ''), '4. ' + gp.rule, '5. 回复' + ['两', '三', '四', '五', '六'][(gp.make ? 1 : 0) + (Secs && !tai ? 1 : 0) + (tai ? 0 : Styles.writeMore)] + '块' + (gp.make ? '（最前面是【GEO底稿】）' : '') + '，照这个样子：', ...(gp.make ? ['【GEO底稿】', '（照 scene-geo 第五节模板写的底稿）'] : []), '【提示词】', '（整份提示词，从「【生成目标】」开始）', '【素材登记】', '[{"ref": "@图片1", "name": "叫法", "path": "资产/……png"}]', ...(Secs && !tai ? Secs.ASK_EG : []), ...(tai ? [] : Styles.writeEg()),
           ...(j.白模 ? ['6. 白模视频 @视频1 要挂：素材职责里照下面「这一条挂的白模视频」那一段写，【素材登记】里也登记它（{"ref": "@视频1", "name": "白模", "path": "' + j.白模 + '"}）。'] : []),
           ...(frames.length ? [(j.白模 ? '7' : '6') + '. 关键帧要挂：照下面「这一条挂的关键帧」那一段写，【素材登记】里也登记它们（name 写「关键帧」）。'] : []),
           ...(vo.length ? [(6 + (j.白模 ? 1 : 0) + (frames.length ? 1 : 0)) + '. ' + voiceRule(vo)] : []),
           '', pm.text, '', '## 能用的资产图', assets.join('\n') || '（没有）', ...(txts.length ? ['', TxtWord.promptPart(txts)] : []), bm, fp, '', '## 全片的设定', settingText(flow), look, gp.text,
           '', '## 这一段：第' + j.段 + '段｜' + str(s.名).trim(), sceneText(flow, s),
-          '', '## 定稿的剧本', scriptTx, otherText, lessons ? '\n## 公用教训（写的时候记着）\n' + lessons : '', '', PE_FORMAT, '', PE_DRAMA, ...(gp.ref ? ['', gp.ref] : []), TAIL].join('\n');
+          '', '## 定稿的剧本', scriptTx, otherText, lessons ? '\n## 公用教训（写的时候记着）\n' + lessons : '', '', PE_FORMAT, '', PE_DRAMA, ...(tai ? ['', Tai.part(tai)] : []), ...(gp.ref ? ['', gp.ref] : []), TAIL].join('\n');
       },
       async apply(j, text) {
         const sz = Styles.takeBlocks(text, ['分区', '标题']), t = sz.rest, a = t.indexOf('【提示词】'), z = t.indexOf('【素材登记】'), q = t.indexOf('【秒数】', a);   // 分区写法那份、标题先掐出来（shot-styles.js），别混进提示词、素材登记
@@ -1000,8 +1009,11 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         const end = Math.min(...[z, q].filter(x => x > a), t.length);
         const prompt = body(t.slice(a + 5, end), /^本段事件|^【生成目标】/);
         if (prompt.length < 80) throw fail('AI 写的提示词太短了');
+        dutyOk(prompt);   // 素材句只写管什么、不要什么（11-26）：新写的稿一处都不许有
+        const tai = Tai.kindOfJob(j);
+        if (tai) Tai.mustOk(prompt);   // 台词写法（11-30）：没照它写的打回去
         const rel = ['提示词', segDir(j.段), j.名];
-        const fx = await Styles.forNew(j, prompt, sz.got), buf = Buffer.from(fx.text + '\n', 'utf8');   // 分区写进去（这一条拨成合并的照合并），另一种记进写稿资料备选
+        const fx = tai ? Tai.forNew(j, prompt) : await Styles.forNew(j, prompt, sz.got), buf = Buffer.from(fx.text + '\n', 'utf8');   // 分区写进去（这一条拨成合并的照合并），另一种记进写稿资料备选
         await fsp.mkdir(path.dirname(vpPath(j)), { recursive: true });
         try { await fsp.writeFile(vpPath(j), buf, { flag: 'wx' }); }
         catch (e) { if (e.code === 'EEXIST') throw fail('等待 AI 时这份稿已被创建，保留现有内容；AI 答卷可在任务记录里查看'); throw e; }
@@ -1085,9 +1097,11 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         if (vrefs.length > 10 || vtotal > 30.05) throw fail('参考视频最多 10 段、合计不超过 30 秒（现在 ' + vrefs.length + ' 段、' + vtotal.toFixed(1) + ' 秒），即梦不收');
         const done = [];   // 这一段出过的样片：成片和历史记录里的都算（移进历史记录名字不改），同一版再出一条接着排 _2、_3
         for (const d of [pj(j.项目, '成片', segDir(j.段)), pj(j.项目, '历史记录', '成片', segDir(j.段))]) { try { done.push(...await fsp.readdir(d)); } catch (e) { /* 没有这个文件夹 */ } }
-        const clipFile = core('clipName')(j.名, done), P = Object.assign({ 模型: 'Seedance 2.5 样片', 清晰度: '480p', 秒数: 15, 积分上限: 0 }, j.参数 || {});   // 样片和提示词同名（11-18 他定）：1_改3.txt 出的叫 1_改3.mp4
+        const RATIO = /^(16:9|9:16)$/;   // 画面比例（11-30 他要能出竖屏）：弹窗没给就照这个项目出片设置里记的，也没记是横屏 16:9
+        const clipFile = core('clipName')(j.名, done), P = Object.assign({ 模型: 'Seedance 2.5 样片', 清晰度: '480p', 比例: RATIO.test(str(set.比例)) ? set.比例 : '16:9', 秒数: 15, 积分上限: 0 }, j.参数 || {});   // 样片和提示词同名（11-18 他定）：1_改3.txt 出的叫 1_改3.mp4
         const nth = clipFile.replace(/\.mp4$/i, '');   // 画布节点名里认它
         if (!/^(480p|720p|1080p)$/.test(str(P.清晰度)) || !(P.秒数 >= 4 && P.秒数 <= 30)) throw fail('清晰度或者时长不对');
+        if (!RATIO.test(str(P.比例))) throw fail('画面比例不对：只能是横屏 16:9 或者竖屏 9:16');
         await cmdsOk();   // 即梦命令行升级后还认不认流水线的命令（jm-cmds.js）
         if (!str(set.画布).trim()) {   // 项目还没写画布：新建一张、记进出片设置（11-17 他要；jm-check.js 的 create）
           j.步骤 = '项目还没有即梦画布，在新建';
@@ -1095,6 +1109,10 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
           set = { ...set, 画布: nc.url, 登录位: prof, 任务书目录: set.任务书目录 || '项目/' + j.项目 + '/提示词', 下载目录: set.下载目录 || '项目/' + j.项目 + '/资产' };
           await writeFile(pj(j.项目, '资产', '出片设置.json'), JSON.stringify(set, null, 2) + '\n');
           log('新建了即梦画布「' + nc.name + '」：' + nc.url);
+        }
+        if ((RATIO.test(str(set.比例)) ? set.比例 : '16:9') !== P.比例) {   // 挑了和上回不一样的画面比例：记进出片设置，这个项目下回默认它（11-30）；一直横屏的项目不动这份文件
+          set = { ...set, 比例: P.比例 };
+          await writeFile(pj(j.项目, '资产', '出片设置.json'), JSON.stringify(set, null, 2) + '\n');
         }
         j.步骤 = '在核对即梦账号和画布';
         const nodeName = f => AP.nodeTitle(f);   // 素材节点名照 AGENTS.md「即梦画布」：人物和道具_文件名、场景_文件名、第N段_文件名（公用/资产路径.js）
@@ -1118,7 +1136,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
           ...(vrefs.length ? ['白模：这一条挂了参考视频 ' + vrefs.map(r => r.ref).join('、') + '（白模）。本项目没有白模核验工具，这份任务书没有「〇 核验回执」；用户定了带白模的条不做核验，点了「批准出片」就是跳过核验，交给你的那条消息里写着「白模我看过了，跳过核验」。消息里没有这句就停下问我，不要往下做。'] : []),
           '', '一、画布与节点', '画布：' + (set.画布 || '（资产/出片设置.json 里还没写画布网址：先停下问我）'), '新建一个视频节点，名字写：' + nodeA + '（下称节点A）。',
           '开工前先查画布上有没有同名节点：没有才新建；同名节点已经提交过，就停下告诉我；还是草稿，就在它上面接着做，不另建。这一条在画布上只新建节点A 这一个视频节点，别的节点一律不改、不删、不运行；引用已有的素材节点不算改动。',
-          '', '二、模型与参数', P.模型 + '，' + P.清晰度 + '，16:9，生成 1 条，' + P.秒数 + ' 秒。全能参考。声音没有单独的开关就照默认，不要杜撰参数。',
+          '', '二、模型与参数', P.模型 + '，' + P.清晰度 + '，' + P.比例 + (P.比例 === '9:16' ? '（竖屏）' : '') + '，生成 1 条，' + P.秒数 + ' 秒。全能参考。声音没有单独的开关就照默认，不要杜撰参数。',
           ...(per ? ['照以往实扣，' + (vrefs.length ? '带参考视频的' : '') + '这种出法每秒约 ' + per + ' 积分，这一条预计约 ' + per * P.秒数 + ' 积分；以报价为准。'] : []),
           ...(vrefs.length && vtotal && Math.abs(vtotal - P.秒数) > 1 ? ['白模合计 ' + vtotal.toFixed(1) + ' 秒，这一条照用户填的出 ' + P.秒数 + ' 秒，不要改。'] : []),
           '', '三、参考：' + refs.length + ' 个，按顺序挂，编号要对上', refs.length ? '画布上已经有同名素材节点的（节点名写在括号里），回读确认还在、类型对，就直接引用，不重传；没有的才用 CLI 传：图片传成独立图片节点' + (vrefs.length ? '，视频传成独立视频素材节点（resource upload --type video，再 node create video）' : '') + (refs.some(r => /^@音频\d+$/.test(r.ref)) ? '，音频传成独立音频素材节点（resource upload --type audio，再 node create audio，不带 --run）' : '') + '，节点名照括号里的写。节点A 里用「从画布选择」引用素材节点，不要直接上传进视频节点。' : '这一条没有登记参考素材（纯文字出片）。',
@@ -1126,7 +1144,8 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
             + (r.节点 ? canvas.plan(nodeName(r.path), r.节点) : r.换 ? '这个文件换过新的，旧版收在历史记录。画布上的同名节点照生成记录里的 SHA-256 认：是下面哪一版旧的，就先把它改成那一版的名字（照 AGENTS.md，只改名，不删）：' + r.换.map(o => '「' + nodeName(r.path) + '__' + o.t + '」（SHA-256 ' + o.sha + '）').join('、') + '；改好再照这个文件传一个新节点，名字写「' + nodeName(r.path) + '」。是现在这个文件的，直接引用；哪一版都对不上、查不到，就停下问我。' : '')),
           ...(refs.some(r => r.换 || AP.titlesOf(r.path).length > 1) ? ['给' + [refs.some(r => r.换) ? '上面写着「换过新的」的旧节点改名' : '', refs.some(r => AP.titlesOf(r.path).length > 1) ? '把还叫老名字的素材节点改成新名字' : ''].filter(Boolean).join('、') + '，是「别的节点一律不改」仅有的例外。'] : []),
           '', '四、提示词', '文件：' + abs(...rel), '核对：非空行 ' + text.split(/\r?\n/).filter(l => l.trim()).length + ' 行，SHA-256 ' + sha256(buf) + '。',
-          ...(refs.length ? ['登记：资产/参考素材映射.json 里这份稿的登记，生成任务书时已照这份任务书写齐（正文 SHA-256、第三节的编号和每样的 SHA-256）。跑 核对参考素材.py 不通过，就是任务书生成以后又有人改过：停下告诉我，不要自己改登记。'] : []),'全文原样填进节点A 的提示词，保留换行，不增删、不改字；存草稿后回读，和文件逐字比对一遍。装不下、被截断就停下告诉我，不要删减。',
+          ...(refs.length ? ['登记：资产/参考素材映射.json 里这份稿的登记，生成任务书时已照这份任务书写齐（正文 SHA-256、第三节的编号和每样的 SHA-256）。跑 核对参考素材.py 不通过，就是任务书生成以后又有人改过：停下告诉我，不要自己改登记。'] : []),...(HardMark && HardMark.has(text) ? ['稿里的〖〗是写稿页标红用的记号：填进节点A 以前先把〖〗两个括号去掉，括号里的字照留；下面说的「全文」「逐字比对」，都照去掉括号以后的算。'] : []),
+          '全文原样填进节点A 的提示词，保留换行，不增删、不改字；存草稿后回读，和文件逐字比对一遍。装不下、被截断就停下告诉我，不要删减。',
           '', '五、核对、报价、提交', P.积分上限 > 0 ? '用户批准的积分上限是 ' + P.积分上限 + '：报价不超过它，就直接完成服务端确认、提交，不用再问我；超过就停在草稿，告诉我报价多少。'
             : '用户点了「批准出片」，就是同意按即梦报价出这一条：存好草稿、拿到报价，不用再问我，把这次的报价当作批准的积分上限，直接完成服务端确认、提交（照即梦快线第 4 节「已获明确金额上限」办；服务端要确认，不算要停下问我的情况）。',   // 11-18 他嫌每回都要在 Codex 里再点头：没填上限也直接提交
           '只提交节点A 这一次、生成 1 条。提交返回状态不明时先查节点状态，不重复提交。被版权限制或别的原因拦下就停下告诉我，不改提示词、不换参考、不重试。',
@@ -1138,12 +1157,12 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         /* 同一份任务书的机器读版本（11-21 起出片由流水线自己做，jm-video.js 照它跑）：放这一回的任务文件夹，出片时照任务书的 SHA-256 认 */
         await writeFile(path.join(j.dir, '出片计划.json'), JSON.stringify({ 说明: '出片任务书的机器读版本：流水线自己出片照它做（jm-video.js），和任务书同一回写的', 任务书: tf.join('/'), 任务书SHA: sha256(Buffer.from(book, 'utf8')), 写于: nowText(),
           项目: j.项目, 段: j.段, 画布: str(set.画布), 画布号: cid ? cid.toLowerCase() : '', 登录位: prof, 账号: JMOK.nick, 画布名: JMOK.name, 节点名: nodeA,
-          模型: P.模型, 清晰度: P.清晰度, 秒数: P.秒数, 积分上限: P.积分上限, 提示词: { 路径: rel.join('/'), sha256: sha256(buf) }, 存到: out.join('/'),
+          模型: P.模型, 清晰度: P.清晰度, 比例: P.比例, 秒数: P.秒数, 积分上限: P.积分上限, 提示词: { 路径: rel.join('/'), sha256: sha256(buf) }, 存到: out.join('/'),
           素材: refs.map(r => ({ ref: r.ref, name: r.name, path: r.path, sha256: r.sha256, ...(r.secs ? { secs: r.secs } : {}), 节点名: nodeName(r.path), 老名: AP.titlesOf(r.path).slice(1),
             ...(r.换 ? { 换: r.换.map(o => ({ t: o.t, f: o.f, sha: o.sha })) } : {}), ...(r.节点 ? { 节点: r.节点 } : {}) })) }, null, 1) + '\n');
         const ren = swapped.reduce((n, r) => n + (r.节点 || []).filter(x => x.版 && x.版 !== 'cur').length, 0), odd = swapped.filter(r => (r.节点 || []).some(x => !x.版)).map(r => nodeName(r.path));
         const seen = (ren ? '。画布上 ' + ren + ' 个旧节点要改名，已认好是哪一版' : '') + (odd.length ? '。注意：画布上「' + odd.join('」「') + '」认不出是哪一版，出片会停下问你' : '') + (swapped.some(r => !r.节点) ? '。画布上的旧节点这回没认成，出片时再认' : '');
-        return { 结果: '任务书写好了（出 ' + clipFile + '，挂 ' + refs.length + ' 个参考' + (vrefs.length ? '，含 ' + vrefs.length + ' 段白模' : '') + '；即梦用' + (prof ? '「' + prof + '」号' : '默认号') + '「' + JMOK.nick + '」，画布「' + JMOK.name + '」）' + seen + (regFixed ? '。提示词或素材在登记以后改过，登记已照任务书补好' : ''), 产出: [tf.join('/')] };
+        return { 结果: '任务书写好了（出 ' + clipFile + '，' + (P.比例 === '9:16' ? '竖屏 9:16' : '横屏 16:9') + '，挂 ' + refs.length + ' 个参考' + (vrefs.length ? '，含 ' + vrefs.length + ' 段白模' : '') + '；即梦用' + (prof ? '「' + prof + '」号' : '默认号') + '「' + JMOK.nick + '」，画布「' + JMOK.name + '」）' + seen + (regFixed ? '。提示词或素材在登记以后改过，登记已照任务书补好' : ''), 产出: [tf.join('/')] };
       },
     },
     /* 出片（要花积分；只在用户点了「批准出片」时才开）：11-21 起流水线自己照任务书做（jm-video.js），不再交给 Codex；出了错停下说为什么。
@@ -1218,16 +1237,26 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
 
   /* ---------- 提示词的格式和写戏规矩（2026-11-13 起照 sd25-pe；seedance-prompt-format 技能删了，它的写戏规矩并进这里） ---------- */
   const PE_FORMAT = ['## 提示词格式（照 sd25-pe）',
-    '1. 段名独占一行。这一条挂的素材五份以内用写法一「带参考素材的生成」：【生成目标】【参考素材职责】【未采用素材】（挂了没用上的才写）【基础设定】【主体与关系】【事件脚本】【保持一致】。',
-    '2. 素材多于五份用写法二「多素材组织」：【生成目标】【人物】【道具】【场景】【动作与声音】【未采用素材】【基础设定】【事件脚本】【保持一致】，不写【主体与关系】；首帧、尾帧那几句放在【场景】最前面，开场站位放在【场景】最后。',
-    '3. 素材职责一份一句。写法一：「@图片1用于〔称谓〕的五官、发型和服装，不采用图片背景。」写法二：「〔称谓〕对应@图片1，只采用五官、发型和服装。」首帧写「@图片N作为首帧。」，下一句写「该首帧定义……」。',
-    '4. 【主体与关系】写几个人、各是谁（没图的写长相衣着，说话的写声线），开场谁在哪、朝着谁，道具几个、归谁，场景空间。',
+    '1. 段名独占一行。这一条挂的素材五份以内用写法一「带参考素材的生成」：【生成目标】【参考素材职责】【未采用素材】（挂了没用上的才写）【基础设定】【主体与关系】（用得上才写，见第 4 条）【事件脚本】【保持一致】。',
+    '2. 素材多于五份用写法二「多素材组织」：只是把【参考素材职责】换成【人物】【道具】【场景】【动作与声音】四组，别的和写法一一样：【生成目标】【人物】【道具】【场景】【动作与声音】【未采用素材】【基础设定】【主体与关系】（用得上才写，见第 4 条）【事件脚本】【保持一致】；首帧、尾帧那几句放在【场景】最前面。【动作与声音】只放视频、录音管什么，没挂视频、录音就不写这一组。',
+    '3. 素材职责一份一句，只写这份素材管什么、不要什么。写法一：「@图片1用于〔称谓〕的五官、发型和服装，不采用图片背景。」写法二：「〔称谓〕对应@图片1，只采用五官、发型和服装。」人物只写图上看得见的五官、发型、服装、配饰，年纪、身份照剧本、不照图写。同一个人、同一群人挂了几张图的：一张一句说它补哪一样（一群人先对应群像那一张，单人图只补服装这类细节；一张图里画了同一个人的几个视角、几种姿势，写明是同一个人），再加一句「@图片1、@图片2共同定义〔称谓〕」，后面写明成片里是几个人（一群人就写人人长相不同、不是图里那几个人来回重复）。出场的不止一个人、一拨人，人物那几句最后加一句「〔甲〕和〔乙〕的外貌、服装、动作和站位不互相交换。」道具归谁、一共几个可以带在这一句里（「〔道具〕对应@图片3，只属于〔称谓〕，全程只有一台。」）。首帧写「@图片N作为首帧。」，下一句写「该首帧定义……」。规模、站位、场景空间、谁在做什么都不接在素材句后面，也不在素材那几块里另起一行。',
+    '4. 【主体与关系】用得上才写，写法一、写法二一样（sd25-pe：只保留当前任务需要的段落）：整条片子里要钉住的事才写在这里——几个人、各是谁（成群的写规模；没图的写长相衣着，说话的写声线），开场谁在哪、朝着谁，道具几个、归谁，场景空间。别处已经说清的小事不用再说一遍；重点（最怕错的那几样，比如人数、规模、人人长相不同）可以在这里再说一遍。没有要钉住的，这一块就不写。',
     '5. 【事件脚本】一镜一行「镜头1：……」，镜头号从 1 连着编、不补 0，不写镜头标题；人和道具用称谓，镜头里指人写名字，不写他、她（台词、旁白里的照原文）。台词 {}、音效 <>、音乐 ()、字幕【】写在发生处，不用引号。最后一行写「声音包括〔配乐或无背景音乐、环境声、音效〕。」；影像风格、光色不写在这里，写进【基础设定】（第 10 条）。',
     '6. 【保持一致】写「保持……稳定。」，只写最怕错的两三样。',
     '7. 不写总时长、画幅分辨率（在生成参数里设），不写画面里没有的东西。要说清某一段在第几秒（比如白模只管的那几秒），写整秒「第2-4秒」。',
     '8. 稿子已经是旧格式（「本段事件：」开头的，或七分区的）：照它原来的格式改，不改成新格式。',
     '9. 白模视频和别的素材一样（2026-11-15 起）：素材里一句写清它用在第几秒到第几秒（整条都用就写整条）、只采用它的什么，可以只管其中几秒，别的秒数不参考它；关键帧照关键帧的写法，不因为挂了白模换写法。稿子已经一镜一镜写参考哪张的（「@图片…是各镜头的关键帧」），照它原来的写法改。',
-    '10. 【基础设定】放在事件脚本前面（2026-11-14 用户定）：一样一行「影像风格：……」「摄影：……」「光色基调：……」，风格名打头，质感、拍法、光色写成看得见的样子；光色基调句末写这一段的时间和主光。老稿已经写成「最终画面采用……」那一行的，没让改风格就不挪。'].join('\n');
+    '10. 【基础设定】放在事件脚本前面（2026-11-14 用户定）：一样一行「影像风格：……」「摄影：……」「光色基调：……」，风格名打头，质感、拍法、光色写成看得见的样子；光色基调句末写这一段的时间和主光。老稿已经写成「最终画面采用……」那一行的，没让改风格就不挪。',
+    '11. 一样东西写在它该在的那一块：挂了图的样子写在素材句管什么的那一串里，人数、规模、站位、空间写进【主体与关系】，动作和变化写进【事件脚本】。重点可以在别的块再说一遍（2026-11-26 用户定：重点允许重复），不是重点的不来回重复。改稿要加话，照这个放进那一块、把原句换掉，不是在后面再接一句；拿掉一份素材，说它的句子一起拿掉；稿里原有的重点句不因为重复就删。',
+    '12. 难拍、最怕出不来的几句（比如成片中弹倒下、人潮的规模）用〖〗括起来：写稿页把它显示成红字，出片时自动去掉括号。同一个难点反复写到的几处都括上。稿里已有的〖〗照留，改到这一句就连括号一起改。'].join('\n');
+  /* 素材那几块查一遍（11-26 他定：整个流水线不许再把戏补进素材句；查什么在 公用/素材职责.js）。不合格的当成「没按要的格式回」：
+     交给 AI 等回复的接着等它改好再交（work 里那个圈），别的渠道算没成、把哪几处不对说清。
+     before：改以前的稿——按批注改只算这一回新出的，老毛病不逼着一起改；said：人写的批注，整行照抄在里面的是人自己要这么写，不拦 */
+  function dutyOk(text, before, said) {
+    if (!RefDuty) return;
+    const bad = before == null ? RefDuty.check(text) : RefDuty.fresh(text, before, said);
+    if (bad.length) throw fail('AI 没按要的格式回：' + RefDuty.say(bad));
+  }
   const PE_DRAMA = ['## 写戏规矩',
     '1. 目标导向：要什么、怕什么？真人会怎么做？', '2. 反应要由刚发生的事引起。', '3. 听的人给一拍反应，不无故不动。', '4. 反应写成看得见的动作。',
     '5. 不过度演绎：被逼到了才爆发。', '6. 最重的那句，写被什么点着。', '7. 再写身体怎么使劲、话怎么往上冲。', '8. 夸张放在事上，人按常理反应。',
@@ -1265,13 +1294,19 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   const vpLatest = names => core('vpFams')(names).map(f => f.vers[f.vers.length - 1]);   // 一条只留最新那一版（接力稿比整条稿新的，整条稿不算：公用/核心.js vpFams）
   const byNo = (a, b) => (a.no || 1e9) - (b.no || 1e9) || a.f.localeCompare(b.f, 'zh', { numeric: true });   // 几条提示词照第几条排，老稿排后面
   async function vpNeed(j) { if (!nameOk(str(j.名)) || !RE_VP.test(j.名) || !(await exists(vpPath(j)))) throw fail('没有这份提示词'); }
-  /* 改之前留一版（复制，不挪走：他可能正开着页面写）：历史记录/同样的路径/原名__时间.后缀 */
+  /* 改之前留一版（复制，不挪走：他可能正开着页面写）：历史记录/同样的路径/原名__时间.后缀。
+     和历史记录里这个名字最新的那一份一模一样的不再留（11-30：请 AI 批时留过的，接着让 AI 改又留一份，就重复了） */
   async function keepCopy(name, relParts) {
     const src = pj(name, ...relParts);
     if (!(await exists(src))) return;
-    const base = relParts[relParts.length - 1], dot = base.lastIndexOf('.');
-    const dst = pj(name, '历史记录', ...relParts.slice(0, -1), (dot > 0 ? base.slice(0, dot) : base) + '__' + stampOf() + (dot > 0 ? base.slice(dot) : ''));
-    await fsp.mkdir(path.dirname(dst), { recursive: true });
+    const base = relParts[relParts.length - 1], dot = base.lastIndexOf('.'), stem = dot > 0 ? base.slice(0, dot) : base, ext = dot > 0 ? base.slice(dot) : '';
+    const dir = pj(name, '历史记录', ...relParts.slice(0, -1));
+    let names = [];
+    try { names = await fsp.readdir(dir); } catch (e) { names = []; }
+    const last = names.filter(n => n.startsWith(stem + '__') && n.endsWith(ext) && /^\d{8}-\d{6}$/.test(n.slice(stem.length + 2, n.length - ext.length))).sort().pop();
+    if (last && (await fsp.readFile(path.join(dir, last))).equals(await fsp.readFile(src))) return;
+    const dst = path.join(dir, stem + '__' + stampOf() + ext);
+    await fsp.mkdir(dir, { recursive: true });
     await fsp.copyFile(src, dst);
   }
   /* 稿子改过以后：参考素材映射里这份稿的校验值跟着换（页面核对过校验值才肯显示 @图片 对的是哪张）。
@@ -1299,7 +1334,8 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
      没估就不动：旧的记号对不上新稿，出片弹窗会提醒「估完以后改过」 */
   async function putSecs(name, rel, reply) {
     if (!Secs) return null;
-    const got = Secs.make(Secs.parse(reply), unbom(await fsp.readFile(pj(name, ...rel), 'utf8')), nowText());
+    const text = unbom(await fsp.readFile(pj(name, ...rel), 'utf8'));
+    const got = Tai.kindOf(text) ? await Tai.secsGot(name, rel, text, nowText()) : Secs.make(Secs.parse(reply), text, nowText());   // 台词写法（11-30）：不让 AI 估，整条自己算
     if (!got.rec) return got;
     const mp = pj(name, '资产', '参考素材映射.json');
     let map = null;
@@ -1310,7 +1346,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
     await writeFile(mp, JSON.stringify(map, null, 2) + '\n');
     return got;
   }
-  const secsSay = g => !g ? '' : !g.rec ? '；AI 没估每镜秒数，出片时自己填时长' : '；每镜秒数估好了，共 ' + Secs.total(g.rec) + ' 秒' + (g.missing.length ? '（镜头' + g.missing.join('、') + ' 没估）' : '');
+  const secsSay = g => !g ? '' : g.whole ? Tai.say(g) : !g.rec ? '；AI 没估每镜秒数，出片时自己填时长' : '；每镜秒数估好了，共 ' + Secs.total(g.rec) + ' 秒' + (g.missing.length ? '（镜头' + g.missing.join('、') + ' 没估）' : '');
   /* 这一场能挂的图：出场的人物、道具各自引用的图，这一段当人物、道具用的图，和这一场的场景图。一样一项 { 行：任务书里那一行, f：文件 }。
      写提示词、按批注改提示词（新挂图，11-18）共用 */
   const sceneImgs = (flow, s) => [
@@ -1344,16 +1380,19 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   const GEO_PARTS = ['五、GEO 底稿模板（人审用，不进提示词）', '六、翻译成场景段（喂给模型的那一段）', '七、场景参考图的写法（按 sd25-pe）'];
   const geoRef = make => '## scene-geo（场景照它写：只读这几节，不用通读）\n' + path.join(SKILLS, 'scene-geo', 'SKILL.md') + ' 里的' + GEO_PARTS.slice(make ? 0 : 1).map(x => '「' + x + '」').join('') + '。';
   /* 任务书里讲场景的那几句、带的材料、要不要让 AI 看图：有底稿照底稿；没有底稿、有场景图，看图建一份；两样都没有就不讲 GEO */
+  /* 场景段按条裁（11-27 他定）：这一条拍不到的地标不进这一条；有底稿、看图现建两条路都带 GEO_TRIM，没有底稿的两条路带 SCENE_SEEN。来历见 scene-geo 的 changelog v6.7 */
+  const GEO_TRIM = '场景段按条裁（第六节「按条裁」）：只留这一条各镜拍得到的地标关系，主光一句照留；拍不到的地标不点名，也不写它「在镜头身后」「不入画」；要靠它说方向的，改拿镜头或看得见的东西说；别的留下的句子不改字（底稿写着各条一字不差的，也照这条裁）。事件脚本由你写的，镜头朝哪也拿这一镜看得到的东西说（写镜头正对什么），不写镜头「背对××」。';
+  const SCENE_SEEN = '场景话只写这一条各镜拍得到的地方和东西；拍不到的不点名，也不写它「不入画」。';
   async function geoPart(j, sceneImgs, s) {
     const all = sceneStems(s), off = all.length > 0 && all.every(st => core('noGeo')(s, st));   // 人定的不要 GEO（11-17）：这一段的场景都标了
-    if (off) return { make: false, images: [], text: '', ref: '', rule: '这一段的场景不用 GEO（人定的：没有严格站位）：场景照全片的场景描写、剧本写，挂了场景图的照图，不建 GEO 底稿，不要编图上才有的细节。' };
+    if (off) return { make: false, images: [], text: '', ref: '', rule: '这一段的场景不用 GEO（人定的：没有严格站位）：场景照全片的场景描写、剧本写，挂了场景图的照图，不建 GEO 底稿，不要编图上才有的细节。' + SCENE_SEEN };
     const geo = await geoOf(j.项目, j.段, s), imgs = await imgsAt(j.项目, (Array.isArray(sceneImgs) ? sceneImgs : []).filter(g => !s || !core('noGeo')(s, stemOf(g))));   // 标了不要 GEO 的场景图不拿来建底稿
     const make = !geo.length && imgs.length > 0;   // 没有底稿、有场景图：让 AI 看图先建一份
     return {
       make, images: make ? imgs : [],
-      rule: geo.length ? '场景一律照 scene-geo：下面给了这一段的 GEO 底稿（照生成好的场景图核过、人审过的），场景空间、轴线、站位、物件、光，都照底稿翻成场景段（scene-geo 第六节的办法），写进【主体与关系】（写法二写进【场景】）。底稿里的事实不许改、不许另编；底稿没写的地方不要自己添；底稿标了「逐镜状态」「待定」的照它的说明办。素材职责里场景图那一句照 scene-geo 第七节写（这张图是从哪往哪看的、只采用什么、不采用什么）。'
-        : make ? '场景一律照 scene-geo：这一段还没有 GEO 底稿。你已经看过这一段的场景图了，先照 scene-geo 第五节的模板给它建一份 GEO 底稿（空间里有什么、各在哪、从哪往哪看；只写图上看得到的和剧本点了名的，图和剧本对不上的地方单列出来），放在回复最前面的【GEO底稿】一块里，给人审，不进提示词；再照这份底稿把场景空间、轴线、站位、物件、光翻成场景段（第六节），写进【主体与关系】（写法二写进【场景】）。素材职责里场景图那一句照第七节写。'
-          : '这一段没有场景图也没有 GEO 底稿：场景只照全片的场景描写和剧本写，不要编图上才有的细节。',
+      rule: geo.length ? '场景一律照 scene-geo：下面给了这一段的 GEO 底稿（照生成好的场景图核过、人审过的），场景空间、轴线、站位、物件、光，都照底稿翻成场景段（scene-geo 第六节的办法），写进【主体与关系】。' + GEO_TRIM + '底稿里的事实不许改、不许另编；底稿没写的地方不要自己添；底稿标了「逐镜状态」「待定」的照它的说明办。素材职责里场景图那一句照 scene-geo 第七节写（这张图是从哪往哪看的、只采用什么、不采用什么）。'
+        : make ? '场景一律照 scene-geo：这一段还没有 GEO 底稿。你已经看过这一段的场景图了，先照 scene-geo 第五节的模板给它建一份 GEO 底稿（空间里有什么、各在哪、从哪往哪看；只写图上看得到的和剧本点了名的，图和剧本对不上的地方单列出来），放在回复最前面的【GEO底稿】一块里，给人审，不进提示词；再照这份底稿把场景空间、轴线、站位、物件、光翻成场景段（第六节），写进【主体与关系】。' + GEO_TRIM + '素材职责里场景图那一句照第七节写。'
+          : '这一段没有场景图也没有 GEO 底稿：场景只照全片的场景描写和剧本写，不要编图上才有的细节。' + SCENE_SEEN,
       text: geo.length ? geo.map(x => {   // 给人核对的几节（依据、来源、只给人看的）不贴：点名的工程、数据、脚本写提示词用不上（11-23）
         const t = PeMap.geoForBook(x.text);
         return '\n## GEO 底稿（' + x.rel + '；人审用的底稿，照它翻，不要把底稿原文搬进提示词' + (t !== x.text ? '；依据、来源这类给人核对的几节没贴，用不上，不用去翻原文' : '') + '）\n' + t;
@@ -1386,7 +1425,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
     }
     return Style.bookPart({ 名: n, card, tone, scene: !!mine }, use);
   }
-  /* 写、批提示词带的教训只有公用的这一份（11-18 晚他定：各项目都用得上的，两百字内；项目自己的「历史教训」留给人看、出问题再查，不进任务书）。
+  /* 写、批提示词带的教训只有公用的这一份（11-18 晚他定：各项目都用得上的，两百字内，11-26 放到两百五十字，11-27 加「拍不到的不写」一条、放到两百六十五字，同一天他删了两条有歧义的、把白模那条写明白；项目自己的「历史教训」留给人看、出问题再查，不进任务书）。
      在 annotate-live/公用教训.md：人能改，每回现读，去掉标题那一行；没有这份就不带 */
   async function lessonsOf() {
     try { return unbom(await fsp.readFile(path.join(__dirname, '公用教训.md'), 'utf8')).replace(/\r\n/g, '\n').replace(/^#[^\n]*\n+/, '').trim(); } catch (e) { return ''; }
@@ -1510,7 +1549,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         j.images = frameImgs(j, frames);
         return ['# 任务：给一份视频提示词写批注（只批不改）', '', '今天 ' + today() + '。这是一个 AI 短视频项目。下面是一段戏的 Seedance 视频提示词（' + (pe ? '生成目标和事件脚本' : '本段事件和分镜') + '多半是人自己写的），和这一段的剧本（老项目有镜头表的也带上）。请你当一个懂 Seedance 的编辑，给它写批注。',
           '', '## 怎么批', '1. 最多 8 条，要紧的排在前面。只批不改：稿子一个字都不动，你只写批注。写得好的地方不用夸，没问题就少写。',
-          '2. 看这几样：和剧本对不对得上（漏戏、加戏、顺序）；人物想干什么、为什么这么反应写清楚没有（前因后果连不连得上）；一镜是不是只讲一两件事；有没有写一直不变的表情姿势、画面里没有的东西、总时长（说清某一段在第几秒的整秒不算）。' + (side.写法 === '自由' ? '用户只把分镜写成自由文本，不因分镜未逐镜分栏、缺少编号或作用字段批评格式。素材等公共区仍然共用，照实际内容核对。' : '镜头数量、顺序、标题和作用由用户决定，不要求镜头和镜头表一一对应。') + '人物的戏照「写戏规矩」看。',
+          '2. 看这几样：和剧本对不对得上（漏戏、加戏、顺序）；人物想干什么、为什么这么反应写清楚没有（前因后果连不连得上）；一镜是不是只讲一两件事；有没有写一直不变的表情姿势、画面里没有的东西、总时长（说清某一段在第几秒的整秒不算）；' + (pe ? '素材句是不是只写了管什么、不要什么（人数、站位、动作接在后面的要提醒挪走）；' : '') + '有没有和现在挂的素材、现在的镜头对不上的旧话。' + (side.写法 === '自由' ? '用户只把分镜写成自由文本，不因分镜未逐镜分栏、缺少编号或作用字段批评格式。素材等公共区仍然共用，照实际内容核对。' : '镜头数量、顺序、标题和作用由用户决定，不要求镜头和镜头表一一对应。') + '人物的戏照「写戏规矩」看。',
           ...(vids.length ? ['   这一条挂了白模（见下面「这一条挂的白模视频」）：白模和别的素材一样，可以只管其中几秒。看素材里有没有照 sd25-pe 写白模那几句（用在哪几秒、只采用什么、不采用白模外观材质场景、几何体各对应谁），还留着〔〕没填的要提醒；没写清它管哪几秒的，提醒补上。'] : []),
           ...(frames.length ? [perShot ? '   这一条挂了关键帧，是一镜一镜写参考哪张的（见下面「这一条挂的关键帧」）：看每一镜参考的那张和这一镜的戏对不对得上，每一镜开头的秒数是不是整数、一镜接着一镜；不要提醒改成 sd25-pe 的锚点句；图里画了爆炸、烟、火这类会动的东西，挂上会被钉住不动，也要提醒。'
             : '   这一条挂了关键帧（见下面「这一条挂的关键帧」）：看关键帧那几句照 sd25-pe 写了没有（顺序句、首帧尾帧的角色句、第几个关键帧），定义的状态和图、和事件脚本那一镜的开场对不对得上，还留着〔〕没填的要提醒；每张绑在镜头表哪一镜哪一刻（括号里写着），看它用的位置对不对得上那一镜那一刻，绑的是别的镜头、没绑的也提醒；图里画了爆炸、烟、火这类会动的东西，挂上会被钉住不动，也要提醒。'] : []),
@@ -1524,7 +1563,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
           '', pm.text,
           '', '## 提示词（文件：' + j.名 + '）', raw, bm, await lookPart(j.项目, flow, s, '批', '全片的光影总基调（【基础设定】的影像风格、光色基调照它写）'),
           s ? '\n## 这一段出场的和镜头表\n' + sceneText(flow, s) : '', (await exists(sp)) ? '\n## 剧本\n' + await docText(sp) : '', (await exists(hp)) ? '\n## 老的镜头表（Word 文件）\n' + await docText(hp) : '', lessons ? '\n## 公用教训（批的时候记着）\n' + lessons : '',
-          '', ...(pe ? [PE_FORMAT, ''] : []), PE_DRAMA, TAIL].join('\n');
+          '', ...(pe ? [PE_FORMAT, ''] : []), PE_DRAMA, ...Tai.partFor(raw), TAIL].join('\n');
       },
       async apply(j, text) {
         const t = body(text).replace(/\r\n/g, '\n'), sum = (/^总评[：:][ \t]*(.+)$/m.exec(t) || [])[1] || '';
@@ -1577,15 +1616,15 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         return [...(opt.head || ['# 任务：按批注改视频提示词', '', '今天 ' + today() + '。下面是一份 Seedance 视频提示词的原文，和人写的批注。请照批注改。']),
           '', '## 要求', '1. 只改批注说到的地方，别的一个字都不动。批注里的「原文」照抄了要改的那一行；「原文（第N处）」指全文第 N 处一样的文字；「整体」是对整份的意见。',
           '2. 批注要是把原文抄下来改过的，就是要这一行改成批注里写的样子，照抄批注，不要再润色；批注里那句话末尾没打标点的，沿用原句末尾的标点。',
-          '3. 批注是提要求的（比如「这句太夸张」「素材写多了」），就照要求改，改动尽量小；写法照 sd25-pe 和下面的「提示词格式」「写戏规矩」，稿子是旧格式（「本段事件：」开头的）就照它原来的格式改。',
+          '3. 批注是提要求的（比如「这句太夸张」「素材写多了」），就照要求改，改动尽量小；写法照 sd25-pe 和下面的「提示词格式」「写戏规矩」，稿子是旧格式（「本段事件：」开头的）就照它原来的格式改。要加的话照「提示词格式」第 11 条放进它该在的那一块，不接在素材句后面；稿里还没有【主体与关系】要用到的，加在【事件脚本】前面。',
           '4. 回复一段 JSON：一处改动一项。「原文」是要换掉的那一整行，从原文里一字不差地抄；「第几处」是全文第几处一样的行（只有一处就写 1）；「改成」是新的一整行，要拆成几行就用 \\n 隔开，要删掉这一行就写空字符串。像这样：',
           '[{"原文": "要换掉的那一整行", "第几处": 1, "改成": "新的一整行"}]',
           '5. ' + ADD_IMG, '【素材登记】', '[{"ref": "@图片2", "name": "叫法", "path": "资产/……png"}]',
-          ...(Secs ? ['6. ' + Secs.ASK.replace('回复最后', 'JSON 后面'), ...Secs.ASK_EG] : []),
+          ...(Secs && !Tai.kindOf(vpText) ? ['6. ' + Secs.ASK.replace('回复最后', 'JSON 后面'), ...Secs.ASK_EG] : []),
           '', pm.text,
           '', '## 原文（文件：' + j.名 + '）', vpText, ...await Styles.fixPart(j, vpText), await bmPart(j, vids),
           framePart(frames, '关键帧那几句的编号和先后、每一镜开头的秒数和参考哪张，批注没说到的不动。', vpText, s, shotsOf(s, j.名)), await lookPart(j.项目, null, s, '改', '全片的光影总基调（批注说到画面味道时照它改）'), '', '## 能挂的图（这一场的）', imgs.map(x => x.行).join('\n') || '（没有）', '', '## 批注', note,
-          (await exists(sp)) ? '\n## 这一段的剧本（对照用）\n' + await docText(sp) : '', '', PE_FORMAT, '', PE_DRAMA, TAIL].join('\n');
+          (await exists(sp)) ? '\n## 这一段的剧本（对照用）\n' + await docText(sp) : '', '', PE_FORMAT, '', PE_DRAMA, ...Tai.partFor(vpText), TAIL].join('\n');
       },
       async apply(j, text, opt = {}) {   // opt.must：一定要改出新东西（照审片批注另存，review-fork.js）：没改就说这一句，不另存
         const alt = Styles.takeBlocks(text, ['另一种']);   // 另一种写法跟着改的几镜（shot-styles.js）：先掐出来，别混进 JSON、素材登记
@@ -1616,18 +1655,24 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         }
         if (miss.length) throw fail('有 ' + miss.length + ' 处在稿子里没找到原话（「' + miss[0] + '…」），这回没改。稿子可能刚改过，再交一次');
         const out = (bom ? BOMCH : '') + lines.filter(l => l !== null).join(eol), add = await newRefs(j, raw, out, reg);   // 新挂的图登记不全就不改（11-18）
+        const notep = j.rel ? pj(j.项目, ...j.rel) : '';
+        dutyOk(out, raw, notep && await exists(notep) ? unbom(await fsp.readFile(notep, 'utf8')) : '');   // 这一回新补进素材句的戏不收（11-26）：打回去放进该在的那一块
+        if (Tai.kindOf(raw)) Tai.mustOk(out, raw);   // 台词写法（11-30）：改坏了格式的打回去，原来就有的毛病不算
         const f = await filmedOf(j), was = f && f.出过片 ? j.名 : '';   // 出过片的（11-22 他定）：原稿不动，先另存成下一版，改的是新的这一版
         if ((was || opt.must) && sameText(out, raw)) throw fail(opt.must || '改出来和原稿一字不差：出过片的要改出新的一版，原样照抄不算（11-23 他定），这回没另存');
         if (was) {
           if (f.不能另存) throw fail(f.在出 ? '这一版正在出片：出完再交给 AI 改' : '这一版出过片，原稿不能改，也另存不了：' + f.不能另存);
           try { j.名 = (await filmed.fork(j.项目, j.段, j.名, { text: out })).名; } catch (e) { throw fail('这一版出过片，要另存成新的一版，没存成：' + e.message); }   // 带着改好的字另存（filmed.js 再比一遍，和原稿一样的不另存）
           rel[2] = j.名;
-        } else await keepCopy(j.项目, rel);
+        } else if (!sameText(out, raw)) await keepCopy(j.项目, rel);   // 改出来一字不差的不多留一版
         await writeFile(vpPath(j), out);
+        const side = await sideOf(j).catch(() => ({}));   // 写稿资料里的分镜稿跟着换（11-30）：不换的话一打开写稿页就得先对齐、多存一回
+        if (side.写法 !== '自由' && typeof side.分镜稿 === 'string' && side.分镜稿 !== unbom(out)) await Styles.putSide(j, { 分镜稿: unbom(out) }).catch(e => log('分镜稿没跟着换：' + e.message));
         if (j.rel) await archive(j.项目, j.rel);   // 照审片批注另存的：这一版提示词上没写批注就没有（审片批注留在样片旁边）
         await resha(j.项目, rel, undefined, add.length ? add : undefined);
         const secs = await putSecs(j.项目, rel, text), altSay = await Styles.fixApply(j, alt.got.另一种, out);
-        return { 结果: (was ? '「' + was + '」出过片，原稿没动；改好的另存成「' + j.名 + '」，' : '提示词按批注改好了，') + '改了 ' + ops.length + ' 处' + (add.length ? '，新挂了 ' + add.map(r => r.ref + '（' + (r.name || stemOf(r.path)) + '）').join('、') : '') + secsSay(secs) + altSay, 产出: [rel.join('/')] };
+        const grew = plainText(out).length - plainText(raw).length, grewSay = grew > 0 ? '（比原来多 ' + grew + ' 字）' : grew < 0 ? '（比原来少 ' + -grew + ' 字）' : '';   // 越改越长要看得见（11-26）
+        return { 结果: (was ? '「' + was + '」出过片，原稿没动；改好的另存成「' + j.名 + '」，' : '提示词按批注改好了，') + '改了 ' + ops.length + ' 处' + grewSay + (add.length ? '，新挂了 ' + add.map(r => r.ref + '（' + (r.name || stemOf(r.path)) + '）').join('、') : '') + secsSay(secs) + altSay, 产出: [rel.join('/')] };
       },
     },
   });
@@ -1643,17 +1688,21 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   const sameText = (a, b) => plainText(a) === plainText(b);
   /* ---------- 分镜两种写法（11-20 他定；11-21 分区为主、合并备选）：另写一种，写提示词、按批注改提示词、交给 AI 写完里的几处钩子。都在 shot-styles.js ---------- */
   const Styles = require('./shot-styles.js')({ fsp, str, fail, segDir, unbom, today, TAIL, PromptDraft, exists, vpNeed, vpPath, vpLabel, withFileLocks, sideOf, keepCopy, writeFile, isPeText });
+  const Tai = require('./taici.js')({ fsp, pj, fail, unbom, str, Secs, Taici });   // 台词写法接进写提示词、交给 AI 写完、按批注改、批注、秒数（11-30）
   Object.assign(KINDS, Styles.KINDS);
   /* ---------- 出过片的提示词（11-22 他定：「已经出片的提示词不能改，只能新增提示词」）：认法、另存都在 filmed.js ---------- */
   async function filmedOf(j) { return filmed && nameOk(str(j.名)) && RE_VP.test(j.名) ? filmed.state(j.项目, j.段, j.名) : null; }
   async function noFilmed(j) { const f = await filmedOf(j); if (f && f.出过片) throw fail(filmed.say(f)); }   // 交给 AI 写完：出过片的不写
   /* 照审片批注另存（11-23 他定：「另存成改N」不许原样照抄，交给 AI 照审片批注改出新的一版）。都在 review-fork.js；怎么改、怎么落盘借「按批注改提示词」（要在下面 PF.wrap 以前登记） */
   Object.assign(KINDS, require('./review-fork.js')({ fsp, pj, str, fail, exists, unbom, today, nameOk, RE_VP, vpPath, filmed, edit: KINDS.按批注改提示词 }).KINDS);
+  /* 照对话改提示词（11-28 他定：Codex 对话里接着改，每回都自己交回流水线）和交给 AI 的话末尾那一句。都在 chat-edit.js；落盘借「按批注改提示词」（PF.wrap 以前登记） */
+  const Chat = require('./chat-edit.js')({ str, fail, exists, today, nameOk, RE_VP, vpPath, pj, segDir, filmed, edit: KINDS.按批注改提示词 });
+  Object.assign(KINDS, Chat.KINDS);
   /* ---------- 交给 AI 写完（11-21 他定：没有「AI 铺底」，人写好事件脚本，剩下的 AI 一次写完；以前的直接铺底、整理分镜并进来了）。都在 pe-finish.js ---------- */
-  Object.assign(KINDS, require('./pe-finish.js')({ fsp, pj, str, fail, segDir, exists, unbom, oneLine, today, TAIL, PromptDraft, Secs, Voice, BmKey, isNarr,
+  Object.assign(KINDS, require('./pe-finish.js')({ fsp, pj, str, fail, segDir, exists, unbom, oneLine, today, TAIL, PromptDraft, Secs, Taici, Tai, Voice, BmKey, isNarr,
     readFlow, sceneOf, scriptPath, srcPath, isPF: PF.isPF, finalOk, isPeText, vpNeed, vpPath, vpLabel, regOf, vidsOf, framesOf, frameImgs, framePart, bmPart,
     geoPart, saveGeo, lookPart, lessonsOf, pePart, PE_FORMAT, PE_DRAMA, sceneImgs, txtsOf, TxtWord, voiceAssets, voiceRule, settingText, sceneText, docText, shotsOf,
-    refsIn, withFileLocks, sideOf, keepCopy, writeFile, resha, putSecs, secsSay, Styles, noFilmed }).KINDS);
+    refsIn, withFileLocks, sideOf, keepCopy, writeFile, resha, putSecs, secsSay, Styles, noFilmed, dutyOk }).KINDS);
   /* 11-16 加的「对剧本」（审片、定稿后项目自己调 Codex 拿片子对剧本、写剧本批注）11-22 删了：他定以后都先写提示词，不再对剧本 */
   /* ---------- 与AI沟通剧本（11-17 他定）：剧本页「与AI继续沟通」，先和人商量，他说「定稿」才写回来。都在 script-talk.js ---------- */
   Object.assign(KINDS, require('./script-talk.js')({ fsp, pj, str, fail, exists, unbom, nameOk, docText, writeDoc, archive, body, today, mmdd }).KINDS);
@@ -1753,7 +1802,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
     if ((K.need || []).includes('段') && !segOk(j.段)) throw fail('要说清是第几段');
     for (const k of ['人物', '道具']) if (Array.isArray(b[k])) j[k] = b[k].map(str).filter(Boolean);
     if (b.批注) j.批注 = str(b.批注);
-    for (const k of ['类别', '名', '状态名', '要求', '视频', '批准', '重写', '白模', '跳过核验']) if (b[k] != null) j[k] = str(b[k]);
+    for (const k of ['类别', '名', '状态名', '要求', '视频', '批准', '重写', '白模', '跳过核验', '台词']) if (b[k] != null) j[k] = str(b[k]);
     if (b.写什么 != null) j.写什么 = str(b.写什么).trim().slice(0, 500);   // 写提示词：这一条写哪段戏（人写的一句话，可以不写）
     if (b.关键帧 != null) j.关键帧 = Array.isArray(b.关键帧) ? b.关键帧.map(str) : str(b.关键帧);   // 写提示词：这一条挂的关键帧（是不是这一段的图，prep 里查）
     if (Array.isArray(b.镜头)) j.镜头 = b.镜头.map(Number).filter(n => n > 0);
@@ -1821,7 +1870,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
     return ['请读这份任务书，照里面的要求做：', files.book, ...seeLines(imgs),
       '读文件用命令行或者读文件的工具，要用的材料任务书里都带齐了。不要用 Computer Use，不要打开别的软件、窗口。',
       '做完把回复（照任务书里「回复的格式」，只要那几块）一次写进下面这个文件，用 UTF-8。除了它，别的文件一律不改、不新建：', files.reply,
-      ...tellLines(j)].join('\n');
+      ...tellLines(j), ...[Chat.more(j)].filter(Boolean)].join('\n');   // 写、改视频提示词的：之后每回改都自己交回来（11-28，chat-edit.js）
   }
   function dsMsg(j, files, imgs) {   // DeepSeek 的窗口：它只读，回答由窗口写进回复文件，所以不叫它写文件、跑命令
     return ['请读这份任务书，照里面的要求做：', files.book, ...seeLines(imgs),
@@ -1839,6 +1888,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
     : j.交给.方式 === 'deepseek' ? 'DeepSeek 在做（在它的窗口里看）'
     : j.交给.方式 === 'doubao' ? '话复制好了：在豆包工作里点「新工作任务」，按 Ctrl+V、回车，等它做完'
     : j.交给.方式 === 'codex' ? (j.交给.等 === '发送' ? '在往 Codex 里发' : '在 Codex 里聊着：满意了在那个对话里说「定稿」')
+    : KINDS[j.事] && KINDS[j.事].aiOwn ? 'AI 在对话里照你说的改，改好它自己交回来'   // 照对话改提示词（11-28）：AI 自己开的
     : j.交给.没发出 ? '没自动发进 Codex（' + j.交给.没发出 + '）：点「交给 AI 的话」复制，贴进 Codex 新对话'
     : j.换成 ? j.换成 + '：点「交给 AI 的话」复制，贴进你自己开的对话' : '等你交给 AI';
   /* 交出去，等回复。how：self / claude / deepseek / codex（自动发进 Codex 新对话，人在里面聊；发不出去改成 self，codex-draw.js）。
@@ -1847,7 +1897,8 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
     const tag = files.tag ? '_' + files.tag : '', imgs = images || [];
     files.reply = path.join(j.dir, '回复' + tag + '.md');
     const msgFile = path.join(j.dir, '交给AI的话' + tag + '.txt');
-    const you = how === 'self' || how === 'codex' || how === 'doubao' ? '你' : '做';   // 交出去以后等谁：给我提示词、在 Codex 里聊的、要你在豆包工作里贴的等你，别的等 AI 做
+    const own = !!KINDS[j.事].aiOwn;   // AI 自己开、自己交的（照对话改提示词，11-28）：等的是 AI，页面不催人去交
+    const you = !own && (how === 'self' || how === 'codex' || how === 'doubao') ? '你' : '做';   // 交出去以后等谁：给我提示词、在 Codex 里聊的、要你在豆包工作里贴的等你，别的等 AI 做
     if (j.交给 && j.交给.回复 === files.reply) j.交给.等 = you;   // 回复格式不对、接着等的：不重开
     else {
       if (how === 'claude' && !j.续) {   // Claude 桌面版一次只摆一个等人按发送的新对话：再开一个会把前一个盖掉
@@ -1863,7 +1914,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
       const text = (how === 'deepseek' ? chatName(j, files.tag) : how === 'doubao' ? '【' + chatName(j, files.tag) + '】' : nameLine(j, files.tag)) + '\n' + said;   // DeepSeek：头一行就是对话名，ds-window.js 让它照这一行起名；豆包工作改不了自己的名，人改
       const 开 = j.续 ? (j.开0 || j.开始 || Date.now()) : Date.now();
       Object.assign(j, { 交代: text, 读过: '', 格式错: '', 格式错时: 0 });
-      j.交给 = { 方式: how, 等: how === 'self' || how === 'doubao' ? '你' : how === 'claude' || how === 'codex' ? '发送' : '做', 回复: files.reply, 开, 名: chatName(j, files.tag), 要Codex: !!files.codex || how === 'codex' };   // 先占上（同步）：别的任务看得到这一个在等发送
+      j.交给 = { 方式: how, 等: own ? '做' : how === 'self' || how === 'doubao' ? '你' : how === 'claude' || how === 'codex' ? '发送' : '做', 回复: files.reply, 开, 名: chatName(j, files.tag), 要Codex: !!files.codex || how === 'codex' };   // 先占上（同步）：别的任务看得到这一个在等发送
       pump();   // 这一个开始等了、不占位子：排着的接着开（一次勾几样出图的，后面几样不用等前面的聊完）
       if (j.续 && how === 'claude' && HAND.claudeStarted(j.id, 开)) j.交给.等 = '做';
       j.步骤 = sayOf(j);
@@ -2014,7 +2065,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   const canvas = require('./canvas.js')({ HOME, JM, run: jmRun, log, AP });   // 资产页看画布上的图（只读画布，11-14 加）；它只跑即梦命令行，一样直连
   const jmCmds = require('./jm-cmds.js')({ JM, run: jmRun, log });   // 即梦命令行还认不认流水线的命令（11-26：命令行升级后「node find」改叫「node ls」，出片回回停在「没查成」）
   const cmdsOk = async () => { const gap = await jmCmds.check(); if (gap) throw fail(gap + '。没出片、没花积分'); };   // 排任务书、出片前先对一遍：对不上就停，不往下撞
-  const JV = require('./jm-video.js')({ JM, run: jmRun, HOME, log, canvas, cmds: jmCmds, withFileLocks });   // 流水线自己出片（11-21）：传素材、建节点、报价、提交、等出完、下载
+  const JV = require('./jm-video.js')({ JM, run: jmRun, HOME, log, canvas, cmds: jmCmds, withFileLocks, marks: HardMark });   // 流水线自己出片（11-21）：传素材、建节点、报价、提交、等出完、下载
   /* 出片计划：出片任务书写在它那一回的任务文件夹（出片计划.json），照任务书的 SHA-256 认是哪一回排的（新的在前，最多看 60 个） */
   async function planOf(name, seg, bookSha) {
     const base = pj(name, '历史记录', 'AI任务'), tail = '_出片任务书_第' + seg + '段';

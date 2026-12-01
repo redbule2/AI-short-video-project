@@ -8,6 +8,8 @@ import {
   CHAT_HOME,
   HOME,
   MENU,
+  REAL_PERSON_HOME,
+  REAL_PERSON_PICK,
   TEAM_HOME,
   TEAM_MENU,
   allowed,
@@ -32,7 +34,7 @@ const menuOf = (accountType: string) => seen(MENU, accountType);
 afterEach(() => vi.unstubAllGlobals());
 
 describe("有哪几页", () => {
-  it("十三页都在，名字和页里写的一样（缓存靠这个名字认）", () => {
+  it("十五页都在，名字和页里写的一样（缓存靠这个名字认）", () => {
     expect(pages.map(route => route.path)).toEqual([
       "/exam/papers",
       "/exam/trainings",
@@ -45,6 +47,8 @@ describe("有哪几页", () => {
       "/exam/manual-grading-assignments",
       "/exam/manual-grading",
       "/team",
+      "/real-person",
+      "/real-person/pick",
       "/collaboration",
       "/chat"
     ]);
@@ -64,6 +68,7 @@ describe("有哪几页", () => {
       "ExamPaperEdit",
       "ExamReview",
       "MyTeam",
+      "RealPersonLibrary",
       "CollaborationCenter",
       "TeamChat"
     ]);
@@ -72,7 +77,7 @@ describe("有哪几页", () => {
   it("「消息」：人人能进；只有它一页，顶上不摆那一排；老壳子并成一排时不往里并（老壳子不在后台收新消息）", () => {
     const chat = routes.find(route => route.path === CHAT_HOME);
     expect([chat?.meta?.title, chat?.meta?.bare, allowed(chat?.meta?.roles, [])]).toEqual(["消息", true, true]);
-    expect(routes.filter(route => route.meta?.bare).map(route => route.path)).toEqual([CHAT_HOME]);
+    expect(routes.filter(route => route.meta?.bare).map(route => route.path)).toEqual([REAL_PERSON_PICK, CHAT_HOME]);
     expect([...ALL_MENU, ...MENU, ...TEAM_MENU]).not.toContain(CHAT_HOME);
   });
 
@@ -89,18 +94,27 @@ describe("有哪几页", () => {
     expect(menuAt("/exam/trainings")).toBe(ALL_MENU);
   });
 
-  it("我的团队那一排：人人有「我的团队」，「账号管理」只有团队负责人有", () => {
-    expect(seen(TEAM_MENU, "owner")).toEqual(["/team", "/collaboration"]);
-    expect(seen(TEAM_MENU, "sub")).toEqual(["/team"]);
+  it("我的团队那一排：人人有「我的团队」「真人库」，「账号管理」只有团队负责人有", () => {
+    expect(seen(TEAM_MENU, "owner")).toEqual(["/team", "/real-person", "/collaboration"]);
+    expect(seen(TEAM_MENU, "sub")).toEqual(["/team", "/real-person"]);
     expect(allowed(routes.find(route => route.path === TEAM_HOME)?.meta?.roles, [])).toBe(true);
     const titleOf = (path: string) => routes.find(route => route.path === path)?.meta?.title;
-    expect([titleOf("/team"), titleOf("/collaboration")]).toEqual(["我的团队", "账号管理"]);
+    expect([titleOf("/team"), titleOf(REAL_PERSON_HOME), titleOf("/collaboration")]).toEqual(["我的团队", "真人库", "账号管理"]);
+  });
+
+  it("「真人库」人人能进（能做什么看后台给的那一档）；「挑真人」是流水线开的小窗：顶上不摆那一排，不进哪一排菜单", () => {
+    const library = routes.find(route => route.path === REAL_PERSON_HOME);
+    const pick = routes.find(route => route.path === REAL_PERSON_PICK);
+    expect([library?.meta?.keepAlive, allowed(library?.meta?.roles, [])]).toEqual([true, true]);
+    expect([pick?.meta?.bare, pick?.meta?.keepAlive, allowed(pick?.meta?.roles, [])]).toEqual([true, false, true]);
+    expect([...ALL_MENU, ...MENU, ...TEAM_MENU]).not.toContain(REAL_PERSON_PICK);
   });
 
   it("壳子菜单里有「我的团队」一项：在哪一项里就摆哪一排；进不去的页退回这一项自己的首页", () => {
     setTeamMenuSplit(true);
     try {
-      expect([isTeamPath("/team"), isTeamPath("/collaboration"), isTeamPath("/exam/my")]).toEqual([true, true, false]);
+      expect([isTeamPath("/team"), isTeamPath("/real-person"), isTeamPath("/collaboration"), isTeamPath("/exam/my")]).toEqual([true, true, true, false]);
+      expect(menuAt("/real-person")).toBe(TEAM_MENU);
       expect(menuAt("/team")).toBe(TEAM_MENU);
       expect(menuAt("/collaboration")).toBe(TEAM_MENU);
       expect(menuAt("/exam/results")).toBe(MENU);
@@ -112,11 +126,11 @@ describe("有哪几页", () => {
   });
 
   it("老壳子（菜单里没有「我的团队」一项）配上新页面：两排并成一排，团队那两页不会没处进", () => {
-    expect(ALL_MENU).toEqual([...MENU, "/team", "/collaboration"]);
+    expect(ALL_MENU).toEqual([...MENU, "/team", "/real-person", "/collaboration"]);
     expect(menuAt("/exam/my")).toBe(ALL_MENU);
     expect(menuAt("/team")).toBe(ALL_MENU);
-    expect(seen(menuAt("/exam/my"), "owner")).toEqual(["/exam/papers", "/exam/trainings", "/exam/results", "/exam/my", "/team", "/collaboration"]);
-    expect(seen(menuAt("/exam/my"), "sub")).toEqual(["/exam/trainings", "/exam/results", "/exam/manual-grading-tasks", "/exam/my", "/team"]);
+    expect(seen(menuAt("/exam/my"), "owner")).toEqual(["/exam/papers", "/exam/trainings", "/exam/results", "/exam/my", "/team", "/real-person", "/collaboration"]);
+    expect(seen(menuAt("/exam/my"), "sub")).toEqual(["/exam/trainings", "/exam/results", "/exam/manual-grading-tasks", "/exam/my", "/team", "/real-person"]);
     expect(homeOf("/collaboration")).toBe(HOME); // 只有一排、一个首页
   });
 });
