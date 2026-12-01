@@ -434,7 +434,7 @@ try {
   if (check(!!teamT, '点菜单里的「我的团队」：这一页开了')) {
     const m = await connect(teamT.webSocketDebuggerUrl);
     check(await until(() => evaluate(m, `location.hash === '#/team' && (document.body ? document.body.innerText : '').includes('小王') && document.body.innerText.includes('后期组')`), 12000), '摆出了部门和团队里的人');
-    check(await evaluate(m, `[...document.querySelectorAll('.shell-nav a')].map(a => a.textContent.trim()).join('、')`) === '我的团队、账号管理', '团队负责人顶上那排：我的团队、账号管理');
+    check(await evaluate(m, `[...document.querySelectorAll('.shell-nav a')].map(a => a.textContent.trim()).join('、')`) === '我的团队、真人库、账号管理', '团队负责人顶上那排：我的团队、真人库、账号管理');
     check(seen.includes('/api/collaboration/team') && /^Bearer fake-access/.test(auths['/api/collaboration/team']), '问的是「我的团队」那个接口，凭证是壳子带上的', auths['/api/collaboration/team']);
     s = await frameState(f);
     bad = await fits(f, m, s);
