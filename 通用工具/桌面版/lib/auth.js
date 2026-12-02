@@ -6,6 +6,7 @@
    凭证只存本机、加密存（开发规范第 16 条）；页面要问服务器（考试、团队）经 api() 走，凭证不给页面。 */
 const OFFLINE_DAYS = 7;   // 连不上服务器时：上回联网登录成功 7 天之内照样能用
 const API_OK = ['/api/exam/', '/api/collaboration/'];   // 页面能经 api() 问的只有这两块
+const TUTORIAL = ['/api/tutorial/'];   // 视频教程的课表、钥匙：只有壳子自己问（lib/cloud-lessons.js）
 const CRLF = String.fromCharCode(13, 10);
 const SLOW = 120000;   // 毫秒：传图、拿图等这么久（别的 10 秒，main.js 里定的）
 const LONG = { '/api/collaboration/chat/updates': 40000 };   // 等新消息：服务器最多挂 25 秒才回，这边多等一截
@@ -125,6 +126,15 @@ function makeAuth({ api, fetch, store, log, now = () => Date.now() }) {
     if (!res.ok) log.warn('服务器回了 ' + res.status, { path: pathname, message: data && data.message });
     return { ok: res.ok, status: res.status, data };
   }
+  /* 只许问 allow 里那几块地址 */
+  function guarded(allow, method, pathname, opts) {
+    const m = String(method || '').toUpperCase(), p = String(pathname || '');
+    if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(m) || !allow.some(x => p.startsWith(x)) || p.includes('..') || /[?#]/.test(p)) {
+      log.warn('拦下了不许问的地址', { method: m, path: p });
+      return Promise.resolve({ ok: false, status: 400, data: { success: false, message: '这个地址不许问' } });
+    }
+    return ask(m, p, opts);
+  }
 
   return {
     login: (u, p) => enter('login', u, p),
@@ -142,14 +152,9 @@ function makeAuth({ api, fetch, store, log, now = () => Date.now() }) {
       return d.ok ? { ok: true, user: who({ ...(d.saved || saved), offline: !!d.offline }) } : { ok: false, why: d.why };
     },
     /* 页面（考试、团队、消息）、壳子收消息（lib/chat.js）问服务器：只许 API_OK 里的地址 */
-    api(method, pathname, opts) {
-      const m = String(method || '').toUpperCase(), p = String(pathname || '');
-      if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(m) || !API_OK.some(x => p.startsWith(x)) || p.includes('..') || /[?#]/.test(p)) {
-        log.warn('拦下了页面要问的地址', { method: m, path: p });
-        return Promise.resolve({ ok: false, status: 400, data: { success: false, message: '这个地址不许问' } });
-      }
-      return ask(m, p, opts);
-    },
+    api: (method, pathname, opts) => guarded(API_OK, method, pathname, opts),
+    /* 壳子自己问视频教程的课表、钥匙、发课：只许 /api/tutorial/ 下面的；页面问不着 */
+    tutorial: (method, pathname, opts) => guarded(TUTORIAL, method, pathname, opts),
     logout() { store.remove(); log.info('退出登录'); },
     user: () => who(store.read()),
   };

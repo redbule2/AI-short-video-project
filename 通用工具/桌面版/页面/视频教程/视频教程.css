@@ -22,6 +22,7 @@ body.vt { grid-template-rows: auto minmax(0, 1fr); }
 .vt-row.done .vt-no { border-color: var(--dai); background: var(--dai); color: var(--sheet); }
 .vt-row.on:not(.done) .vt-no { border-color: var(--zhu); color: var(--zhu); }
 .vt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vt-lock { flex: none; padding: 0 5px; border: 1px solid var(--zhu); border-radius: 4px; font: 11px/16px var(--sans); color: var(--zhu); }
 .vt-dur { flex: none; font: 400 12px var(--mono); color: var(--ink-4); }
 
 /* ---------- 右边：片子和它下面的字 ---------- */
@@ -37,6 +38,19 @@ body.vt { grid-template-rows: auto minmax(0, 1fr); }
 .vt-go .ic { width: 34px; height: 34px; margin-left: 4px; }
 .vt-say { font: 15px var(--kai); letter-spacing: .2em; color: var(--night-ink-2); }
 .vt-cover .acts { margin-top: 0; }
+/* 加密课的水印：飘着、点不着；全屏钮：指到片子上才露出来。整块全屏时片子铺满、水印跟着 */
+.vt-mark { position: absolute; pointer-events: none; user-select: none; white-space: nowrap; padding: 3px 10px; border-radius: 5px; font: clamp(14px, 1.2vw, 24px)/1.4 var(--sans); letter-spacing: .04em; background: color-mix(in srgb, var(--night) 45%, transparent); color: var(--night-ink); opacity: .6; transition: left 1.5s ease, top 1.5s ease; }   /* 半透明的深底：亮画面、暗画面上都看得见 */
+.vt-mark[hidden] { display: none; }
+.vt-full { position: absolute; top: 10px; right: 10px; padding: 3px 10px; border: 0; border-radius: 6px; cursor: pointer; font: 12.5px var(--sans); background: var(--night); color: var(--night-ink); opacity: 0; transition: opacity .2s; }
+.vt-stage:hover .vt-full, .vt-full:focus-visible { opacity: .85; }
+.vt-stage:fullscreen { border-radius: 0; }
+.vt-stage:fullscreen video { object-fit: contain; }
+.vt-locknote { margin-top: 10px; font-size: 12.5px; color: var(--ink-3); }
+/* 作者的发课钮、发到哪一步了 */
+.vt-pub { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.vt-job { font-size: 12.5px; color: var(--ink-2); }
+.vt-pubsay { margin-right: 10px; font-size: 12.5px; color: var(--ink-3); }
+.top-right #vt-publish { margin-right: 6px; }
 
 .vt-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-top: 18px; }
 .vt-lead { font: 13.5px var(--kai); letter-spacing: .12em; color: var(--ink-3); }

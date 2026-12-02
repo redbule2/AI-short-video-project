@@ -14,6 +14,19 @@ contextBridge.exposeInMainWorld('desk', {
      调了就算这一页准备好收了；openChat 叫壳子打开「消息」、进和这个人的私聊（「我的团队」里的「发消息」） */
   onChat: fn => { ipcRenderer.on('desk:chat', (e, m) => fn(m)); ipcRenderer.send('desk:chat-ready'); },
   openChat: username => ipcRenderer.send('desk:open-chat', String(username || '')),
+  /* 视频教程页（只认那一页）：
+     list() 云上的课表 { ok, offline, canPublish, lessons }；status(编号们) 下到哪了、正在发的课
+     open(本机的 [通用工具, 套, 课, 文件名]，或云上的 { id }) 回 { ok, url }（只在软件里放得出来的地址）或 { ok: false, message }；不放了 close(url)，壳子收回地址、关掉防录屏
+     publish(本机的 [通用工具, 套, (课,) 文件名]) / unpublish(编号)：作者发课、撤课 */
+  lesson: {
+    list: () => ipcRenderer.invoke('desk:lesson-list'),
+    status: ids => ipcRenderer.invoke('desk:lesson-status', Array.isArray(ids) ? ids.map(String) : []),
+    open: what => ipcRenderer.invoke('desk:lesson-open', Array.isArray(what) ? what.map(String) : { id: String((what && what.id) || '') }),
+    close: url => ipcRenderer.invoke('desk:lesson-close', String(url || '')),
+    publish: parts => ipcRenderer.invoke('desk:lesson-publish', Array.isArray(parts) ? parts.map(String) : []),
+    publishFolder: () => ipcRenderer.invoke('desk:lesson-publish-folder'),   // 挑原片文件夹整批发：回 { ok, sent, skipped, failed } 或 { canceled }
+    unpublish: id => ipcRenderer.invoke('desk:lesson-unpublish', String(id || '')),
+  },
 });
 
 /* ---------- 皮肤 ----------

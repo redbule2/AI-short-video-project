@@ -4,10 +4,11 @@
    窗口没有系统边框，也没有系统菜单：顶栏、三个窗口按钮、菜单、设置都是外框页（外框/外框.html，装在软件里）画的。
    菜单里每一项（lib/routes.js）各开一个视图摆在中间那块，切走不关；登录页也摆在那一块。点「设置」时右边拉出外框页画的设置那一栏，中间那一页让开、照样露着（换皮肤当场看得到）。
    启动顺序：定工作文件夹 → 开窗口（外框）→ 把安装包里的工具同步进去 → 开本机服务（软件开着就一直看着它，停了自己重开）→ 续上登录（没登录开登录页）→ 开流水线 → 查更新
+   视频教程里的加密课（lib/lessons.js）：壳子开锁、只在软件里放得出来；放着加密课的那一页摆在前面时，窗口防录屏（protect）。
    试验用的环境变量（scripts/smoke.mjs 用）：ANTOU_DESK_WORK（工作文件夹）、ANTOU_DESK_DATA（设置、登录、日志放哪）、ANTOU_PORT（端口）、
      ANTOU_DESK_API（登录服务器）、ANTOU_DESK_NO_UPDATE=1（不查更新）、ANTOU_DESK_NO_FOCUS=1（窗口出来不抢键盘）、
      ANTOU_DESK_AT=x,y（窗口摆在哪：试验时摆到屏幕外面，不挡正在用电脑的人）、ANTOU_DESK_NO_TOAST=1（来了新消息不弹提醒、不闪任务栏，只记一行日志） */
-const { app, BrowserWindow, WebContentsView, Menu, dialog, shell, ipcMain, session, net, safeStorage, crashReporter, webContents, Notification } = require('electron');
+const { app, BrowserWindow, WebContentsView, Menu, dialog, shell, ipcMain, session, net, safeStorage, crashReporter, webContents, Notification, protocol } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { makeLog } = require('./lib/log.js');
@@ -17,6 +18,8 @@ const { keepServer } = require('./lib/runner.js');
 const { makeAuth } = require('./lib/auth.js');
 const { makeUpdater } = require('./lib/updater.js');
 const { makeChat } = require('./lib/chat.js');
+const { makeLessons, readKeys, SCHEME, KEYS_FILE } = require('./lib/lessons.js');
+const { makeCloud } = require('./lib/cloud-lessons.js');
 const { ROUTES, BAR, RAIL, DRAWER, find, fixLook, railOn, stage, skinOf, skinForPage } = require('./lib/routes.js');
 
 const APP_NAME = 'AI短视频流水线';
@@ -45,12 +48,13 @@ app.setPath('userData', process.env.ANTOU_DESK_DATA ? path.resolve(process.env.A
 app.setAppUserModelId(APP_ID);
 app.setPath('crashDumps', path.join(app.getPath('userData'), 'Crashpad'));
 crashReporter.start({ uploadToServer: false, compress: true });   // 崩了只在本机留文件（以后随报告带回，开发规范第 20 条）；不开的话每回启动在程序旁边写一行连不上的报错
+protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, stream: true } }]);   // 加密课的地址（lesson://）：播放器能边要边放、能拖；页面拿 fetch 取不到（没给 supportFetchAPI）
 const log = makeLog(path.join(app.getPath('userData'), 'logs'));
 const settings = makeSettings(path.join(app.getPath('userData'), '设置.json'));
 process.on('uncaughtException', e => log.error('主进程出错', e));
 process.on('unhandledRejection', e => log.error('主进程有个出错没接住', e));
 
-let win = null, server = null, auth = null, updater = null, chat = null;
+let win = null, server = null, auth = null, updater = null, chat = null, lessons = null, cloud = null;
 let work = '', port = 0, user = null;
 let srv = '', srvTip = '';                  // 本机服务停着、没开起来时顶栏那块小牌子写什么、指上去看什么；好好的是空的
 let look = fixLook(settings.get('外观'));   // 菜单放左边还是顶部、用哪套皮肤
@@ -201,8 +205,9 @@ function serverChanged(s) {
 }
 
 /* ---------- 登录 ---------- */
-function tokenStore() {
-  const file = path.join(app.getPath('userData'), '登录.bin');
+/* 加密存在本机的一份（safeStorage，只有这台电脑、这个 Windows 账号开得了）：登录凭证、教程钥匙缓存 */
+function sealedStore(name, what) {
+  const file = path.join(app.getPath('userData'), name);
   let mem = null;
   return {
     read() {
@@ -211,16 +216,17 @@ function tokenStore() {
         if (!safeStorage.isEncryptionAvailable()) return null;
         mem = JSON.parse(safeStorage.decryptString(fs.readFileSync(file)));
         return mem;
-      } catch (e) { if (e.code !== 'ENOENT') log.warn('本机存的登录读不了', { message: e.message }); return null; }
+      } catch (e) { if (e.code !== 'ENOENT') log.warn(`本机存的${what}读不了`, { message: e.message }); return null; }
     },
     write(obj) {
       mem = obj;
-      if (!safeStorage.isEncryptionAvailable()) { log.warn('这台电脑不能加密存登录：只在这回开着时记住'); return; }
+      if (!safeStorage.isEncryptionAvailable()) { log.warn(`这台电脑不能加密存${what}：只在这回开着时记住`); return; }
       writeAtomic(file, safeStorage.encryptString(JSON.stringify(obj)));
     },
     remove() { mem = null; try { fs.unlinkSync(file); } catch (e) { /* 本来就没有 */ } },
   };
 }
+const tokenStore = () => sealedStore('登录.bin', '登录');
 
 function afterLogin(u) {
   user = u;
@@ -241,15 +247,73 @@ async function logout(why) {
   setOpen = false;   // 回登录页：设置那一栏收起来
   openPage(LOGIN, pageUrl(LOGIN_PAGE) + (typeof why === 'string' && why ? '#why=' + encodeURIComponent(why) : ''));
 }
-/* 替页面、替收消息问服务器：凭证续不上了（401）就回登录页 */
+/* 替页面、替收消息、替视频教程问服务器：凭证续不上了（401）就回登录页 */
 let expiring = false;
-async function serverApi(method, pathname, opts) {
-  const r = await auth.api(method, pathname, opts);
+function expired(r) {
   if (r.status === 401 && user && !expiring) {
     expiring = true;
     logout('登录过期了，请重新登录').finally(() => { expiring = false; });
   }
   return r;
+}
+const serverApi = async (method, pathname, opts) => expired(await auth.api(method, pathname, opts));
+const tutorialApi = async (method, pathname, opts) => expired(await auth.tutorial(method, pathname, opts));
+
+/* ---------- 视频教程：云上的课（lib/cloud-lessons.js）、放加密课（lib/lessons.js） ---------- */
+/* 放加密教程的阿里云桶（2026-12-02 新开的，公开读：文件都锁着，谁下了也打不开）。发课用作者电脑上 rclone 配好的 aivideo-oss */
+const TUTORIAL_OSS = { remote: 'aivideo-oss', bucket: 'aivideo-tutorial-077438', base: 'https://aivideo-tutorial-077438.oss-cn-hangzhou.aliyuncs.com/' };
+/* 打包好的软件开着调试口（别人能借它看软件里头）：不放加密课。开发版不管 */
+function debugRefuse() {
+  if (!app.isPackaged) return '';
+  const on = ['remote-debugging-port', 'remote-debugging-pipe', 'inspect', 'inspect-brk'].some(s => app.commandLine.hasSwitch(s)) || !!require('inspector').url();
+  return on ? '软件开着调试口，不放加密课' : '';
+}
+/* 去云上取一段（直连，不走系统代理：阿里云在国内，走代理绕远）；取不到隔一会儿再试，三回不成算了 */
+async function rangeFetch(url, start, end) {
+  for (let t = 1; ; t++) {
+    try {
+      const r = await fetch(url, { headers: { Range: `bytes=${start}-${end}` }, signal: AbortSignal.timeout(30000) });
+      if (r.status !== 206) { r.body && r.body.cancel().catch(() => {}); throw new Error(r.status === 403 ? '云上的片子不许下载（阿里云那边还没打开凭地址下载）' : `云上取片子出错（${r.status}）`); }
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length !== end - start + 1) throw new Error('云上的片子没取全');
+      return buf;
+    } catch (e) { if (t >= 3) throw e; await sleep(800 * t); }
+  }
+}
+async function headCheck(url) {
+  try { const r = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(15000) }); return { status: r.status, size: Number(r.headers.get('content-length')) || 0 }; }
+  catch (e) { return { status: 0, size: 0 }; }
+}
+/* 发课传文件用 rclone（作者电脑上网盘同步装的那个）；onLine 收它报的每一行 */
+function rclone(args, onLine) {
+  const exe = (settings.get('路径') || {}).rclone || path.join(process.env.LOCALAPPDATA || '', 'Programs', 'rclone', 'rclone.exe');
+  if (!fs.existsSync(exe)) return Promise.reject(new Error('这台电脑没装 rclone（网盘同步用的那个），发不了课'));
+  return new Promise((resolve, reject) => {
+    const p = require('child_process').spawn(exe, args, { windowsHide: true });
+    let tail = '';
+    p.stderr.on('data', d => { const s = String(d); tail = (tail + s).slice(-600); if (onLine) for (const line of s.split(/\r?\n/)) if (line) onLine(line); });
+    p.on('error', reject);
+    p.on('close', code => (code === 0 ? resolve() : reject(new Error('rclone 没成：' + tail.trim().split('\n').pop()))));
+  });
+}
+const ossPath = object => `${TUTORIAL_OSS.remote}:${TUTORIAL_OSS.bucket}/${object}`;
+/* 没加密的原片放哪（AGENTS.md「视频教程存放」：E:\未加密视频教程，从「通用工具」起照原样摆）：先看设置里上回挑的，再看这个默认的在不在 */
+const SOURCE_DEFAULT = 'E:\\未加密视频教程';
+const sourceRoot = () => settings.get('教程原片') || (fs.existsSync(SOURCE_DEFAULT) ? SOURCE_DEFAULT : '');
+function makeTutorial() {
+  const book = () => path.join(app.getPath('userData'), KEYS_FILE);
+  const cloud = makeCloud({
+    ask: tutorialApi, fetchRange: rangeFetch, check: headCheck, log, work: () => work, dataDir: app.getPath('userData'), sourceRoot,
+    publicUrl: object => TUTORIAL_OSS.base + object,
+    upload: (file, object, pct) => rclone(['copyto', file, ossPath(object), '--s3-acl', '', '--s3-no-check-bucket', '--stats', '1s', '--stats-one-line', '--stats-log-level', 'NOTICE'],
+      line => { const m = /(\d+)%/.exec(line); if (m) pct(Number(m[1])); }),
+    remove: object => rclone(['deletefile', ossPath(object)]),
+    keyCache: sealedStore('教程钥匙缓存.bin', '教程钥匙'),   // 钥匙拿到存 72 小时
+    keyBook: () => readKeys(book()),                       // 作者本机锁课时记下的钥匙
+    saveKey: (id, key, label) => { const k = readKeys(book()); k[id] = { 钥匙: key, 课: label, 时间: new Date().toISOString() }; writeAtomic(book(), JSON.stringify(k, null, 2)); },
+  });
+  lessons = makeLessons({ keyOf: id => cloud.keyOf(id), cloud, refuse: debugRefuse, log, onChange: protect });
+  return cloud;
 }
 
 /* ---------- 消息（团队聊天）：壳子在后台收新消息（lib/chat.js），转给「消息」那一页；没看的条数写在菜单上，人不在眼前时右下角提醒 ---------- */
@@ -316,10 +380,21 @@ function tell() {
   win.webContents.send('frame:state', s);
 }
 /* 各页摆到中间那块（设置开着时让出右边那一栏）；只让现在这一页露出来 */
+let fullPage = '';   // 哪一页在网页全屏（视频教程放片时点「全屏」）：这时它铺满整个窗口，盖住顶栏和菜单
 function layout() {
   if (!alive(win)) return;
-  const rect = stage(win.contentView.getBounds(), look, routesNow().length, setOpen);   // 窗口里面实际多大，问装各页的那一层：最大化那一下 getContentSize() 报的还是没变完的数
+  const whole = win.contentView.getBounds();   // 窗口里面实际多大，问装各页的那一层：最大化那一下 getContentSize() 报的还是没变完的数
+  const rect = fullPage && fullPage === current ? { x: 0, y: 0, width: whole.width, height: whole.height } : stage(whole, look, routesNow().length, setOpen);
   for (const [id, p] of pages) { p.view.setBounds(rect); p.view.setVisible(id === current); }
+}
+/* 防录屏：放着加密课的那一页摆在前面时开（Windows 自带的：录屏、截图、开会共享屏幕都录不到这个窗口），换到别的页就关，不碍着截别的页 */
+let shielded = false;
+function protect() {
+  const p = pages.get(current), on = !!(lessons && p && lessons.busy(p.view.webContents));
+  if (!alive(win) || on === shielded) return;
+  shielded = on;
+  win.setContentProtection(on);
+  log.info(on ? '开了防录屏' : '关了防录屏');
 }
 
 function makeWindow() {
@@ -334,7 +409,9 @@ function makeWindow() {
   for (const ev of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) w.on(ev, () => { layout(); tell(); });
   for (const ev of ['focus', 'blur']) w.on(ev, tell);
   w.on('focus', () => w.flashFrame(false));   // 来了新消息时任务栏闪着：人回来了就停
+  w.on('session-end', () => log.warn('Windows 要关机或注销：软件跟着关'));
   w.on('close', e => {
+    log.info('窗口要关', { 都问过了: closing, 正在问: asking, 点了退出: quitAsked });   // 点顶栏的关、任务栏上右键关、别的程序叫它关，都走这里：软件没了先查这一行
     if (closing || !pages.size) return;
     e.preventDefault();   // 先一页页问有没有没存的，都答应了再真关
     if (asking) return;
@@ -366,6 +443,8 @@ function openPage(id, url) {
     view.webContents.on('page-title-updated', (e, title) => { p.title = title; tell(); });
     view.webContents.on('did-fail-load', (e, code, desc, url, isMain) => { if (isMain && code !== -3) p.failed = true; });   // 本机服务停着时没打开：服务又好了重开它（serverChanged）
     view.webContents.on('did-navigate', () => { p.failed = false; });
+    view.webContents.on('enter-html-full-screen', () => { fullPage = id; layout(); });   // 窗口跟着全屏是 Electron 自己办的；这里只管把这一页铺满
+    view.webContents.on('leave-html-full-screen', () => { if (fullPage === id) fullPage = ''; layout(); });
     win.contentView.addChildView(view);
     p.loaded = view.webContents.loadURL(url);
     p.loaded.catch(() => {});   // 没打开的在 guard 的 did-fail-load 里记了；要等结果的自己接 p.loaded
@@ -377,6 +456,7 @@ function openPage(id, url) {
 function show(id) {
   current = id;
   layout();
+  protect();
   tell();
   const p = pages.get(id);
   if (!NO_FOCUS) (p ? p.view.webContents : win.webContents).focus();
@@ -519,13 +599,31 @@ function ipc() {
   });
   /* 「我的团队」里点了「发消息」：打开「消息」，进和这个人的私聊 */
   ipcMain.on('desk:open-chat', (e, who) => { if (from(e, find('exam').页) && who) openChat({ with: String(who) }); });
+  /* 视频教程页放加密课（lib/lessons.js）：只认那一页；回一个只在软件里认的地址，不放了收回 */
+  const tutorialPage = e => from(e, find('tutorial').页);
+  ipcMain.handle('desk:lesson-open', (e, what) => (!tutorialPage(e) ? { ok: false, message: '不许' } : what && what.id ? lessons.openCloud(e.sender, what.id) : lessons.open(e.sender, work, what)));   // 云上的课给 { id }，本机的给 [通用工具, 套, 课, 文件名]
+  ipcMain.handle('desk:lesson-close', (e, url) => { if (tutorialPage(e)) lessons.close(e.sender, url); return true; });
+  ipcMain.handle('desk:lesson-list', e => (tutorialPage(e) ? cloud.list() : { ok: false, message: '不许' }));
+  ipcMain.handle('desk:lesson-status', (e, ids) => (tutorialPage(e) ? cloud.status(ids) : null));
+  ipcMain.handle('desk:lesson-publish', (e, parts) => (tutorialPage(e) ? cloud.publish(parts) : { ok: false, message: '不许' }));
+  ipcMain.handle('desk:lesson-unpublish', (e, id) => (tutorialPage(e) ? cloud.unpublish(id) : { ok: false, message: '不许' }));
+  /* 作者从原片文件夹整批发课：先让人挑文件夹（记住上回挑的） */
+  ipcMain.handle('desk:lesson-publish-folder', async e => {
+    if (!tutorialPage(e)) return { ok: false, message: '不许' };
+    if (!cloud.canPublish()) return { ok: false, message: '只有作者能发课' };
+    const opts = { title: '选放原片的文件夹（比如 E:\\未加密视频教程）', defaultPath: sourceRoot() || work, properties: ['openDirectory'] };
+    const p = alive(win) ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    if (p.canceled || !p.filePaths[0]) return { ok: false, canceled: true };
+    settings.set('教程原片', p.filePaths[0]);
+    return cloud.publishFolder(p.filePaths[0]);
+  });
 
   const fromFrame = e => !!alive(win) && e.sender === win.webContents;
   ipcMain.handle('frame:state', e => (fromFrame(e) ? frameState() : null));
   ipcMain.on('frame:win', (e, what) => {
     if (!fromFrame(e)) return;
     if (what === 'min') win.minimize();
-    else if (what === 'close') win.close();
+    else if (what === 'close') { log.info('点了顶栏的关'); win.close(); }
     else if (what === 'max') {
       if (win.isFullScreen()) win.setFullScreen(false);
       else if (win.isMaximized()) win.unmaximize();
@@ -575,7 +673,7 @@ function onPage(fn) {
 const KEYS = [
   { label: '回到首页', accelerator: 'Alt+Home', click: home },
   { label: '刷新', accelerator: 'CmdOrCtrl+R', click: onPage(wc => wc.reload()) },
-  { label: '开发者工具', accelerator: 'F12', click: onPage(wc => wc.toggleDevTools()) },
+  { label: '开发者工具', accelerator: 'F12', click: onPage(wc => (lessons && lessons.busy(wc) ? log.warn('放着加密课，不开开发者工具') : wc.toggleDevTools())) },
   { label: '放大', accelerator: 'CmdOrCtrl+=', click: onPage(wc => wc.setZoomLevel(wc.getZoomLevel() + 0.5)) },
   { label: '缩小', accelerator: 'CmdOrCtrl+-', click: onPage(wc => wc.setZoomLevel(wc.getZoomLevel() - 0.5)) },
   { label: '原样大小', accelerator: 'CmdOrCtrl+0', click: onPage(wc => wc.setZoomLevel(0)) },
@@ -601,6 +699,9 @@ async function boot() {
   log.info('启动', { 版本: app.getVersion(), electron: process.versions.electron, 系统: process.getSystemVersion(), 打包: app.isPackaged, api: API });
   harden(session.defaultSession);
   app.on('web-contents-created', (_, wc) => guard(wc));
+  cloud = makeTutorial();
+  session.defaultSession.protocol.handle(SCHEME, req => lessons.serve(req));
+  session.defaultSession.on('will-download', (e, item) => { if (item.getURL().startsWith(SCHEME + ':')) { e.preventDefault(); log.warn('拦下了下载加密课'); } });
   auth = makeAuth({ api: API, fetch: (u, { timeout = 10000, ...o }) => net.fetch(u, { ...o, signal: AbortSignal.timeout(timeout) }), store: tokenStore(), log });
   updater = makeUpdater({ app, dialog, getWindow: () => win, log, onChange: tell });
   chat = makeChat({ ask: serverApi, log, onChange: tell, onMessages: messages => sendChat({ messages }), onNotice: notice });
@@ -623,11 +724,12 @@ async function boot() {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+  app.on('second-instance', () => { log.info('又开了一份：摆出原来那份'); if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
   app.on('render-process-gone', (e, wc, d) => log.error('页面进程没了', d));
   app.on('child-process-gone', (e, d) => log.error('子进程没了', d));
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => { quitAsked = true; });   // 窗口那头先一页页问过（makeWindow 的 close），都答应了才真退
-  app.on('will-quit', () => { if (server) server.stop(); });   // 窗口都关了才停本机服务：页面关的时候还要找它存东西
+  app.on('before-quit', () => { quitAsked = true; log.info('要退出'); });   // 窗口那头先一页页问过（makeWindow 的 close），都答应了才真退
+  app.on('will-quit', () => { log.info('退出：停本机服务'); if (server) server.stop(); });   // 窗口都关了才停本机服务：页面关的时候还要找它存东西
+  process.on('exit', code => log.info('进程结束', { code }));   // 这一行都没有：是被外面硬关的
   app.whenReady().then(boot).catch(fatal);
 }

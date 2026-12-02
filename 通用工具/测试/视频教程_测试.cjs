@@ -47,11 +47,56 @@ test('课表：没视频的课、一课都没有的套、不是教程的文件�
   assert.deepEqual(cs.map(c => c.name), [...cs.map(c => c.name)].sort((a, b) => a.localeCompare(b, 'zh', { numeric: true })));
   const sd = cs.find(c => c.name === 'Seedance提示词教程');
   assert.deepEqual(sd.lessons.map(l => l.no), [2, 10]);   // 第 10 课排在第 2 课后面，第 9 课没视频不摆
-  assert.deepEqual(sd.lessons[0], { id: 'Seedance提示词教程/第2课_参考素材职责', course: 'Seedance提示词教程', dir: '第2课_参考素材职责', no: 2, title: '参考素材职责', video: '第2课_参考素材职责.mp4', materials: ['练习题.docx'] });
+  assert.deepEqual(sd.lessons[0], { id: 'Seedance提示词教程/第2课_参考素材职责', course: 'Seedance提示词教程', dir: '第2课_参考素材职责', no: 2, title: '参考素材职责', video: '第2课_参考素材职责.mp4', locked: false, intro: false, materials: ['练习题.docx'] });
   assert.equal(L.flat(cs).length, 4);
   assert.equal(L.find(cs, '流水线教程/第1课_打开流水线').materials[0], '第1课_打开流水线.pdf');
   assert.equal(L.find(cs, '没有这一课'), null);
   assert.deepEqual(L.build([]), []);
+});
+
+test('锁上的课（.加密视频）优先；课表上记着它是加密的', () => {
+  assert.equal(L.pickVideo('第1课_界面', ['第1课_界面.mp4', '第1课_界面.加密视频']), '第1课_界面.加密视频');
+  assert.equal(L.pickVideo('第1课_界面', ['第1课_界面.mp4', 'a.加密视频']), '第1课_界面.mp4');   // 和文件夹同名的优先，锁没锁其次
+  assert.equal(L.pickVideo('第1课_界面', ['b.mp4', 'a.加密视频']), 'a.加密视频');
+  assert.equal(L.pickVideo('第1课_界面', ['第1课_界面.加密视频.part']), '');   // 正在锁的半份不认
+  const [c] = L.build([{ name: 'Codex教程', lessons: [{ dir: '第1课_界面', files: ['第1课_界面.mp4', '第1课_界面.加密视频'] }, { dir: '第2课_回复', files: ['第2课_回复.mp4'] }] }]);
+  assert.deepEqual(c.lessons.map(l => [l.video, l.locked]), [['第1课_界面.加密视频', true], ['第2课_回复.mp4', false]]);
+  assert.equal(L.isLocked('a.加密视频'), true);
+  assert.equal(L.isLocked('a.mp4'), false);
+});
+
+test('课外的片（12-02 他定不加密）：套里直接放的视频、「先导…」文件夹里的同名视频，排在这一套最前面', () => {
+  const [c] = L.build([{ name: 'Seedance提示词教程', files: ['复刻案例介绍.mp4', '复刻案例介绍_封面.png', '系列目录.md'], lessons: [
+    { dir: '第1课_生成目标', files: ['第1课_生成目标.mp4'] },
+    { dir: '先导宣传片', files: ['先导宣传片.mp4', '先导宣传片_封面.png', '配音_U1.wav'] },
+    { dir: '先导宣传片_旧', files: ['封面.png'] },   // 没有同名视频：不摆
+  ] }]);
+  assert.deepEqual(c.lessons.map(l => l.title).slice(2), ['生成目标']);
+  assert.deepEqual(c.lessons.slice(0, 2).map(l => [l.title, l.intro, l.locked, l.root]).sort(), [['先导宣传片', true, false, false], ['复刻案例介绍', true, false, true]].sort());
+  assert.equal(c.lessons.find(l => l.title === '复刻案例介绍').video, '复刻案例介绍.mp4');
+  assert.equal(L.isIntroDir('先导宣传片'), true);
+  assert.equal(L.isIntroDir('历史记录'), false);
+  assert.equal(L.isIntroDir('考试卷'), false);
+});
+
+test('并上云上的课：同一套同一课并成一条，本机没有的另起一条；云上不加密的算课外的片', () => {
+  const local = L.build([{ name: 'Codex教程', files: [], lessons: [{ dir: '第1课_界面', files: ['第1课_界面.mp4'] }] }]);
+  const cloud = [
+    { id: 'a'.repeat(32), course: 'Codex教程', dir: '第1课_界面', no: 1, title: '界面', locked: true, size: 100, url: '', local: { state: 'full', percent: 100 } },
+    { id: 'b'.repeat(32), course: 'Codex教程', dir: '第2课_回复', no: 2, title: '回复', locked: true, size: 100, url: '', local: { state: 'part', percent: 40 } },
+    { id: 'c'.repeat(32), course: '新的教程', dir: '先导片', no: 0, title: '先导片', locked: false, size: 100, url: 'https://x/c.mp4' },
+  ];
+  const m = L.merge(local, cloud);
+  assert.deepEqual(m.map(c => c.name), ['Codex教程', '新的教程'].sort((a, b) => a.localeCompare(b, 'zh', { numeric: true })));
+  const [l1, l2] = m.find(c => c.name === 'Codex教程').lessons;
+  assert.equal(l1.video, '第1课_界面.mp4');
+  assert.equal(l1.cloud.id, 'a'.repeat(32));
+  assert.equal(L.lockedOf(l1), true);   // 本机是 mp4（作者的原片），云上是加密的：照云上的放
+  assert.deepEqual([l2.video, l2.cloud.state, l2.cloud.percent, L.lockedOf(l2)], ['', 'part', 40, true]);
+  const intro = m.find(c => c.name === '新的教程').lessons[0];
+  assert.deepEqual([intro.intro, L.lockedOf(intro), intro.cloud.url], [true, false, 'https://x/c.mp4']);
+  assert.equal(local[0].lessons[0].cloud, undefined);   // 传进来的不改
+  assert.deepEqual(L.merge(local, []), local);
 });
 
 test('上一课、下一课：跨着一套套课连着走', () => {
