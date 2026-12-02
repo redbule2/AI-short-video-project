@@ -407,7 +407,7 @@ try {
     check(await until(() => evaluate(x, `(document.body ? document.body.innerText : '').includes('冒烟卷')`), 12000), '「我的考试」里摆出了服务器给的那张卷');
     check(/^Bearer fake-access-2$/.test(auths['/api/exam/my']) && seen.filter(u => u === '/api/exam/my').length === 2, '凭证是壳子带上的；头一回过期，自己续了一回再问', auths['/api/exam/my']);
     check(await evaluate(x, `[...document.querySelectorAll('.shell-nav a')].map(a => a.textContent.trim()).join('、')`) === '试卷管理、培训、成绩总览、我的考试', '团队负责人看到的考试菜单：试卷管理、培训、成绩总览、我的考试（团队挪到左边菜单里单独一项了）');
-    check(await evaluate(x, `typeof require === 'undefined' && !JSON.stringify({ ...localStorage }).includes('fake-') && Object.keys(window.desk).join() === 'info,login,register,logout,api,onChat,openChat'`), '考试页拿不到 Node，也拿不到凭证');
+    check(await evaluate(x, `typeof require === 'undefined' && !JSON.stringify({ ...localStorage }).includes('fake-') && Object.keys(window.desk).join() === 'info,login,register,logout,api,onChat,openChat,lesson'`), '考试页拿不到 Node，也拿不到凭证（desk.lesson 只有视频教程页叫得应，壳子核来源）');
     check((await evaluate(x, `window.desk.api('GET', '/api/auth/login')`)).status === 400, '考试页也只许问考试、团队两块');
     s = await frameState(f);
     bad = await fits(f, x, s);
