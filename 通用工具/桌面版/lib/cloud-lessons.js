@@ -7,11 +7,13 @@
      没下完的旁边有一份「….下载中」记着下了哪几块，软件关了下回接着下；下完的不再下。
      作者自己电脑上原地就有这一份（通用工具\套\课\课.加密视频，钥匙号一样）的，直接放原地那一份。
    - 发课（服务器说 canPublish 的账号，就是作者）：第N课先锁好（新锁的钥匙记进本机钥匙本），传上 OSS（作者电脑上的 rclone），再登记到服务器。
-   用到的：lib/lessons.js（文件的样子）；main.js 接线；测试 node 通用工具/测试/云上教程_测试.cjs */
+     课的文件夹里的「素材」「提示词」跟着一起传（lib/lesson-packs.js），看课的人能下。
+   用到的：lib/lessons.js（文件的样子）、lib/lesson-packs.js（配套下载）；main.js 接线；测试 node 通用工具/测试/云上教程_测试.cjs */
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const L = require('./lessons.js');
+const { safeName, summary } = require('./lesson-packs.js');
 const { writeAtomic } = require('./settings.js');
 
 const CACHE = '教程下载';              // 工作文件夹「通用工具」下面放下载的那个文件夹（不进 git）
@@ -20,7 +22,6 @@ const CATALOG_FILE = '教程课表.json';   // 上回拿到的课表（没有钥
 const WORKERS = 3;                     // 后台同时下几块
 const RE_ID = /^[0-9a-f]{32}$/;
 const RE_LESSON = /^第\s*(\d+)\s*课(?:[_\s·.、-]+(.*))?$/;
-const safeName = n => typeof n === 'string' && !!n.trim() && n.length <= 100 && n !== '.' && n !== '..' && !/[\\/:*?"<>|\x00-\x1f]/.test(n);
 const msgOf = r => (r && r.data && r.data.message) || '';
 
 /* 服务器给的课表认一遍：认不出的那一课不摆 */
@@ -42,8 +43,9 @@ function unpackHave(s, n) {
    fetchRange(地址, 起, 止) → Buffer；check(地址) → { status, size }；upload(文件, 云上的名字, 进度) / remove(云上的名字)：rclone
    keyCache：{ read() → { 编号: { key, until } }, write(obj) }（加密存）；keyBook() / saveKey(编号, 钥匙, 课)：作者本机的钥匙本
    work() → 工作文件夹；dataDir：放课表的地方；publicUrl(云上的名字) → 公开地址
-   sourceRoot() → 作者放没加密原片的文件夹（AGENTS.md：E:\未加密视频教程，从「通用工具」起照原样摆；设置里记着上回挑的） */
-function makeCloud({ ask, fetchRange, check, upload, remove, keyCache, keyBook, saveKey, work, dataDir, publicUrl, sourceRoot = () => '', log, now = () => Date.now() }) {
+   sourceRoot() → 作者放没加密原片的文件夹（AGENTS.md：E:\未加密视频教程，从「通用工具」起照原样摆；设置里记着上回挑的）
+   packs：lib/lesson-packs.js 的 makePacks（每课的素材、提示词） */
+function makeCloud({ ask, fetchRange, check, upload, remove, keyCache, keyBook, saveKey, work, dataDir, publicUrl, packs, sourceRoot = () => '', log, now = () => Date.now() }) {
   let catalog = { canPublish: false, validHours: 72, lessons: [] };
   try { catalog = fixCatalog(JSON.parse(fs.readFileSync(path.join(dataDir, CATALOG_FILE), 'utf8'))); catalog.canPublish = false; } catch (e) { /* 头一回 */ }
   const byId = () => new Map(catalog.lessons.map(l => [l.id, l]));
@@ -239,11 +241,28 @@ function makeCloud({ ask, fetchRange, check, upload, remove, keyCache, keyBook, 
     d.fill();
     return { head: d.head(), reader: () => d.reader(key), label };
   }
-  /* 页面要看下载到哪了（只看给了的那几课） */
+  /* 页面要看下载到哪了（只看给了的那几课）；packs：正在下的配套 { 编号/组: 百分之几 } */
   function status(ids) {
     const m = byId(), out = {};
     for (const id of (Array.isArray(ids) ? ids : []).slice(0, 200)) { const l = m.get(String(id)); if (l) out[l.id] = stateOf(l); }
-    return { lessons: out, jobs: Object.fromEntries(jobs) };
+    return { lessons: out, jobs: Object.fromEntries(jobs), packs: packs.progress() };
+  }
+
+  /* ---------- 配套下载：每课的「素材」「提示词」（lib/lesson-packs.js） ---------- */
+  /* 页面上摆的：云上有哪些（课表上有这一课才去问）、作者本机课的文件夹里有哪些。what = { id, course, dir } */
+  async function packInfo(what) {
+    const course = String((what && what.course) || ''), dir = String((what && what.dir) || ''), l = byId().get(String((what && what.id) || ''));
+    const local = /教程$/.test(course) && safeName(course) && safeName(dir) ? summary(await packs.readLocal(path.join(work(), '通用工具', course, dir))) : [];
+    if (!l) return { ok: true, local, cloud: null };
+    try { const g = await packs.index(l); return { ok: true, local, cloud: g ? summary(g) : null }; }
+    catch (e) { return { ok: true, local, cloud: null, message: e.message }; }
+  }
+  /* 看课的人点「下载素材」「下载提示词」：下到「下载\教程配套\套\课\组」，回 { ok, dir, files, fresh } */
+  async function getPack(id, group) {
+    const l = byId().get(String(id || ''));
+    if (!l) return { ok: false, message: '课表里没有这一课：点「重新找一遍」再试' };
+    try { return { ok: true, ...(await packs.get(l, String(group || ''))) }; }
+    catch (e) { log.warn('配套没下成', { 课: l.course + '/' + l.dir, 组: group, message: e.message }); return { ok: false, message: e.message }; }
   }
 
   /* ---------- 发课（作者） ----------
@@ -317,27 +336,34 @@ function makeCloud({ ask, fetchRange, check, upload, remove, keyCache, keyBook, 
         id = crypto.createHash('sha256').update('plain:' + job).digest('hex').slice(0, 32);
       }
       const size = (await fs.promises.stat(file)).size, object = id + (it.lesson ? '.lsv' : '.mp4'), url = publicUrl(object);
-      const known = byId().get(id);
-      if (known && known.size === size && known.url === url) return { ok: true, id, skipped: true };   // 云上已经是这一份
-      say('上传 0%');
-      await upload(file, object, pct => say('上传 ' + pct + '%'));
-      say('核对');
-      const c = await check(url);
-      if (c.status === 403) return { ok: false, message: '传上去了，可阿里云那边还不许凭地址下载：要在阿里云网页上把放教程的桶的「阻止公共访问」关掉，再发一次' };
-      if (c.status !== 200 || c.size !== size) return { ok: false, message: `传上去的对不上（${c.status}，${c.size} / ${size} 字节），再发一次` };
-      say('登记');
-      const r = await ask('POST', '/api/tutorial/lessons', { body: { id, course: it.course, no: it.no, dir: it.dir, title: it.title, locked: it.lesson, size, url, key: it.lesson ? key : null } });
-      if (!(r.ok && r.data && r.data.success)) return { ok: false, message: msgOf(r) || `登记到服务器没成（${r.status}）` };
-      log.info('发了一课', { 课: job, 加密: it.lesson, 大小: size });
-      /* 同一课以前发过的旧版（重锁过，编号换了）：服务器上删掉、云上的文件删掉，课表上只留新的这一份 */
-      for (const old of catalog.lessons.filter(l => l.course === it.course && l.dir === it.dir && l.id !== id)) {
-        say('删旧版');
-        const d = await ask('DELETE', `/api/tutorial/lessons/${old.id}`);
-        if (d.ok || d.status === 404) await remove(old.url.slice(old.url.lastIndexOf('/') + 1)).catch(e => log.warn('云上的旧版没删掉', { message: e.message }));
-        else log.warn('服务器上的旧版没删掉', { 课: job, 编号: old.id, status: d.status });
+      const known = byId().get(id), same = !!known && known.size === size && known.url === url;   // 云上已经是这一份：视频不再传，配套照样核一遍
+      if (!same) {
+        say('上传 0%');
+        await upload(file, object, pct => say('上传 ' + pct + '%'));
+        say('核对');
+        const c = await check(url);
+        if (c.status === 403) return { ok: false, message: '传上去了，可阿里云那边还不许凭地址下载：要在阿里云网页上把放教程的桶的「阻止公共访问」关掉，再发一次' };
+        if (c.status !== 200 || c.size !== size) return { ok: false, message: `传上去的对不上（${c.status}，${c.size} / ${size} 字节），再发一次` };
+        say('登记');
+        const r = await ask('POST', '/api/tutorial/lessons', { body: { id, course: it.course, no: it.no, dir: it.dir, title: it.title, locked: it.lesson, size, url, key: it.lesson ? key : null } });
+        if (!(r.ok && r.data && r.data.success)) return { ok: false, message: msgOf(r) || `登记到服务器没成（${r.status}）` };
+        log.info('发了一课', { 课: job, 加密: it.lesson, 大小: size });
+        /* 同一课以前发过的旧版（重锁过，编号换了）：服务器上删掉、云上的文件和配套删掉，课表上只留新的这一份 */
+        for (const old of catalog.lessons.filter(l => l.course === it.course && l.dir === it.dir && l.id !== id)) {
+          say('删旧版');
+          const d = await ask('DELETE', `/api/tutorial/lessons/${old.id}`);
+          if (d.ok || d.status === 404) {
+            await remove(old.url.slice(old.url.lastIndexOf('/') + 1)).catch(e => log.warn('云上的旧版没删掉', { message: e.message }));
+            await packs.drop(old);
+          } else log.warn('服务器上的旧版没删掉', { 课: job, 编号: old.id, status: d.status });
+        }
+        catalog.lessons = [...catalog.lessons.filter(l => l.id !== id && !(l.course === it.course && l.dir === it.dir)), { id, course: it.course, no: it.no, dir: it.dir, title: it.title, locked: it.lesson, size, url }];
       }
-      catalog.lessons = [...catalog.lessons.filter(l => l.id !== id && !(l.course === it.course && l.dir === it.dir)), { id, course: it.course, no: it.no, dir: it.dir, title: it.title, locked: it.lesson, size, url }];
-      return { ok: true, id };
+      say('核对配套');
+      let pack;
+      try { pack = await packs.publish({ id, url }, path.join(work(), '通用工具', it.course, it.dir), say); }
+      catch (e) { return { ok: false, id, message: (same ? '' : '视频发好了，') + '素材、提示词没发上去：' + e.message }; }
+      return { ok: true, id, skipped: same && !pack.changed, pack };
     } catch (e) {
       log.warn('发课没成', { 课: job, message: e.message });
       return { ok: false, message: e.message };
@@ -369,7 +395,7 @@ function makeCloud({ ask, fetchRange, check, upload, remove, keyCache, keyBook, 
     log.info('整批发课', { 发了: sent.length, 原来就有: skipped.length, 没成: failed.length });
     return { ok: !failed.length, sent: sent.length, skipped: skipped.length, failed };
   }
-  /* 从云上撤下：服务器上删掉这一课，再删云上的文件（删不掉的只记一行，不碍事） */
+  /* 从云上撤下：服务器上删掉这一课，再删云上的文件和配套（删不掉的只记一行，不碍事） */
   async function unpublish(id) {
     const l = byId().get(String(id || ''));
     if (!l) return { ok: false, message: '课表里没有这一课' };
@@ -377,12 +403,13 @@ function makeCloud({ ask, fetchRange, check, upload, remove, keyCache, keyBook, 
     const r = await ask('DELETE', `/api/tutorial/lessons/${l.id}`);
     if (!(r.ok && r.data && r.data.success)) return { ok: false, message: msgOf(r) || `撤课没成（${r.status}）` };
     await remove(l.url.slice(l.url.lastIndexOf('/') + 1)).catch(e => log.warn('云上的文件没删掉', { message: e.message }));
+    await packs.drop(l);
     log.info('撤下一课', { 课: l.course + '/' + l.dir });
     await list().catch(() => {});
     return { ok: true };
   }
 
-  return { list, keyOf, prepare, status, publish, publishFolder, unpublish, itemOf, scanSource, canPublish: () => catalog.canPublish, settled: id => (downloads.get(id) ? downloads.get(id).settled() : Promise.resolve()) };
+  return { list, keyOf, prepare, status, packInfo, getPack, publish, publishFolder, unpublish, itemOf, scanSource, canPublish: () => catalog.canPublish, settled: id => (downloads.get(id) ? downloads.get(id).settled() : Promise.resolve()) };
 }
 
 module.exports = { makeCloud, fixCatalog, CACHE, PART, CATALOG_FILE };

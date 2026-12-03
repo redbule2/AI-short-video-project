@@ -20,6 +20,7 @@ const { makeUpdater } = require('./lib/updater.js');
 const { makeChat } = require('./lib/chat.js');
 const { makeLessons, readKeys, SCHEME, KEYS_FILE } = require('./lib/lessons.js');
 const { makeCloud } = require('./lib/cloud-lessons.js');
+const { makePacks } = require('./lib/lesson-packs.js');
 const { ROUTES, BAR, RAIL, DRAWER, find, fixLook, railOn, stage, skinOf, skinForPage } = require('./lib/routes.js');
 
 const APP_NAME = 'AI短视频流水线';
@@ -309,6 +310,22 @@ async function headCheck(url) {
   try { const r = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(15000) }); return { status: r.status, size: Number(r.headers.get('content-length')) || 0 }; }
   catch (e) { return { status: 0, size: 0 }; }
 }
+/* 云上的小 JSON（配套目录）：{ status, data }，连不上 status 0 */
+async function getJson(url) {
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    if (r.status !== 200) { r.body && r.body.cancel().catch(() => {}); return { status: r.status, data: null }; }
+    return { status: 200, data: await r.json() };
+  } catch (e) { return { status: 0, data: null }; }
+}
+/* 云上的一个文件整份存到 file（配套下载）；onBytes(下了几个字节) */
+async function fetchToFile(url, file, onBytes) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(30 * 60e3) });
+  if (r.status !== 200) { r.body && r.body.cancel().catch(() => {}); throw new Error(`云上取文件出错（${r.status}）`); }
+  let n = 0;
+  const count = new (require('stream').Transform)({ transform(c, enc, cb) { n += c.length; onBytes(n); cb(null, c); } });
+  await require('stream/promises').pipeline(require('stream').Readable.fromWeb(r.body), count, fs.createWriteStream(file));
+}
 /* 发课传文件用 rclone（作者电脑上网盘同步装的那个）；onLine 收它报的每一行 */
 function rclone(args, onLine) {
   const exe = (settings.get('路径') || {}).rclone || path.join(process.env.LOCALAPPDATA || '', 'Programs', 'rclone', 'rclone.exe');
@@ -327,12 +344,15 @@ const SOURCE_DEFAULT = 'E:\\未加密视频教程';
 const sourceRoot = () => settings.get('教程原片') || (fs.existsSync(SOURCE_DEFAULT) ? SOURCE_DEFAULT : '');
 function makeTutorial() {
   const book = () => path.join(app.getPath('userData'), KEYS_FILE);
+  const publicUrl = object => TUTORIAL_OSS.base + object;
+  const upload = (file, object, pct) => rclone(['copyto', file, ossPath(object), '--s3-acl', '', '--s3-no-check-bucket', '--stats', '1s', '--stats-one-line', '--stats-log-level', 'NOTICE'],
+    line => { const m = /(\d+)%/.exec(line); if (m) pct(Number(m[1])); });
+  const remove = object => rclone(['deletefile', ossPath(object)]);
+  /* 每课的素材、提示词：作者发课时一起传，看课的人下到「下载\教程配套」 */
+  const packs = makePacks({ getJson, upload, remove, download: fetchToFile, trash: f => shell.trashItem(f), downloads: () => app.getPath('downloads'), log });
   const cloud = makeCloud({
     ask: tutorialApi, fetchRange: rangeFetch, check: headCheck, log, work: () => work, dataDir: app.getPath('userData'), sourceRoot,
-    publicUrl: object => TUTORIAL_OSS.base + object,
-    upload: (file, object, pct) => rclone(['copyto', file, ossPath(object), '--s3-acl', '', '--s3-no-check-bucket', '--stats', '1s', '--stats-one-line', '--stats-log-level', 'NOTICE'],
-      line => { const m = /(\d+)%/.exec(line); if (m) pct(Number(m[1])); }),
-    remove: object => rclone(['deletefile', ossPath(object)]),
+    publicUrl, upload, remove, packs,
     keyCache: sealedStore('教程钥匙缓存.bin', '教程钥匙'),   // 钥匙拿到存 72 小时
     keyBook: () => readKeys(book()),                       // 作者本机锁课时记下的钥匙
     saveKey: (id, key, label) => { const k = readKeys(book()); k[id] = { 钥匙: key, 课: label, 时间: new Date().toISOString() }; writeAtomic(book(), JSON.stringify(k, null, 2)); },
@@ -632,6 +652,14 @@ function ipc() {
   ipcMain.handle('desk:lesson-status', (e, ids) => (tutorialPage(e) ? cloud.status(ids) : null));
   ipcMain.handle('desk:lesson-publish', (e, parts) => (tutorialPage(e) ? cloud.publish(parts) : { ok: false, message: '不许' }));
   ipcMain.handle('desk:lesson-unpublish', (e, id) => (tutorialPage(e) ? cloud.unpublish(id) : { ok: false, message: '不许' }));
+  /* 每课的素材、提示词：页面问有哪些；点下载就下到「下载\教程配套\套\课\组」，下好打开那个文件夹 */
+  ipcMain.handle('desk:lesson-pack', (e, what) => (tutorialPage(e) ? cloud.packInfo(what) : { ok: false, message: '不许' }));
+  ipcMain.handle('desk:lesson-pack-get', async (e, id, group) => {
+    if (!tutorialPage(e)) return { ok: false, message: '不许' };
+    const r = await cloud.getPack(id, group);
+    if (r.ok) shell.openPath(r.dir).catch(() => {});
+    return r;
+  });
   /* 作者从原片文件夹整批发课：先让人挑文件夹（记住上回挑的） */
   ipcMain.handle('desk:lesson-publish-folder', async e => {
     if (!tutorialPage(e)) return { ok: false, message: '不许' };

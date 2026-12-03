@@ -3,6 +3,8 @@
    本机没锁的经本机服务整份取来放（和流水线放样片同一条路）。加密课（本机的「.加密视频」、云上的）找壳子要一个只在软件里放得出来的地址：
    壳子开锁、云上的边看边下、放着时窗口防录屏；画面上飘着「本课程由李自伟制作」。先导片、介绍不加密：本机有就放本机的，没有就直接放云上的地址。
    作者（服务器说 canPublish）每课下面有「发到云上」「从云上撤下」。
+   每课的素材、提示词（课的文件夹里「素材」「提示词」两个文件夹，发课时一起上云，桌面版 lib/lesson-packs.js）：云上有就摆「下载素材」「下载提示词」，
+   壳子下到电脑的「下载\教程配套\套\课\」、下完打开文件夹；只在作者本机有的摆「打开…文件夹」。
    看到哪记在这台电脑的浏览器里；切到别的页（这一页藏起来）自己停。片子不给下载、画中画、投屏；全屏是整块全屏（水印跟着），用右上角的钮或双击画面。 */
 (function () {
 'use strict';
@@ -28,6 +30,9 @@ let jobs = {};                           // 正在发的课（套/课 → 到哪
 let pollTimer = 0, markTimer = 0;
 const sending = new Set();               // 这一页点了「发到云上」、还没回话的课
 let batch = false;                       // 正在从原片文件夹整批发
+const packs = new Map();                 // 课 → 壳子说的素材、提示词 { local, cloud, message }（重新找一遍时清掉）
+const getting = new Set();               // 正在下的配套：编号/组
+let packPct = {}, packTicket = 0;        // 正在下的配套到哪了（编号/组 → 百分之几）
 const rows = new Map();    // 课 → 课表里它那一行
 const heads = new Map();   // 一套课 → 标题上的「看完 x / y」
 
@@ -193,11 +198,13 @@ const dlText = l => (l.cloud && l.cloud.locked && l.cloud.state === 'part' ? '�
 function poll() {
   clearTimeout(pollTimer);
   const watching = cur && cur.cloud && cur.cloud.locked && url;
-  if (!desk || document.hidden || (!watching && !sending.size && !batch)) return;
+  if (!desk || document.hidden || (!watching && !sending.size && !batch && !getting.size)) return;
   const ids = L.flat(courses).filter(l => l.cloud && l.cloud.locked).map(l => l.cloud.id);
   desk.status(ids).then(s => {
     if (!s) return;
     jobs = s.jobs || {};
+    packPct = s.packs || {};
+    for (const b of info.querySelectorAll('.vt-pack button[data-key]')) if (getting.has(b.dataset.key)) b.textContent = '下载中 ' + (packPct[b.dataset.key] || 0) + '%';
     const now = Object.entries(jobs)[0];
     $('vt-pubsay').textContent = batch ? (now ? '正在发：' + now[0] + '（' + now[1] + '）' : '正在发…') : '';
     for (const l of L.flat(courses)) {
@@ -217,7 +224,7 @@ async function publish(l) {
   const parts = l.video ? partsOf(l, l.video) : [...HOME, l.course, l.dir, l.dir + '.mp4'];   // 本机没有的：壳子到原片文件夹里同样的位置找
   const r = await desk.publish(parts).catch(e => ({ ok: false, message: e.message || String(e) }));
   sending.delete(l.id);
-  toast(r && r.ok ? (r.skipped ? '云上已经是这一份了：原片没换过' : '发好了：' + l.title) : '没发成：' + ((r && r.message) || ''), r && r.ok ? undefined : 'err');
+  toast(r && r.ok ? (r.skipped ? '云上已经是这一份了：原片和素材、提示词都没换过' : '发好了：' + l.title + (r.pack && r.pack.files ? '（带素材、提示词 ' + r.pack.files + ' 个文件）' : '')) : '没发成：' + ((r && r.message) || ''), r && r.ok ? undefined : 'err');
   load();
 }
 /* 从原片文件夹整批发（顶上那个钮，只有作者看得到）：壳子先让人挑文件夹 */
@@ -286,11 +293,59 @@ function drawInfo() {
         h('button', { type: 'button', class: 'btn sm', disabled: !prev, title: prev ? prev.title : '', onclick: () => prev && go(prev) }, icon('chevL'), '上一课'),
         h('button', { type: 'button', class: 'btn sm', disabled: !next, title: next ? next.title : '', onclick: () => next && go(next) }, '下一课', icon('chev')))),
     h('div', { class: 'vt-notes' }),
+    h('div', { class: 'vt-mats vt-pack', hidden: true }),
     l.materials.length ? h('div', { class: 'vt-mats' }, h('h3', null, '配套材料'), l.materials.map(name =>
       h('div', { class: 'vt-mat' }, icon('doc'), h('span', { title: name }, name),
         h('button', { type: 'button', class: 'btn sm ghost', onclick: () => reveal(partsOf(l, name), name) }, '在文件夹里找到它')))) : null,
   ].filter(Boolean));
   drawNotes();
+  drawPack();
+}
+/* ---------- 这一课的素材、提示词 ---------- */
+const sizeText = b => (b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
+const namesText = files => files.slice(0, 5).map(f => f.name).join('、') + (files.length > 5 ? ' 等' : '');
+const sameFiles = (a, b) => JSON.stringify(a.map(g => [g.name, g.files.map(f => [f.name, f.size])])) === JSON.stringify(b.map(g => [g.name, g.files.map(f => [f.name, f.size])]));
+/* 先问壳子这一课有哪些（问过的记着，换课回来不再问），再摆：云上有的摆下载钮，只在作者本机有的摆「打开…文件夹」 */
+async function drawPack() {
+  const l = cur, my = ++packTicket;
+  if (!l || !desk || !desk.pack) return;   // 旧壳子没有这一样
+  let p = packs.get(l.id);
+  if (!p) {
+    p = await desk.pack({ id: l.cloud ? l.cloud.id : '', course: l.course, dir: l.dir }).catch(e => ({ ok: false, message: e.message || String(e) }));
+    if (p && p.ok && !p.message) packs.set(l.id, p);
+  }
+  const box = info.querySelector('.vt-pack');
+  if (my !== packTicket || cur !== l || !box) return;
+  const rows = packRows(l, p || {});
+  box.hidden = !rows.length;
+  box.replaceChildren(...rows);
+}
+function packRows(l, p) {
+  const cloud = p.cloud || [], local = p.local || [], groups = cloud.length ? cloud : local;
+  if (!groups.length) return p.message && l.cloud ? [h('h3', null, '素材和提示词'), h('p', { class: 'vt-locknote' }, '没取到：' + p.message + '。联上网再点「重新找一遍」。')] : [];
+  const rows = groups.map(g => {
+    const key = cloud.length ? l.cloud.id + '/' + g.name : '', busy = getting.has(key);
+    return h('div', { class: 'vt-mat' }, icon(g.name === '提示词' ? 'doc' : 'image'),
+      h('span', { title: g.files.map(f => f.name).join('\n') }, g.name + '：' + g.files.length + ' 个文件，' + sizeText(g.files.reduce((s, f) => s + f.size, 0)) + '（' + namesText(g.files) + '）'),
+      cloud.length
+        ? h('button', { type: 'button', class: 'btn sm', disabled: busy, 'data-key': key, onclick: () => getPack(l, g.name) }, busy ? '下载中 ' + (packPct[key] || 0) + '%' : '下载' + g.name)
+        : h('button', { type: 'button', class: 'btn sm ghost', onclick: () => reveal([...HOME, l.course, l.dir, g.name], g.name) }, '打开' + g.name + '文件夹'));
+  });
+  const say = [cloud.length ? '下好放在这台电脑的「下载」文件夹里（下载 › 教程配套 › ' + l.course + ' › ' + l.dir + '），下完自动打开。' : ''];
+  if (canPublish && local.length && !sameFiles(local, cloud)) say.push(cloud.length ? '你本机的素材、提示词和云上的不一样：点「更新云上的」发上去。' : l.cloud ? '你本机的素材、提示词还没发到云上：点「更新云上的」发上去。' : '发课时会一起发到云上。');
+  return [h('h3', null, '素材和提示词'), ...rows, ...say.filter(Boolean).map(t => h('p', { class: 'vt-locknote' }, t))];
+}
+/* 点「下载素材」「下载提示词」：壳子下到「下载\教程配套」，下好自己打开那个文件夹 */
+async function getPack(l, group) {
+  const key = l.cloud.id + '/' + group;
+  if (!desk || getting.has(key)) return;
+  getting.add(key);
+  if (cur === l) drawPack();
+  poll();
+  const r = await desk.getPack(l.cloud.id, group).catch(e => ({ ok: false, message: e.message || String(e) }));
+  getting.delete(key);
+  toast(r && r.ok ? (r.fresh ? '下好了：' + l.title + '的' + group + '，' + r.files + ' 个文件' : '早就下好了，没变：' + l.title + '的' + group) + '。文件夹打开了。' : '没下成：' + ((r && r.message) || ''), r && r.ok ? undefined : 'err');
+  if (cur === l) drawPack();
 }
 /* 片子下面那几句：加密、边看边下到哪了；作者的发课钮（发着的时候换成到哪一步） */
 function drawNotes() {
@@ -323,6 +378,7 @@ function drawEmpty(title, say) {
 async function load() {
   const btn = $('vt-rescan');
   btn.disabled = true;
+  packs.clear();
   let found = [], why = '';
   const cl = cloudList();
   try {

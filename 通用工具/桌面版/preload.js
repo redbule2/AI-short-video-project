@@ -17,8 +17,11 @@ contextBridge.exposeInMainWorld('desk', {
   /* 视频教程页（只认那一页）：
      list() 云上的课表 { ok, offline, canPublish, lessons }；status(编号们) 下到哪了、正在发的课
      open(本机的 [通用工具, 套, 课, 文件名]，或云上的 { id }) 回 { ok, url }（只在软件里放得出来的地址）或 { ok: false, message }；不放了 close(url)，壳子收回地址、关掉防录屏
-     publish(本机的 [通用工具, 套, (课,) 文件名]) / unpublish(编号)：作者发课、撤课 */
+     publish(本机的 [通用工具, 套, (课,) 文件名]) / unpublish(编号)：作者发课、撤课
+     pack({ id, course, dir }) 这一课的素材、提示词 { ok, local, cloud }；getPack(编号, '素材'|'提示词') 下到「下载\教程配套」，回 { ok, dir, files, fresh } */
   lesson: {
+    pack: what => ipcRenderer.invoke('desk:lesson-pack', { id: String((what && what.id) || ''), course: String((what && what.course) || ''), dir: String((what && what.dir) || '') }),
+    getPack: (id, group) => ipcRenderer.invoke('desk:lesson-pack-get', String(id || ''), String(group || '')),
     list: () => ipcRenderer.invoke('desk:lesson-list'),
     status: ids => ipcRenderer.invoke('desk:lesson-status', Array.isArray(ids) ? ids.map(String) : []),
     open: what => ipcRenderer.invoke('desk:lesson-open', Array.isArray(what) ? what.map(String) : { id: String((what && what.id) || '') }),

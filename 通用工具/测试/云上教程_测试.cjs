@@ -1,7 +1,8 @@
 'use strict';
 /* 云上的视频教程（桌面版/lib/cloud-lessons.js）的测试：node 通用工具/测试/云上教程_测试.cjs
    12-02 他定：视频放云上、看的时候只下一次还能边看边下，下的文件解不开、只能经软件看；登录了就能看、账号停用就不能看；
-   钥匙有效 72 小时；先导片、介绍不加密。这里用假的服务器、假的云（内存里）试：发课、看课（边看边下、下一半断了接着下、下完不再下）、钥匙存多久、撤课。 */
+   钥匙有效 72 小时；先导片、介绍不加密。这里用假的服务器、假的云（内存里）试：发课、看课（边看边下、下一半断了接着下、下完不再下）、钥匙存多久、撤课。
+   同一天他又定：案例教程每课的素材、提示词都能下（桌面版/lib/lesson-packs.js）：发课带上、看课的人下到「下载\教程配套」、改了只传改的、撤课跟着删。 */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const crypto = require('node:crypto');
@@ -10,6 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const L = require('../桌面版/lib/lessons.js');
 const { makeCloud, PART } = require('../桌面版/lib/cloud-lessons.js');
+const { makePacks, fixIndex } = require('../桌面版/lib/lesson-packs.js');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'antou-cloud-'));
 process.on('exit', () => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -17,9 +19,10 @@ const ORIG = crypto.randomBytes(3 * L.CHUNK + 4321);   // 四块，最后一块�
 const INTRO = crypto.randomBytes(5000);
 const log = { info() {}, warn() {} };
 
-/* 假的云（OSS）：名字 → 内容；记着取了几回 */
+/* 假的云（OSS）：名字 → 内容；记着取了几回、传了哪些 */
 const oss = new Map();
 const BASE = 'https://oss.test/';
+const uploads = [];
 let fetches = 0, failAfter = Infinity;
 async function fetchRange(url, start, end) {
   if (fetches >= failAfter) throw new Error('断网了');
@@ -47,19 +50,25 @@ async function ask(method, p, opts) {
   return { ok: false, status: 404, data: { success: false, message: '假服务器没备这个' } };
 }
 
-/* 一台电脑：自己的工作文件夹、设置文件夹、钥匙缓存、钥匙本、钟 */
+/* 一台电脑：自己的工作文件夹、设置文件夹、「下载」文件夹、回收站、钥匙缓存、钥匙本、钟 */
 function machine(name, clock = { t: Date.parse('2026-12-02T08:00:00Z') }) {
   const work = path.join(tmp, name), dataDir = path.join(tmp, name + '_data');
   fs.mkdirSync(work, { recursive: true });
   fs.mkdirSync(dataDir, { recursive: true });
   let cache = null;
   const book = {};
-  const m = { work, dataDir, clock, book, cacheRead: () => cache };
+  const m = { work, dataDir, clock, book, cacheRead: () => cache, downloads: path.join(tmp, name + '_下载'), trashDir: path.join(tmp, name + '_回收站') };
+  const upload = async (file, object, pct) => { pct(50); oss.set(object, fs.readFileSync(file)); uploads.push(object); pct(100); };
+  const remove = async object => { oss.delete(object); };
+  const packs = makePacks({
+    log, upload, remove, downloads: () => m.downloads,
+    getJson: async url => { if (server.offline) return { status: 0, data: null }; const b = oss.get(url.slice(BASE.length)); return b ? { status: 200, data: JSON.parse(b) } : { status: 404, data: null }; },
+    download: async (url, file, onBytes) => { const b = oss.get(url.slice(BASE.length)); if (!b) throw new Error('云上没有'); fs.writeFileSync(file, b); onBytes(b.length); },
+    trash: async f => { fs.mkdirSync(m.trashDir, { recursive: true }); fs.renameSync(f, path.join(m.trashDir, path.basename(f) + '.' + fs.readdirSync(m.trashDir).length)); },
+  });
   m.make = (extra = {}) => makeCloud({ ...extra,
-    ask, fetchRange, log, work: () => work, dataDir, now: () => clock.t,
+    ask, fetchRange, log, work: () => work, dataDir, now: () => clock.t, packs, upload, remove,
     check: async url => { const b = oss.get(url.slice(BASE.length)); return b ? { status: 200, size: b.length } : { status: 404, size: 0 }; },
-    upload: async (file, object, pct) => { pct(50); oss.set(object, fs.readFileSync(file)); pct(100); },
-    remove: async object => { oss.delete(object); },
     publicUrl: object => BASE + object,
     keyCache: { read: () => cache, write: o => { cache = JSON.parse(JSON.stringify(o)); } },
     keyBook: () => book,
@@ -102,6 +111,99 @@ test('作者发课：第N课先锁好再传，钥匙登记到服务器；先导�
   assert.equal(again.id, lessonId);                                         // 原片没改过：不重锁
 });
 
+/* ---------- 配套：每课的素材、提示词 ---------- */
+const LESSON1 = ['通用工具', 'Codex教程', '第1课_界面', '第1课_界面.mp4'];
+const IMG = crypto.randomBytes(3000), IMG2 = crypto.randomBytes(2000);
+const packIndex = id => JSON.parse(oss.get('pack/' + id + '/index.json'));
+const packObjs = id => [...oss.keys()].filter(k => k.startsWith('pack/' + id + '/'));
+test('配套：课的文件夹里「素材」「提示词」跟着发课上云；视频没变不重传；都没变一个不传；改了只传改的，去掉的云上也删', async () => {
+  const mat = path.join(lessonDir, '素材'), pro = path.join(lessonDir, '提示词');
+  fs.mkdirSync(path.join(pro, '旧稿'), { recursive: true });               // 再往里的文件夹不认
+  fs.mkdirSync(mat, { recursive: true });
+  fs.writeFileSync(path.join(mat, '鲁黑虎.PNG'), IMG);
+  fs.writeFileSync(path.join(mat, '瞭望楼.png'), IMG2);
+  fs.writeFileSync(path.join(mat, '~$临时.docx'), 'x');                    // Word 开着时的临时文件：不算
+  fs.writeFileSync(path.join(pro, '旧稿', '老的.txt'), '不算');
+  fs.writeFileSync(path.join(pro, '1-3.txt'), '镜头一：鲁黑虎站在瞭望楼上');
+  fs.writeFileSync(path.join(pro, '使用说明.txt'), '@图片1 = 素材\\鲁黑虎.PNG');
+  const u0 = uploads.length;
+  const r = await A.publish(LESSON1);
+  assert.equal(r.ok, true, r.message);
+  assert.deepEqual([r.id, r.skipped, r.pack], [lessonId, false, { changed: true, files: 4 }]);
+  const idx = packIndex(lessonId);
+  assert.deepEqual(idx.groups.map(g => [g.name, g.files.map(f => f.name)]), [['素材', ['瞭望楼.png', '鲁黑虎.PNG']], ['提示词', ['1-3.txt', '使用说明.txt']]]);   // 照拼音排
+  const lu = idx.groups[0].files[1];
+  assert.deepEqual([lu.size, lu.sha256], [IMG.length, crypto.createHash('sha256').update(IMG).digest('hex')]);
+  assert.equal(lu.obj, lu.sha256.slice(0, 32) + '.png');                    // 云上的名字只有指纹和小写后缀
+  assert.equal(oss.get('pack/' + lessonId + '/' + lu.obj).equals(IMG), true);
+  assert.equal(uploads.slice(u0).some(o => o.endsWith('.lsv')), false);    // 视频没变：不重传
+  assert.equal(packObjs(lessonId).length, 5);                               // 四个文件＋目录
+
+  const u1 = uploads.length;
+  const same = await A.publish(LESSON1);
+  assert.deepEqual([same.ok, same.skipped, same.pack.changed], [true, true, false]);
+  assert.equal(uploads.length, u1);                                         // 都没变：一个也不传
+
+  fs.writeFileSync(path.join(pro, '1-3.txt'), '镜头一：改过的');
+  fs.rmSync(path.join(mat, '瞭望楼.png'));
+  const old13 = idx.groups[1].files[0].obj, oldLw = idx.groups[0].files[0].obj;
+  const r2 = await A.publish(LESSON1);
+  assert.deepEqual([r2.ok, r2.skipped, r2.pack], [true, false, { changed: true, files: 3 }]);
+  const new13 = packIndex(lessonId).groups[1].files[0].obj;
+  assert.deepEqual(uploads.slice(u1).sort(), ['pack/' + lessonId + '/' + new13, 'pack/' + lessonId + '/index.json'].sort());   // 只传改了的和目录
+  assert.equal(oss.has('pack/' + lessonId + '/' + old13), false);           // 换掉的、去掉的云上删了
+  assert.equal(oss.has('pack/' + lessonId + '/' + oldLw), false);
+  assert.equal(packObjs(lessonId).length, 4);
+});
+
+test('配套：看课的人问得到云上有哪些；点下载存进「下载\\教程配套\\套\\课\\组」，和作者的一样；再点不重下；自己改过的旧文件送回收站', async () => {
+  const pc = machine('下配套的同事'), V = pc.make();
+  await V.list();
+  const info = await V.packInfo({ id: lessonId, course: 'Codex教程', dir: '第1课_界面' });
+  assert.deepEqual(info.local, []);                                         // 同事本机没有这一课的文件夹
+  assert.deepEqual(info.cloud, [{ name: '素材', files: [{ name: '鲁黑虎.PNG', size: IMG.length }] }, { name: '提示词', files: [{ name: '1-3.txt', size: Buffer.byteLength('镜头一：改过的') }, { name: '使用说明.txt', size: Buffer.byteLength('@图片1 = 素材\\鲁黑虎.PNG') }] }]);
+  const r = await V.getPack(lessonId, '提示词');
+  assert.equal(r.ok, true, r.message);
+  assert.deepEqual([r.dir, r.files, r.fresh], [path.join(pc.downloads, '教程配套', 'Codex教程', '第1课_界面', '提示词'), 2, 2]);
+  assert.equal(fs.readFileSync(path.join(r.dir, '1-3.txt'), 'utf8'), '镜头一：改过的');
+  const m = await V.getPack(lessonId, '素材');
+  assert.equal(fs.readFileSync(path.join(m.dir, '鲁黑虎.PNG')).equals(IMG), true);
+  assert.equal((await V.getPack(lessonId, '提示词')).fresh, 0);            // 下过、没变：不重下
+  fs.writeFileSync(path.join(r.dir, '1-3.txt'), '我自己改的');
+  const r2 = await V.getPack(lessonId, '提示词');
+  assert.deepEqual([r2.ok, r2.fresh], [true, 1]);
+  assert.equal(fs.readFileSync(path.join(r.dir, '1-3.txt'), 'utf8'), '镜头一：改过的');
+  assert.equal(fs.readFileSync(path.join(pc.trashDir, fs.readdirSync(pc.trashDir)[0]), 'utf8'), '我自己改的');   // 不直接盖掉
+  assert.deepEqual(V.status([]).packs, {});                                 // 下完了：不在「正在下」里
+  assert.match((await V.getPack(lessonId, '别的')).message, /不认/);
+  assert.match((await V.getPack('0'.repeat(32), '素材')).message, /课表里没有/);
+
+  const key = 'pack/' + lessonId + '/' + packIndex(lessonId).groups[0].files[0].obj, good = oss.get(key);
+  oss.set(key, Buffer.from('坏的'));                                        // 云上的文件坏了：下不成，不留半截
+  fs.rmSync(m.dir, { recursive: true });
+  const bad = await V.getPack(lessonId, '素材');
+  assert.equal(bad.ok, false);
+  assert.match(bad.message, /下得不全/);
+  assert.deepEqual(fs.readdirSync(m.dir), []);
+  oss.set(key, good);
+  server.offline = true;                                                    // 没网
+  const off = await V.packInfo({ id: lessonId, course: 'Codex教程', dir: '第1课_界面' });
+  assert.deepEqual([off.cloud, /联网/.test(off.message)], [null, true]);
+  server.offline = false;
+});
+
+test('配套：作者本机没发的课也看得到本机的；不认的路径不看；云上目录里认不出的文件不要', async () => {
+  const d = path.join(author.work, '通用工具', 'Codex教程', '第9课_没发', '提示词');
+  fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, 'a.txt'), 'abc');
+  assert.deepEqual(await A.packInfo({ id: '', course: 'Codex教程', dir: '第9课_没发' }), { ok: true, local: [{ name: '提示词', files: [{ name: 'a.txt', size: 3 }] }], cloud: null });
+  for (const [course, dir] of [['..', '第9课_没发'], ['Codex教程', '..'], ['Codex教程', '第9课/../..'], ['流水线', '第9课_没发']]) assert.deepEqual((await A.packInfo({ course, dir })).local, [], course + '/' + dir);
+  const ok = { name: '鲁黑虎.png', size: 1, sha256: 'a'.repeat(64), obj: 'a'.repeat(32) + '.png' };
+  assert.deepEqual(fixIndex({ groups: [{ name: '素材', files: [ok, { ...ok, name: '../坏.png' }, { ...ok, name: '.隐藏' }, { ...ok, obj: '../x.png' }, { ...ok, sha256: 'x' }, { ...ok, size: -1 }] }, { name: '别的', files: [ok] }] }),
+    [{ name: '素材', files: [ok] }]);
+  assert.deepEqual(fixIndex(null), []);
+});
+
 test('从项目外面的原片文件夹整批发：锁好的放进项目同一个位置，课外的片原样传；再发一回全跳过', async () => {
   const src = path.join(tmp, '未加密视频教程', '通用工具');
   const put = (rel, buf) => { const f = path.join(src, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, buf); };
@@ -142,6 +244,11 @@ test('更新一节课：原片文件夹里换成新的，在这一课上点「�
   assert.equal(fs.existsSync(oldCache), true);
 
   assert.equal((await Au.publish(parts)).skipped, true);                    // 原片没换：不重传
+  const folder = path.join(author.work, '通用工具', '新的教程', dir, '素材');
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, '图.jpg'), IMG2);
+  const withPack = await Au.publish(parts);
+  assert.deepEqual([withPack.id, withPack.skipped, withPack.pack.changed], [oldId, false, true]);   // 视频没换、配套新加：配套照样发
   const B3 = crypto.randomBytes(2 * L.CHUNK + 5);
   const src = path.join(root, '通用工具', '新的教程', dir, dir + '.mp4');
   fs.writeFileSync(src, B3);
@@ -153,6 +260,8 @@ test('更新一节课：原片文件夹里换成新的，在这一课上点「�
   assert.deepEqual([...server.lessons.values()].filter(l => l.course === '新的教程' && l.dir === dir).map(l => l.id), [r.id]);   // 服务器上只留新的
   assert.equal(oss.has(oldId + '.lsv'), false);                             // 云上的旧版删了
   assert.equal(oss.has(r.id + '.lsv'), true);
+  assert.deepEqual(packObjs(oldId), []);                                    // 旧编号的配套也删了
+  assert.equal(packIndex(r.id).groups[0].files[0].name, '图.jpg');          // 配套跟着新编号上去了
 
   await V.list();                                                           // 同事那边下回打开
   assert.equal(fs.existsSync(oldCache), false);                             // 旧下载清掉了
@@ -274,4 +383,22 @@ test('作者撤课：服务器上没了，云上的文件也删了', async () =>
   assert.equal(r.ok, true, r.message);
   assert.equal(server.lessons.has(introId), false);
   assert.equal(oss.has(introId + '.mp4'), false);
+  assert.ok(packObjs(lessonId).length);
+  assert.equal((await A.unpublish(lessonId)).ok, true);
+  assert.deepEqual(packObjs(lessonId), []);                                 // 配套跟着删
+});
+
+test('配套：本机两个文件夹都清空了，再发一回云上的配套整个删', async () => {
+  const B = crypto.randomBytes(L.CHUNK + 9), dir = path.join(author.work, '通用工具', 'Codex教程', '第5课_清空');
+  fs.mkdirSync(path.join(dir, '提示词'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '第5课_清空.mp4'), B);
+  fs.writeFileSync(path.join(dir, '提示词', 'x.txt'), 'x');
+  const parts = ['通用工具', 'Codex教程', '第5课_清空', '第5课_清空.mp4'];
+  const r = await A.publish(parts);
+  assert.equal(packObjs(r.id).length, 2);
+  fs.rmSync(path.join(dir, '提示词', 'x.txt'));
+  const r2 = await A.publish(parts);
+  assert.deepEqual([r2.ok, r2.skipped, r2.pack], [true, false, { changed: true, files: 0 }]);
+  assert.deepEqual(packObjs(r.id), []);
+  assert.equal((await A.publish(parts)).skipped, true);                     // 云上本来就没有：不算改
 });
