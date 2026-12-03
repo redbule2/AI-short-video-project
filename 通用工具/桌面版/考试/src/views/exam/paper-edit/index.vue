@@ -9,6 +9,13 @@ import {
 } from "@/features/exam/useExamPaperEdit";
 import ExamPublishDialog from "@/features/exam/components/ExamPublishDialog.vue";
 import { ExamTypeLabels, type ExamQuestionType } from "@/api/exam";
+import {
+  MaterialAccept,
+  MaxMaterials,
+  formatBytes,
+  kindWord,
+  materialLabels
+} from "@/features/exam/comprehensive";
 import ExamQuestionGroupIntro from "@/features/exam/components/ExamQuestionGroupIntro.vue";
 import {
   countMajorQuestions,
@@ -132,7 +139,7 @@ function goNext() {
 function addAndEdit(type: ExamQuestionType) {
   if (readonly.value) return;
   const created = edit.addQuestion(type);
-  enterQuestion(created.localId);
+  if (created) enterQuestion(created.localId);
 }
 
 // ---------- 保存/发布(带缺项定位) ----------
@@ -305,6 +312,39 @@ function isCorrectOption(question: EditableQuestion, key: string) {
 
 // ---------- 题干配图 ----------
 
+/** 实战综合题的素材:选好就传(图/视频/音频)。 */
+function onMaterialPick(question: EditableQuestion, event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (file) {
+    void edit.uploadMaterial(question, file);
+  }
+}
+
+/** 素材一份一个编号(@视频1、@图片1……),考生照这个叫。 */
+function materialRows(question: EditableQuestion) {
+  const labels = materialLabels(question.stemImages);
+  return question.stemImages.map((item, index) => ({
+    ...item,
+    kind: item.kind ?? "image",
+    label: labels[index]
+  }));
+}
+
+/** 总览上不放视频:只说有几份什么。 */
+function materialSummary(question: EditableQuestion) {
+  const count = { video: 0, image: 0, audio: 0 };
+  for (const item of question.stemImages) count[item.kind ?? "image"] += 1;
+  return (["video", "image", "audio"] as const)
+    .filter(kind => count[kind])
+    .map(kind => `${kindWord(kind)} ${count[kind]}`)
+    .join(" · ");
+}
+
+const ComprehensiveStemHint =
+  "剧情：这段戏讲什么——谁、在哪、发生了什么、最后怎样。\n要求：写一条多少秒左右的提示词、几个镜头、照三栏格式写；拿它去即梦出片，把成片传上来。\n评分要点：提示词格式、镜头设计、成片效果各占多少分……";
+
 function onStemImagePick(question: EditableQuestion, event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -324,6 +364,15 @@ const typeChoices: ExamQuestionType[] = [
   "essay",
   "practical"
 ];
+
+/** 实战综合卷里只这一道题、不能再加题;空卷还能直接改成实战综合卷。 */
+const addChoices = computed<ExamQuestionType[]>(() =>
+  edit.isComprehensivePaper.value
+    ? []
+    : questions.value.length === 0
+      ? [...typeChoices, "comprehensive"]
+      : typeChoices
+);
 
 const groupDrawerVisible = ref(false);
 const groupEditor = ref({ id: "", title: "", caseText: "" });
@@ -579,7 +628,24 @@ onBeforeRouteLeave(async () => {
                   {{ question.stem.trim() || "(题干未填)" }}
                 </span>
 
-                <span v-if="question.stemImages.length" class="pe-ov-images">
+                <span
+                  v-if="question.type === 'comprehensive'"
+                  class="pe-ov-lines"
+                >
+                  <span class="pe-ov-line">
+                    <span class="pe-ov-line-label">素材</span>
+                    <span
+                      class="pe-ov-line-value"
+                      :class="{ 'is-empty': !question.stemImages.length }"
+                    >
+                      {{ materialSummary(question) || "(没放素材)" }}
+                    </span>
+                  </span>
+                </span>
+                <span
+                  v-else-if="question.stemImages.length"
+                  class="pe-ov-images"
+                >
                   <img
                     v-for="image in question.stemImages"
                     :key="image.url"
@@ -666,7 +732,9 @@ onBeforeRouteLeave(async () => {
                     <span class="pe-ov-line-label">
                       {{
                         question.type === "practical" ? "评分标准" : "参考答案"
-                      }}
+                      }}<template v-if="question.type === 'comprehensive'"
+                        >(参考提示词或评分细则)</template
+                      >
                     </span>
                     <span
                       class="pe-ov-line-value is-clamp"
@@ -693,18 +761,28 @@ onBeforeRouteLeave(async () => {
           </ol>
 
           <!-- 加题:选题型即入席 -->
-          <div v-if="!readonly" class="pe-add-row">
+          <div v-if="!readonly && addChoices.length" class="pe-add-row">
             <span class="pe-add-label">加一题,直接开写:</span>
             <button
-              v-for="type in typeChoices"
+              v-for="type in addChoices"
               :key="type"
               class="exam-btn is-ghost is-small"
               type="button"
+              :title="
+                type === 'comprehensive'
+                  ? '实战综合题:一张卷只放这一道(剧情+素材,考生分块写提示词、传成片)'
+                  : undefined
+              "
               @click="addAndEdit(type)"
             >
               {{ ExamTypeLabels[type] }}
             </button>
           </div>
+          <p v-else-if="!readonly && edit.isComprehensivePaper.value" class="pe-add-row">
+            <span class="pe-add-label"
+              >实战综合卷:一张卷只放这一道题,考生分块写提示词、再传成片视频。</span
+            >
+          </p>
         </template>
 
         <!-- ===== 专注编辑:卷面信息 ===== -->
@@ -886,7 +964,7 @@ onBeforeRouteLeave(async () => {
                   编辑大题
                 </button>
                 <button
-                  v-if="!focusQuestion.group"
+                  v-if="!focusQuestion.group && focusQuestion.type !== 'comprehensive'"
                   class="exam-link"
                   type="button"
                   @click="createGroup(focusQuestion)"
@@ -895,7 +973,9 @@ onBeforeRouteLeave(async () => {
                 </button>
                 <button
                   v-if="
-                    !focusQuestion.group && questions[focusIndex - 1]?.group
+                    !focusQuestion.group &&
+                    focusQuestion.type !== 'comprehensive' &&
+                    questions[focusIndex - 1]?.group
                   "
                   class="exam-link"
                   type="button"
@@ -939,21 +1019,109 @@ onBeforeRouteLeave(async () => {
             </p>
 
             <label class="pe-caption" :for="`pe-stem-${focusQuestion.localId}`"
-              >题干 *</label
+              >{{ focusQuestion.type === "comprehensive" ? "剧情和要求 *" : "题干 *" }}
+              <span
+                v-if="focusQuestion.type === 'comprehensive'"
+                class="pe-caption-note"
+                >考生答题时一直摆在左边;评分要点写在这里,考生也看得到</span
+              ></label
             >
             <textarea
               :id="`pe-stem-${focusQuestion.localId}`"
               v-model="focusQuestion.stem"
               v-grow
               class="pe-stem-input"
-              rows="2"
+              :rows="focusQuestion.type === 'comprehensive' ? 6 : 2"
               :disabled="readonly"
-              placeholder="在此写题干…"
+              :placeholder="
+                focusQuestion.type === 'comprehensive'
+                  ? ComprehensiveStemHint
+                  : '在此写题干…'
+              "
               @input="edit.markDirty()"
             />
 
+            <!-- 实战综合题的素材:图片、视频、音频,一份一个编号(≤9 份) -->
+            <div v-if="focusQuestion.type === 'comprehensive'" class="pe-materials">
+              <div class="pe-caption">
+                素材
+                <span class="pe-caption-note"
+                  >视频 100MB、音频 30MB、图片 10MB 以内;考生照编号(@视频1、@图片1……)写参考素材职责,顺序就是编号</span
+                >
+              </div>
+              <ul v-if="focusQuestion.stemImages.length" class="pe-material-list">
+                <li
+                  v-for="(item, index) in materialRows(focusQuestion)"
+                  :key="item.url"
+                  class="pe-material"
+                >
+                  <span class="pe-material-label exam-mono">{{ item.label }}</span>
+                  <video
+                    v-if="item.kind === 'video'"
+                    :src="item.url"
+                    controls
+                    preload="metadata"
+                  />
+                  <audio
+                    v-else-if="item.kind === 'audio'"
+                    :src="item.url"
+                    controls
+                    preload="metadata"
+                  />
+                  <a v-else :href="item.url" target="_blank" rel="noopener">
+                    <img :src="item.url" :alt="item.name || item.label" loading="lazy" />
+                  </a>
+                  <span class="pe-material-name">{{ item.name || item.label }}</span>
+                  <span v-if="!readonly" class="pe-material-tools">
+                    <button
+                      class="exam-link"
+                      type="button"
+                      :disabled="index === 0"
+                      @click="edit.moveMaterial(focusQuestion, item.url)"
+                    >
+                      前移
+                    </button>
+                    <button
+                      class="exam-link"
+                      type="button"
+                      @click="edit.removeStemImage(focusQuestion, item.url)"
+                    >
+                      移除
+                    </button>
+                  </span>
+                </li>
+              </ul>
+              <div v-if="edit.materialUpload.value" class="pe-material-progress" role="status">
+                正在上传 {{ edit.materialUpload.value.name }} ·
+                {{ formatBytes(edit.materialUpload.value.sent) }} /
+                {{ formatBytes(edit.materialUpload.value.total) }}
+                <span class="pe-material-bar"
+                  ><i
+                    :style="{
+                      width: `${Math.round(
+                        (edit.materialUpload.value.sent /
+                          Math.max(1, edit.materialUpload.value.total)) *
+                          100
+                      )}%`
+                    }"
+                /></span>
+              </div>
+              <label
+                v-else-if="!readonly && focusQuestion.stemImages.length < MaxMaterials"
+                class="pe-image-add pe-material-add"
+              >
+                <input
+                  type="file"
+                  :accept="MaterialAccept"
+                  class="pe-image-input"
+                  @change="onMaterialPick(focusQuestion, $event)"
+                />
+                <span>＋ 添加素材(图片 / 视频 / 音频)</span>
+              </label>
+            </div>
+
             <!-- 题干配图(全题型可配,≤4 张) -->
-            <div class="pe-images">
+            <div v-else class="pe-images">
               <figure
                 v-for="image in focusQuestion.stemImages"
                 :key="image.url"
@@ -1138,7 +1306,7 @@ onBeforeRouteLeave(async () => {
               </div>
             </template>
 
-            <!-- 简答参考答案 / 实操评分标准 -->
+            <!-- 简答参考答案 / 实操评分标准 / 实战综合参考答案 -->
             <template v-else>
               <label
                 class="pe-caption"
@@ -1147,13 +1315,17 @@ onBeforeRouteLeave(async () => {
                 {{
                   focusQuestion.type === "practical"
                     ? "评分标准 *"
-                    : "参考答案 *"
+                    : focusQuestion.type === "comprehensive"
+                      ? "参考答案 *(参考提示词或评分细则)"
+                      : "参考答案 *"
                 }}
                 <span class="pe-caption-note">
                   {{
                     focusQuestion.type === "practical"
                       ? "考生按题干上传图片,AI 拉图对照此标准评分;复盘可见"
-                      : "AI 判分依据;考生复盘可见"
+                      : focusQuestion.type === "comprehensive"
+                        ? "阅卷人阅卷时就看得到;考生交卷后(或你公布答案后)复盘可见"
+                        : "AI 判分依据;考生复盘可见"
                   }}
                 </span>
               </label>
@@ -1162,12 +1334,14 @@ onBeforeRouteLeave(async () => {
                 v-model="focusQuestion.essayReference"
                 v-grow
                 class="pe-textarea"
-                rows="3"
+                :rows="focusQuestion.type === 'comprehensive' ? 6 : 3"
                 :disabled="readonly"
                 :placeholder="
                   focusQuestion.type === 'practical'
                     ? '写下评分标准:满分条件、扣分点…'
-                    : '写下参考答案:AI 按它判分…'
+                    : focusQuestion.type === 'comprehensive'
+                      ? '可以贴一份参考提示词(照三栏格式),也可以写评分细则:每块看什么、扣分点…'
+                      : '写下参考答案:AI 按它判分…'
                 "
                 @input="edit.markDirty()"
               />
@@ -1286,11 +1460,11 @@ onBeforeRouteLeave(async () => {
           </div>
 
           <!-- 加题常驻桌沿:长卷不必滚到卷末【sol 必改#3】 -->
-          <div v-if="!readonly" class="pe-rail-add">
+          <div v-if="!readonly && addChoices.length" class="pe-rail-add">
             <span class="pe-rail-add-label">＋ 加一题,直接开写</span>
             <div class="pe-rail-add-grid">
               <button
-                v-for="type in typeChoices"
+                v-for="type in addChoices"
                 :key="type"
                 type="button"
                 class="pe-rail-add-btn"

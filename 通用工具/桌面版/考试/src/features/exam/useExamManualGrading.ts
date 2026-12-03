@@ -87,9 +87,9 @@ function persistDraft(
 
 /**
  * 人工阅卷页请求预算：
- * - 盲评首次进入=工作台 1 GET；
- * - 已提交复核进入=工作台 1 + 参考信息 1 GET；
- * - 首次提交=PUT 1 + 解锁后参考信息 GET 1；
+ * - 进入（首次阅卷、复核都一样）=工作台 1 + 评分标准和答案 1 GET；
+ *   2026-12-02 用户裁决：阅卷时就看得到评分标准、答案和 AI 的分数、理由，不再先盲评；
+ * - 首次提交=PUT 1；
  * - 复核保存=PUT 1。草稿仅写 localStorage，不产生 HTTP。
  * - 逐题切换=0 HTTP：整卷题目与作答由同一个工作台聚合 GET 一次拿齐，
  *   切题只移动本地游标，不按题请求（禁 N+1）。
@@ -281,6 +281,18 @@ export function useExamManualGrading() {
     hydrated.value = true;
   }
 
+  /** 评分标准和答案（连 AI 的分数、理由）：没取到不挡阅卷，提醒一句 */
+  async function loadReferences(id: string) {
+    try {
+      return await getManualGradingReferences(id);
+    } catch (error) {
+      message(`评分标准和答案没取到：${getExamErrorMessage(error)}`, {
+        type: "warning"
+      });
+      return null;
+    }
+  }
+
   async function load() {
     if (!sheetId.value) {
       errorText.value = "缺少答卷编号，请从成绩总览重新进入。";
@@ -300,8 +312,8 @@ export function useExamManualGrading() {
       }
       workspace.value = current;
       hydrateGrades(current);
-      if (current.referencesUnlocked && current.requiresManualGrading) {
-        references.value = await getManualGradingReferences(current.sheetId);
+      if (current.requiresManualGrading) {
+        references.value = await loadReferences(current.sheetId);
       }
     } catch (error) {
       errorText.value = getExamErrorMessage(error);
@@ -330,13 +342,14 @@ export function useExamManualGrading() {
     const current = workspace.value;
     if (!current || saving.value || !isComplete.value) return;
 
-    if (!current.referencesUnlocked) {
+    const isFirstSubmit = !current.referencesUnlocked;
+    if (isFirstSubmit) {
       try {
         await ElMessageBox.confirm(
-          "提交后会解锁参考答案、解析和 AI 评分。请确认整卷主观题的人工得分都已给定（人工批语选填，可以留白）。",
+          "请确认整卷主观题的人工得分都已给定（人工批语选填，可以留白）。提交后分数就记上，之后还能改。",
           "提交人工阅卷？",
           {
-            confirmButtonText: "提交并解锁解析",
+            confirmButtonText: "提交",
             cancelButtonText: "继续检查",
             type: "warning"
           }
@@ -357,7 +370,6 @@ export function useExamManualGrading() {
           comment: grades.value[item.questionId].comment.trim()
         }))
       );
-      const wasBlind = !current.referencesUnlocked;
       Object.assign(current, {
         referencesUnlocked: true,
         revision: result.revision,
@@ -373,15 +385,12 @@ export function useExamManualGrading() {
           draftKey(current.viewerUsername, current.sheetId)
         );
       }
-      if (wasBlind) {
-        references.value = await getManualGradingReferences(current.sheetId);
-        message("人工阅卷已提交，参考答案与解析已解锁", {
-          type: "success"
-        });
-      } else {
-        if (references.value) references.value.revision = result.revision;
-        message("人工评分已更新", { type: "success" });
-      }
+      // 进页面时就取过评分标准和答案；那回没取到的，这回补一次
+      if (references.value) references.value.revision = result.revision;
+      else references.value = await loadReferences(current.sheetId);
+      message(isFirstSubmit ? "人工阅卷已提交" : "人工评分已更新", {
+        type: "success"
+      });
     } catch (error) {
       if (getExamErrorKind(error) === ExamErrorKinds.ManualGradingConflict) {
         try {
@@ -406,8 +415,8 @@ export function useExamManualGrading() {
           ) {
             throw new Error("人工阅卷题目集合已变化");
           }
-          const latestReferences = latest.referencesUnlocked
-            ? await getManualGradingReferences(latest.sheetId)
+          const latestReferences = latest.requiresManualGrading
+            ? await loadReferences(latest.sheetId)
             : null;
           workspace.value = latest;
           references.value = latestReferences;

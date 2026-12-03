@@ -122,15 +122,21 @@ export function useExamPapers() {
     }
   }
 
-  async function createPaper() {
+  /** kind=comprehensive:实战综合卷(一张卷只放一道实战综合题,进出题页时那道题已摆好)。 */
+  async function createPaper(kind: "normal" | "comprehensive" = "normal") {
+    const comprehensive = kind === "comprehensive";
     try {
       const { value } = await ElMessageBox.prompt(
-        "先起一个卷名；创建后会直接进入「卷面信息」，先设置考试时长与规则。",
-        "新建试卷",
+        comprehensive
+          ? "实战综合卷只放一道题:给一段剧情和素材(视频、图片、音频),考生照三栏提示词格式分块写提示词,再传照它出的成片视频。先起一个卷名;创建后先设考试时长与规则,再写剧情、传素材。"
+          : "先起一个卷名；创建后会直接进入「卷面信息」，先设置考试时长与规则。",
+        comprehensive ? "新建实战综合卷" : "新建试卷",
         {
           confirmButtonText: "创建并出题",
           cancelButtonText: "取消",
-          inputPlaceholder: "例如:第 3 期剪辑基础考核",
+          inputPlaceholder: comprehensive
+            ? "例如:实战综合 · 瞭望楼挥旗(15 秒)"
+            : "例如:第 3 期剪辑基础考核",
           inputValidator: input => (input?.trim() ? true : "试卷标题不能为空")
         }
       );

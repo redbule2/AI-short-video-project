@@ -3,11 +3,13 @@ import { useRoute, useRouter } from "vue-router";
 import { ElMessageBox } from "element-plus";
 import { useDebounceFn, useIntervalFn } from "@vueuse/core";
 import {
+  type ComprehensivePrompt,
   type ExamAnswerFile,
   type ExamAnswerValue,
   type ExamPauseStateResult,
   type TakingPaperDto,
   type TakingQuestionDto,
+  ExamApiError,
   ExamErrorKinds,
   getExamErrorKind,
   getExamErrorMessage,
@@ -16,8 +18,16 @@ import {
   resumeExam,
   saveExamAnswers,
   submitExam,
-  uploadExamAnswerImage
+  uploadExamAnswerImage,
+  uploadExamAnswerMediaChunk
 } from "@/api/exam";
+import {
+  checkMediaFile,
+  composePromptText,
+  isComprehensiveAnswered,
+  missingSections,
+  uploadInChunks
+} from "@/features/exam/comprehensive";
 import {
   examTakingBucketKey,
   useExamTakingStoreHook
@@ -39,7 +49,7 @@ function sanitizeAnswers(
   for (const [questionId, raw] of Object.entries(source ?? {})) {
     if (!raw || typeof raw !== "object") continue;
     const value = { ...raw } as Record<string, unknown>;
-    for (const key of ["answer", "answers", "text", "reference", "files"]) {
+    for (const key of ["answer", "answers", "text", "reference", "files", "prompt"]) {
       if (value[key] === null) delete value[key];
     }
     if (Array.isArray(value.files)) {
@@ -138,6 +148,8 @@ export function useExamTaking() {
         return Boolean(value.text?.trim());
       case "practical":
         return (value.files?.length ?? 0) > 0 || Boolean(value.text?.trim());
+      case "comprehensive":
+        return isComprehensiveAnswered(value);
       default:
         return false;
     }
@@ -377,6 +389,91 @@ export function useExamTaking() {
     );
   }
 
+  // ---------- 实战综合题:分块写提示词 + 传成片视频(2026-12-03) ----------
+
+  /** 整张卷就这一道实战综合题时,答题页换成它自己的卷面(左看题和素材、右分块写、最后传成片)。 */
+  const comprehensiveQuestion = computed<TakingQuestionDto | null>(() =>
+    questions.value.length === 1 && questions.value[0].type === "comprehensive"
+      ? questions.value[0]
+      : null
+  );
+
+  /**
+   * 改了哪一块就整份换掉(拼好的整段一并带上,服务端照 prompt 重拼、以它的为准)。
+   * 全空也留着(加了几镜还没写字,卡片不能一下子没了);算不算答由 isAnswered 看字。
+   */
+  function setComprehensivePrompt(questionId: string, prompt: ComprehensivePrompt) {
+    const existing = answers.value[questionId];
+    setAnswer(questionId, {
+      prompt,
+      text: composePromptText(prompt),
+      ...(existing?.files?.length ? { files: existing.files } : {})
+    });
+  }
+
+  /** 正在传的成片:文件名、已传、总共(字节);没在传是 null。 */
+  const videoUpload = ref<{ name: string; sent: number; total: number } | null>(null);
+  let videoCancelled = false;
+
+  /**
+   * 传成片视频:先在本机核种类和大小,再一块 2MB 顺序传(断网的块自动重试两回),
+   * 传完写进作答(换掉原来那条)并自动保存。传的时候算「上传中」,暂停、交卷都等它。
+   */
+  async function uploadComprehensiveVideo(questionId: string, file: File) {
+    if (videoUpload.value || paused.value) return;
+    const problem = checkMediaFile(file, ["video"]);
+    if (problem) {
+      message(problem, { type: "warning" });
+      return;
+    }
+    videoCancelled = false;
+    videoUpload.value = { name: file.name, sent: 0, total: file.size };
+    uploadingCount.value += 1;
+    try {
+      const result = await uploadInChunks(
+        file,
+        (chunk, part) => uploadExamAnswerMediaChunk(sheetId.value, chunk, part),
+        error => error instanceof ExamApiError,
+        (sent, total) => {
+          if (videoUpload.value) videoUpload.value = { ...videoUpload.value, sent, total };
+        },
+        () => videoCancelled
+      );
+      const existing = answers.value[questionId];
+      setAnswer(questionId, {
+        ...existing,
+        files: [{ url: result.url!, name: result.name || file.name, kind: "video" }]
+      });
+      message("成片视频传好了", { type: "success" });
+    } catch (error) {
+      const kind = getExamErrorKind(error);
+      if (videoCancelled) {
+        message("已取消上传", { type: "info" });
+      } else if (kind === ExamErrorKinds.SheetNotActive) {
+        await handleClosed("考试已结束,视频没传上。");
+      } else if (kind === ExamErrorKinds.PaperClosed) {
+        await handlePaperClosed(error);
+      } else {
+        message(getExamErrorMessage(error), { type: "error", duration: 6000 });
+      }
+    } finally {
+      uploadingCount.value -= 1;
+      videoUpload.value = null;
+    }
+  }
+
+  function cancelComprehensiveVideo() {
+    videoCancelled = true;
+  }
+
+  function removeComprehensiveVideo(questionId: string) {
+    const existing = answers.value[questionId];
+    if (!existing) return;
+    const rest: ExamAnswerValue = { ...existing };
+    delete rest.files;
+    setAnswer(questionId, rest);
+  }
+
   // ---------- 计时 v2:暂停 / 恢复 ----------
 
   /** 应用服务端下发的暂停态(单一时钟:endTime 带漂移校正落到本地)。 */
@@ -398,7 +495,7 @@ export function useExamTaking() {
       return;
     // 上传完成屏障:图片在飞时暂停,写入会被"已暂停"拒收【sol 必改#1】
     if (uploadingCount.value > 0) {
-      message("图片还在上传,传完再暂停(或先移除该图)。", { type: "warning" });
+      message("文件还在上传,传完再暂停(或先取消上传)。", { type: "warning" });
       return;
     }
     pausing.value = true;
@@ -789,7 +886,11 @@ export function useExamTaking() {
     if (submitting.value || !paper.value) return;
     // 上传完成屏障:图片还在传就交卷,答案会缺图【gpt-5.6-sol 必改#4】
     if (uploadingCount.value > 0) {
-      message("图片还在上传,传完再交卷(或先移除该图)。", { type: "warning" });
+      message("文件还在上传,传完再交卷(或先取消上传)。", { type: "warning" });
+      return;
+    }
+    if (comprehensiveQuestion.value) {
+      confirmSubmitComprehensive(comprehensiveQuestion.value.questionId);
       return;
     }
     const unanswered = unansweredCount.value;
@@ -804,6 +905,25 @@ export function useExamTaking() {
       confirmButtonText: "确认交卷",
       cancelButtonText: "返回检查",
       type: unanswered > 0 ? "warning" : "info",
+      autofocus: false
+    })
+      .then(() => doSubmit())
+      .catch(() => undefined);
+  }
+
+  /** 实战综合卷交卷前:说清还有哪几块没写、成片传没传。 */
+  function confirmSubmitComprehensive(questionId: string) {
+    const value = answers.value[questionId];
+    const missing = missingSections(value?.prompt);
+    const noVideo = !value?.files?.length;
+    const parts = [
+      missing.length ? `还没写:${missing.join("、")}` : "提示词各块都写了",
+      noVideo ? "成片视频还没传" : "成片视频已传"
+    ];
+    void ElMessageBox.confirm(`${parts.join(";")}。交卷后不能再修改。`, "确认交卷?", {
+      confirmButtonText: "确认交卷",
+      cancelButtonText: "返回检查",
+      type: missing.length || noVideo ? "warning" : "info",
       autofocus: false
     })
       .then(() => doSubmit())
@@ -901,6 +1021,12 @@ export function useExamTaking() {
     isAnswered,
     setAnswer,
     uploadingCount,
+    comprehensiveQuestion,
+    setComprehensivePrompt,
+    videoUpload,
+    uploadComprehensiveVideo,
+    cancelComprehensiveVideo,
+    removeComprehensiveVideo,
     uploadPracticalFile,
     removePracticalFile,
     setPracticalText,

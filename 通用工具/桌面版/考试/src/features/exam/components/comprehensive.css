@@ -1,0 +1,548 @@
+/* 这里新写的（2026-12-03）：实战综合题的几个零件共用的样子（看题和素材、分块写提示词、传成片、只读看答卷）。
+   颜色只用考试页的变量（exam-shared.css / 皮肤.css），四套皮肤跟着换。类名一律 cz- 开头。 */
+
+/* ---------- 题目和素材 ---------- */
+.cz-task {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.cz-task-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.cz-task-title {
+  margin: 0;
+  font-family: var(--exam-serif);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cz-task-stem {
+  margin: 0;
+  font-family: var(--exam-serif);
+  font-size: 15.5px;
+  line-height: 1.85;
+  color: var(--ink-body);
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.cz-materials {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cz-materials-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+  font-size: 13px;
+  color: var(--graphite);
+}
+
+.cz-materials-head strong {
+  font-family: var(--exam-serif);
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.cz-material {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 10px;
+  background: var(--field);
+  border: 1px solid var(--field-edge);
+  border-radius: 6px;
+}
+
+.cz-material-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--graphite);
+}
+
+.cz-material-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cz-material video,
+.cz-answer-video video,
+.cz-video-box video {
+  display: block;
+  width: 100%;
+  max-height: 46vh;
+  background: var(--shade);
+  border-radius: 4px;
+}
+
+.cz-material audio {
+  width: 100%;
+}
+
+.cz-material img {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  margin: 0 auto;
+  border-radius: 4px;
+  object-fit: contain;
+}
+
+.cz-material-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+/* 素材编号小签：点了复制，写进参考素材职责 */
+.cz-tag {
+  flex: none;
+  padding: 1px 8px;
+  font-family: var(--exam-mono);
+  font-size: 12px;
+  color: var(--azure);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--azure);
+  border-radius: 10px;
+}
+
+.cz-tag:hover {
+  color: var(--on-accent);
+  background: var(--azure);
+}
+
+.cz-link {
+  flex: none;
+  font-size: 12.5px;
+  color: var(--azure);
+  text-decoration: none;
+}
+
+.cz-link:hover {
+  text-decoration: underline;
+}
+
+/* ---------- 分块写提示词 ---------- */
+.cz-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.cz-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-items: center;
+}
+
+.cz-tools-count {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--graphite);
+}
+
+.cz-insert {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 12.5px;
+  color: var(--graphite);
+}
+
+.cz-block {
+  scroll-margin-top: 120px;
+  padding: 14px 16px 12px;
+  background: var(--white);
+  border: 1px solid var(--paper-edge);
+  border-radius: 8px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cz-block:focus-within {
+  border-color: var(--azure);
+  box-shadow: 0 0 0 3px rgb(from var(--azure) r g b / 12%);
+}
+
+.cz-block-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin-bottom: 8px;
+}
+
+.cz-block-no {
+  flex: none;
+  font-family: var(--exam-serif);
+  font-size: 13px;
+  color: var(--vermilion);
+}
+
+.cz-block-title {
+  margin: 0;
+  font-family: var(--exam-serif);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cz-block-optional {
+  font-size: 12px;
+  color: var(--graphite);
+}
+
+.cz-block-count {
+  margin-left: auto;
+  font-family: var(--exam-mono);
+  font-size: 12px;
+  color: var(--graphite);
+}
+
+.cz-block-count.is-full {
+  color: var(--vermilion);
+}
+
+.cz-text {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(var(--rows, 2) * 1.75em + 16px);
+  max-height: 60vh;
+  padding: 8px 10px;
+  font-family: var(--exam-serif);
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--ink);
+  caret-color: var(--azure);
+  resize: vertical;
+  field-sizing: content;
+  background: var(--field);
+  border: 1px solid var(--field-edge);
+  border-radius: 5px;
+}
+
+.cz-text:focus {
+  outline: none;
+  background: var(--white);
+  border-color: var(--azure);
+}
+
+.cz-text::placeholder {
+  font-family: var(--exam-sans);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--graphite);
+  opacity: 0.85;
+}
+
+.cz-text:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+/* 事件脚本：一镜一张小卡，三栏上下排 */
+.cz-shots {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cz-shot {
+  padding: 10px 12px;
+  background: var(--paper-2);
+  border: 1px solid var(--field-edge);
+  border-left: 3px solid var(--azure);
+  border-radius: 6px;
+}
+
+.cz-shot:focus-within {
+  border-left-color: var(--vermilion);
+}
+
+.cz-shot-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.cz-shot-no {
+  font-family: var(--exam-serif);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cz-shot-tools {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.cz-icon-btn {
+  padding: 2px 8px;
+  font-size: 12.5px;
+  color: var(--graphite);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+
+.cz-icon-btn:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--field-edge);
+}
+
+.cz-icon-btn.is-danger:hover:not(:disabled) {
+  color: var(--vermilion);
+  border-color: var(--vermilion);
+}
+
+.cz-icon-btn:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.cz-field {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  margin-top: 6px;
+}
+
+.cz-field-label {
+  padding-top: 9px;
+  font-size: 13px;
+  color: var(--ink-body);
+  text-align: right;
+}
+
+.cz-add-shot {
+  align-self: flex-start;
+}
+
+.cz-sound-note {
+  margin-top: 10px;
+}
+
+/* ---------- 成片视频 ---------- */
+.cz-video-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cz-drop {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-height: 150px;
+  padding: 18px;
+  color: var(--ink-body);
+  text-align: center;
+  cursor: pointer;
+  background: var(--field);
+  border: 2px dashed var(--field-edge);
+  border-radius: 8px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.cz-drop:hover,
+.cz-drop.is-over {
+  background: var(--white);
+  border-color: var(--azure);
+}
+
+.cz-drop.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.cz-drop-icon {
+  font-size: 26px;
+  color: var(--azure);
+}
+
+.cz-drop-hint {
+  font-size: 12.5px;
+  color: var(--graphite);
+}
+
+.cz-file-input {
+  display: none;
+}
+
+.cz-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  background: var(--field);
+  border: 1px solid var(--field-edge);
+  border-radius: 8px;
+}
+
+.cz-progress-line {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.cz-progress-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cz-bar {
+  height: 8px;
+  overflow: hidden;
+  background: var(--rule);
+  border-radius: 4px;
+}
+
+.cz-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--azure);
+  border-radius: 4px;
+  transition: width 0.25s ease;
+}
+
+.cz-video-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--graphite);
+}
+
+.cz-video-meta .cz-ok {
+  color: var(--jade);
+}
+
+/* ---------- 只读看答卷 ---------- */
+.cz-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cz-answer-section {
+  padding: 10px 12px;
+  background: var(--field);
+  border: 1px solid var(--field-edge);
+  border-radius: 6px;
+}
+
+.cz-answer-section h4 {
+  margin: 0 0 4px;
+  font-family: var(--exam-serif);
+  font-size: 14.5px;
+  color: var(--ink);
+}
+
+.cz-answer-text {
+  margin: 0;
+  font-family: var(--exam-serif);
+  font-size: 14.5px;
+  line-height: 1.8;
+  color: var(--ink-body);
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.cz-answer-shots {
+  width: 100%;
+  font-size: 14px;
+  line-height: 1.7;
+  border-collapse: collapse;
+}
+
+.cz-answer-shots th,
+.cz-answer-shots td {
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+  white-space: pre-wrap;
+  border-bottom: 1px solid var(--rule);
+}
+
+.cz-answer-shots th {
+  font-weight: 600;
+  color: var(--graphite);
+}
+
+.cz-answer-shots td:first-child {
+  font-family: var(--exam-serif);
+  white-space: nowrap;
+}
+
+.cz-answer-empty {
+  color: var(--graphite);
+}
+
+.cz-answer-video {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+@media (width <= 640px) {
+  .cz-field {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .cz-field-label {
+    padding-top: 0;
+    text-align: left;
+  }
+}
+
+/* 阅卷页：题目素材的片子矮一点，先看到考生的作答 */
+.mg-question .cz-material video {
+  max-height: 30vh;
+}
+
+/* 「粘贴整段，自动分块」的大框（弹在页面外面，只管大小，颜色跟 Element Plus 的皮肤走） */
+.el-message-box.cz-paste-box {
+  width: min(760px, 92vw);
+  max-width: none;
+}
+
+.el-message-box.cz-paste-box textarea {
+  min-height: 46vh;
+  font-size: 14px;
+  line-height: 1.7;
+}

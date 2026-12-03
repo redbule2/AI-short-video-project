@@ -7,13 +7,20 @@ import {
   type ExamQuestionGroupDto,
   type ExamQuestionInput,
   type ExamQuestionType,
+  ExamApiError,
   getExamErrorMessage,
   getExamPaperDetail,
   revertExamPaper,
   saveExamQuestions,
   updateExamPaperMeta,
-  uploadExamStemImage
+  uploadExamStemImage,
+  uploadExamStemMediaChunk
 } from "@/api/exam";
+import {
+  MaxMaterials,
+  checkMediaFile,
+  uploadInChunks
+} from "@/features/exam/comprehensive";
 import { message } from "@/utils/message";
 
 /** 出题工作台的本地可编辑题目形态。 */
@@ -61,6 +68,8 @@ export function questionIssues(question: EditableQuestion): string[] {
     if (!question.essayReference.trim()) issues.push("参考答案");
   } else if (question.type === "practical") {
     if (!question.essayReference.trim()) issues.push("评分标准");
+  } else if (question.type === "comprehensive") {
+    if (!question.essayReference.trim()) issues.push("参考答案");
   }
   if (!question.analysis.trim()) issues.push("解析");
   if (!question.score || question.score <= 0) issues.push("分值");
@@ -90,11 +99,13 @@ function emptyQuestion(type: ExamQuestionType): EditableQuestion {
     essayReference: "",
     analysis: "",
     score:
-      type === "essay" || type === "practical"
-        ? 20
-        : type === "fillBlank"
-          ? 10
-          : 5,
+      type === "comprehensive"
+        ? 100
+        : type === "essay" || type === "practical"
+          ? 20
+          : type === "fillBlank"
+            ? 10
+            : 5,
     group: null
   };
 }
@@ -178,7 +189,9 @@ export function useExamPaperEdit() {
         // essay 与 practical 同用 reference 字段承载(参考答案/评分标准)——
         // 两个题型都要回填,否则实操题重载后评分标准丢失【gpt-5.6-sol 必改#3】
         essayReference:
-          question.type === "essay" || question.type === "practical"
+          question.type === "essay" ||
+          question.type === "practical" ||
+          question.type === "comprehensive"
             ? (question.answer?.reference ?? "")
             : "",
         analysis: question.analysis,
@@ -187,6 +200,15 @@ export function useExamPaperEdit() {
       }));
       dirty.value = false;
       notFound.value = false;
+      // 「新建实战综合卷」进来的空草稿:那一道题先摆好(一卷一题,省得人再去点)
+      if (
+        String(route.query.kind ?? "") === "comprehensive" &&
+        !readonly.value &&
+        questions.value.length === 0
+      ) {
+        questions.value = [emptyQuestion("comprehensive")];
+        dirty.value = true;
+      }
     } catch (error) {
       message(getExamErrorMessage(error), { type: "error" });
     } finally {
@@ -194,7 +216,25 @@ export function useExamPaperEdit() {
     }
   }
 
-  function addQuestion(type: ExamQuestionType): EditableQuestion {
+  /** 这张卷是不是实战综合卷(里面那道题是实战综合题;一卷只放这一道)。 */
+  const isComprehensivePaper = computed(() =>
+    questions.value.some(question => question.type === "comprehensive")
+  );
+
+  function addQuestion(type: ExamQuestionType): EditableQuestion | null {
+    if (type === "comprehensive" && questions.value.length > 0) {
+      message(
+        "实战综合题一张卷只放这一道:这张卷已经有题了,请回试卷管理点「新建实战综合卷」。",
+        { type: "warning", duration: 6000 }
+      );
+      return null;
+    }
+    if (type !== "comprehensive" && isComprehensivePaper.value) {
+      message("这是实战综合卷,只放一道实战综合题,不能再加别的题。", {
+        type: "warning"
+      });
+      return null;
+    }
     const created = emptyQuestion(type);
     questions.value = [...questions.value, created];
     markDirty();
@@ -415,6 +455,14 @@ export function useExamPaperEdit() {
           answer = { reference: question.essayReference.trim() };
           break;
         }
+        case "comprehensive": {
+          if (!question.essayReference.trim())
+            throw new Error(
+              `第 ${no} 题请填写参考答案(参考提示词或评分细则,阅卷时对照)。`
+            );
+          answer = { reference: question.essayReference.trim() };
+          break;
+        }
       }
       return {
         type: question.type,
@@ -455,6 +503,67 @@ export function useExamPaperEdit() {
     } finally {
       stemUploadingCount.value -= 1;
     }
+  }
+
+  // ---------- 实战综合题的素材(图/视频/音频,2026-12-03) ----------
+
+  /** 正在传的素材:文件名、已传、总共(字节);没在传是 null。一次传一个。 */
+  const materialUpload = ref<{ name: string; sent: number; total: number } | null>(
+    null
+  );
+
+  /**
+   * 选好文件先在本机核种类和大小,再一块 2MB 顺序传(断网的块自动重试两回);
+   * 传完加到素材末尾(编号按种类各自从 1 数,挪顺序编号跟着变)。上传中保存、发布都等它。
+   */
+  async function uploadMaterial(question: EditableQuestion, file: File) {
+    if (readonly.value || materialUpload.value) return;
+    if (question.stemImages.length >= MaxMaterials) {
+      message(`素材最多 ${MaxMaterials} 份。`, { type: "warning" });
+      return;
+    }
+    const problem = checkMediaFile(file, ["image", "video", "audio"]);
+    if (problem) {
+      message(problem, { type: "warning" });
+      return;
+    }
+    materialUpload.value = { name: file.name, sent: 0, total: file.size };
+    stemUploadingCount.value += 1;
+    try {
+      const result = await uploadInChunks(
+        file,
+        (chunk, part) => uploadExamStemMediaChunk(paperId.value, chunk, part),
+        error => error instanceof ExamApiError,
+        (sent, total) => {
+          if (materialUpload.value)
+            materialUpload.value = { ...materialUpload.value, sent, total };
+        }
+      );
+      question.stemImages = [
+        ...question.stemImages,
+        {
+          url: result.url!,
+          name: result.name || file.name,
+          kind: result.kind ?? undefined
+        }
+      ];
+      markDirty();
+    } catch (error) {
+      message(getExamErrorMessage(error), { type: "error", duration: 6000 });
+    } finally {
+      stemUploadingCount.value -= 1;
+      materialUpload.value = null;
+    }
+  }
+
+  /** 素材挪前一位(编号跟着顺序走:@视频1 是排在最前的那条视频)。 */
+  function moveMaterial(question: EditableQuestion, url: string) {
+    const index = question.stemImages.findIndex(item => item.url === url);
+    if (index <= 0) return;
+    const next = [...question.stemImages];
+    [next[index - 1], next[index]] = [next[index], next[index - 1]];
+    question.stemImages = next;
+    markDirty();
   }
 
   function removeStemImage(question: EditableQuestion, url: string) {
@@ -546,6 +655,10 @@ export function useExamPaperEdit() {
     removeBlank,
     stemUploadingCount,
     uploadStemImage,
+    isComprehensivePaper,
+    materialUpload,
+    uploadMaterial,
+    moveMaterial,
     removeStemImage,
     save,
     revert,

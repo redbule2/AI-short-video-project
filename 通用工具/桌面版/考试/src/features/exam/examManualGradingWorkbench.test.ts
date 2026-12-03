@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  *   - 完成口径只看「合法整数得分」，批语留白/纯空白不影响 isComplete；
  *   - 得分越界或非整数不算完成；
  *   - 逐题游标与评分草稿写入 localStorage，重开页面可恢复；
+ *   - 一进页面就拿评分标准和答案（连 AI 的分数、理由），没取到不挡阅卷（2026-12-02 盲评取消）；
  *   - 首次提交成功后清空草稿。
  * 请求条数预算在 examRequestBudget.test.ts（单源 quality/performance-budgets.json）。
  */
@@ -87,14 +88,31 @@ const httpRequest = vi.hoisted(() =>
       url === "/api/exam/manual-grading/sheets/s1/references" &&
       method === "get"
     ) {
+      // 老后台还在盲评：没交整卷人工分就拒
+      if (routeState.query.refs === "locked") {
+        return {
+          success: false,
+          message: "请先完成整卷主观题人工评分，再查看参考答案和解析。",
+          data: null
+        };
+      }
       return {
         success: true,
         message: "",
         data: {
           sheetId: "s1",
-          revision: 1,
+          revision: 0,
           aiTotalScore: 30,
-          items: []
+          items: [
+            {
+              questionId: "q1",
+              correctAnswer: { text: "由远到近属于景别变化" },
+              analysis: "看主体在画面里占多大。",
+              aiScore: 4,
+              aiGradedBy: "AI",
+              aiComment: "答对了景别变化，没说理由。"
+            }
+          ]
         }
       };
     }
@@ -275,7 +293,39 @@ describe("人工阅卷工作台 · 逐题与批语选填", () => {
     expect(second.completedCount.value).toBe(1);
   });
 
-  it("首次提交成功后清空本地草稿并解锁参考信息", async () => {
+  it("一进页面（还没打分）就拿到评分标准和答案，连 AI 的分数和理由", async () => {
+    const manual = await mountWorkbench();
+    await vi.waitFor(() => expect(manual.references.value).not.toBeNull());
+
+    expect(manual.isReviewStage.value).toBe(false);
+    expect(manual.errorText.value).toBe("");
+    expect(manual.currentReference.value).toMatchObject({
+      questionId: "q1",
+      analysis: "看主体在画面里占多大。",
+      aiScore: 4,
+      aiGradedBy: "AI",
+      aiComment: "答对了景别变化，没说理由。"
+    });
+    expect(manual.references.value?.aiTotalScore).toBe(30);
+  });
+
+  it("评分标准和答案没取到（老后台还在盲评）：照样能阅卷，提醒一句", async () => {
+    routeState.query = { sheetId: "s1", paperId: "p1", refs: "locked" };
+    const { message } = await import("@/utils/message");
+    vi.mocked(message).mockClear();
+    const manual = await mountWorkbench();
+    await vi.waitFor(() => expect(manual.loading.value).toBe(false));
+
+    expect(manual.errorText.value).toBe("");
+    expect(manual.workspace.value?.items).toHaveLength(3);
+    expect(manual.references.value).toBeNull();
+    expect(message).toHaveBeenCalledWith(
+      expect.stringContaining("评分标准和答案没取到"),
+      { type: "warning" }
+    );
+  });
+
+  it("首次提交成功后清空本地草稿、进复核阶段", async () => {
     const manual = await mountWorkbench();
     manual.setScore("q1", 5);
     manual.setScore("q2", 3);

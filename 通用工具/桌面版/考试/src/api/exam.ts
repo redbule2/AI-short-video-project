@@ -1,4 +1,5 @@
 import { http } from "@/utils/http";
+import { composePromptText, filledShotCount } from "@/features/exam/comprehensive";
 
 /**
  * 考试模块 API(docs\考试模块设计_2026-07-23.md §6)。
@@ -65,12 +66,36 @@ export type ExamQuestionType =
   | "judge"
   | "fillBlank"
   | "essay"
-  | "practical";
+  | "practical"
+  | "comprehensive";
 
-/** 实操题上传的答案图片。 */
+/** 素材种类(只有实战综合题的题目素材、成片视频带;没带 = 图片)。 */
+export type MediaKind = "image" | "video" | "audio";
+
+/** 实操题上传的答案图片;实战综合题的题目素材、成片视频也是这个样子,多带 kind。 */
 export interface ExamAnswerFile {
   url: string;
   name?: string;
+  kind?: MediaKind;
+}
+
+/** 实战综合题的一镜三栏。 */
+export interface ComprehensiveShot {
+  camera?: string;
+  picture?: string;
+  sound?: string;
+}
+
+/** 实战综合题分块写的提示词(拼成整段的规矩在 features/exam/comprehensive.ts)。 */
+export interface ComprehensivePrompt {
+  goal?: string;
+  refs?: string;
+  unused?: string;
+  basics?: string;
+  subjects?: string;
+  shots?: ComprehensiveShot[];
+  soundNote?: string;
+  keep?: string;
 }
 
 /** 逐题型作答/答案对象(§5 同构 schema)。 */
@@ -79,8 +104,10 @@ export interface ExamAnswerValue {
   answers?: string[];
   text?: string;
   reference?: string;
-  /** 实操题:上传图片列表(≤3 张,url 限本答卷上传目录)。 */
+  /** 实操题:上传图片列表(≤3 张,url 限本答卷上传目录);实战综合题:成片视频(≤1 条)。 */
   files?: ExamAnswerFile[];
+  /** 实战综合题:分块写的提示词(text 是服务端照它拼的整段)。 */
+  prompt?: ComprehensivePrompt;
 }
 
 export interface ExamOptionDto {
@@ -258,7 +285,7 @@ export interface ExamSheetDetailDto {
 
 // ---------- 主账号 · 人工阅卷 ----------
 
-/** 盲评题目：此类型刻意不包含答案、解析和 AI 结论。 */
+/** 阅卷题目：不带答案、解析和 AI 结论（这些走 getManualGradingReferences）。 */
 export interface ManualGradingQuestionDto {
   questionId: string;
   type: ExamQuestionType;
@@ -831,7 +858,7 @@ export async function getMyManualGradingTasks() {
 }
 
 /**
- * 人工阅卷工作台：固定 1 次聚合 GET。首次提交前响应类型物理不含答案/解析/AI 结论。
+ * 人工阅卷工作台：固定 1 次聚合 GET。答案/解析/AI 结论不在这里，走 getManualGradingReferences。
  */
 export async function getManualGradingWorkspace(sheetId: string) {
   const response = await http.request<ApiResponse<ManualGradingWorkspaceDto>>(
@@ -841,7 +868,7 @@ export async function getManualGradingWorkspace(sheetId: string) {
   return unwrapNullable(response);
 }
 
-/** 仅首次整卷人工提交成功后调用；服务端会再次校验解锁资格。 */
+/** 评分标准和答案（连 AI 的分数、理由）：进阅卷页就取（2026-12-02 起不再等首次提交）；服务端照样只给能判这份卷的人。 */
 export async function getManualGradingReferences(sheetId: string) {
   const response = await http.request<ApiResponse<ManualGradingReferencesDto>>(
     "get",
@@ -936,6 +963,60 @@ export async function uploadExamStemImage(paperId: string, file: File) {
   return unwrap(response);
 }
 
+/** 实战综合题分块上传的一块:upload=32 位十六进制编号,index 从 0 起,count 块数,size 整个文件字节数。 */
+export interface ExamMediaChunk {
+  upload: string;
+  index: number;
+  count: number;
+  size: number;
+  name: string;
+}
+
+export interface ExamMediaUploadResult {
+  done: boolean;
+  received: number;
+  url: string | null;
+  name: string | null;
+  kind: MediaKind | null;
+  size: number;
+}
+
+async function sendMediaChunk(path: string, chunk: ExamMediaChunk, part: File) {
+  const form = new FormData();
+  form.append("file", part);
+  const response = await http.request<ApiResponse<ExamMediaUploadResult>>(
+    "post",
+    path,
+    {
+      params: { ...chunk },
+      data: form,
+      headers: { "Content-Type": "multipart/form-data" }
+    }
+  );
+  return unwrap(response);
+}
+
+/**
+ * 实战综合题的题目素材分块上传(owner,仅草稿卷;图/视频/音频)。
+ * 触发=出题时选好文件;一个文件 ceil(字节/2MB) 次请求、顺序发(features/exam/comprehensive.ts 的 uploadInChunks)。
+ */
+export async function uploadExamStemMediaChunk(
+  paperId: string,
+  chunk: ExamMediaChunk,
+  part: File
+) {
+  return sendMediaChunk(`/api/exam/papers/${paperId}/media`, chunk, part);
+}
+
+/** 实战综合题的成片视频分块上传(仅答题中;mp4/mov/webm ≤100MB)。请求数同上。 */
+export async function uploadExamAnswerMediaChunk(
+  sheetId: string,
+  chunk: ExamMediaChunk,
+  part: File
+) {
+  return sendMediaChunk(`/api/exam/sheets/${sheetId}/media`, chunk, part);
+}
+
 /** 实操题答案图片上传(仅答题中;png/jpg/webp ≤10MB)。触发=用户逐张选择,每张 1 次请求。 */
 export async function uploadExamAnswerImage(sheetId: string, file: File) {
   const form = new FormData();
@@ -1006,7 +1087,8 @@ export const ExamTypeLabels: Record<ExamQuestionType, string> = {
   judge: "判断",
   fillBlank: "填空",
   essay: "简答",
-  practical: "实操"
+  practical: "实操",
+  comprehensive: "实战综合"
 };
 
 /** 把作答对象转成可读文本(复盘/详情展示用)。 */
@@ -1036,6 +1118,16 @@ export function formatAnswerText(
         : "未作答";
     case "essay":
       return value.text?.trim() || value.reference?.trim() || "未作答";
+    case "comprehensive": {
+      const parts: string[] = [];
+      const shots = filledShotCount(value.prompt);
+      const length = composePromptText(value.prompt).length;
+      if (length) parts.push(`提示词 ${length} 字${shots ? ` · ${shots} 镜` : ""}`);
+      if (value.files?.length) parts.push("已传成片视频");
+      if (parts.length) return parts.join(" · ");
+      // 参考答案那一份只有 reference(参考提示词或评分细则)
+      return value.reference?.trim() || "未作答";
+    }
     case "practical": {
       const parts: string[] = [];
       if (value.files?.length) {
@@ -1063,6 +1155,8 @@ export function answerCopyText(
   value: ExamAnswerValue | null | undefined
 ): string {
   if (!value) return "";
+  // 实战综合:照分块现拼(本机刚改过、服务器那份 text 还没回来时也对)
+  if (type === "comprehensive") return composePromptText(value.prompt);
   if (type !== "essay" && type !== "practical") return "";
   return value.text?.trim() ?? "";
 }

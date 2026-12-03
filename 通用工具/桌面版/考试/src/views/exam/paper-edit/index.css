@@ -1191,3 +1191,93 @@
     margin-left: 0;
   }
 }
+
+/* ---------- 实战综合题的素材(2026-12-03) ---------- */
+.pe-materials {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0 18px;
+}
+
+.pe-material-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.pe-material {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 320px) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  background: var(--field);
+  border: 1px solid var(--field-edge);
+  border-radius: 6px;
+}
+
+.pe-material video,
+.pe-material audio,
+.pe-material img {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  border-radius: 4px;
+  object-fit: contain;
+}
+
+.pe-material-label {
+  font-size: 13px;
+  color: var(--azure);
+}
+
+.pe-material-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--graphite);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pe-material-tools {
+  display: flex;
+  gap: 10px;
+}
+
+.pe-material-add {
+  align-self: flex-start;
+  width: auto;
+  padding: 10px 16px;
+}
+
+.pe-material-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--ink-body);
+  background: var(--field);
+  border: 1px solid var(--field-edge);
+  border-radius: 6px;
+}
+
+.pe-material-bar {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  background: var(--rule);
+  border-radius: 3px;
+}
+
+.pe-material-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--azure);
+  transition: width 0.25s ease;
+}

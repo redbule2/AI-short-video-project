@@ -22,6 +22,7 @@ import {
 } from "./pages";
 import { rolesOf, useUserStoreHook } from "@/store/modules/user";
 import { http, toDeskOptions, toHttpError } from "@/utils/http";
+import { isStaleChunkError, reloadInto } from "@/utils/staleReload";
 
 const pages = routes.filter(route => route.component);
 /** 这个人在这一排里看得到哪几项 */
@@ -180,5 +181,61 @@ describe("问服务器", () => {
   it("不在桌面软件里：说清楚", async () => {
     vi.stubGlobal("window", {});
     await expect(http.request("get", "/api/exam/my")).rejects.toThrow("这一页要在桌面软件里打开");
+  });
+});
+
+describe("考试页重打以后，开着的旧页面点菜单", () => {
+  /** 假的浏览器：存的、地址、刷新、钟、日志 */
+  const fakeEnv = () => {
+    const saved = new Map<string, string>();
+    let clock = 1_000_000;
+    const env = {
+      storage: {
+        getItem: (key: string) => saved.get(key) ?? null,
+        setItem: (key: string, value: string) => void saved.set(key, value)
+      },
+      history: { replaceState: vi.fn() },
+      reload: vi.fn(),
+      now: () => clock,
+      log: vi.fn()
+    };
+    return { env, wait: (ms: number) => void (clock += ms) };
+  };
+
+  it("认得出「拿不到新文件」：页面的 js、css 都算；别的错不算", () => {
+    expect(
+      isStaleChunkError(
+        new TypeError(
+          "Failed to fetch dynamically imported module: http://127.0.0.1:8766/通用工具/桌面版/页面/考试/assets/results-ZGqG1lJf.js"
+        )
+      )
+    ).toBe(true);
+    expect(isStaleChunkError(new Error("Unable to preload CSS for ./assets/results-BVNkMHaZ.css"))).toBe(true);
+    expect(isStaleChunkError(new Error("这个地址不许问"))).toBe(false);
+    expect(isStaleChunkError(undefined)).toBe(false);
+  });
+
+  it("刷新一回，直接进要去的那一页（带着查询），日志里记一句", () => {
+    const { env } = fakeEnv();
+    expect(reloadInto("/exam/results?paperId=p1", env)).toBe(true);
+    expect(env.history.replaceState).toHaveBeenCalledWith(null, "", "#/exam/results?paperId=p1");
+    expect(env.reload).toHaveBeenCalledTimes(1);
+    expect(env.log).toHaveBeenCalledWith(expect.stringContaining("/exam/results?paperId=p1"));
+  });
+
+  it("10 秒内刷过还打不开就不再刷（免得来回刷）；过了 10 秒又能刷", () => {
+    const { env, wait } = fakeEnv();
+    reloadInto("/exam/results", env);
+    wait(3_000);
+    expect(reloadInto("/exam/results", env)).toBe(false);
+    expect(env.reload).toHaveBeenCalledTimes(1);
+    wait(10_000);
+    expect(reloadInto("/exam/trainings", env)).toBe(true);
+    expect(env.reload).toHaveBeenCalledTimes(2);
+  });
+
+  it("路由打不开时走这条：拿不到新文件就刷新进要去的那一页，别的错照旧报", () => {
+    const source = readFileSync(fileURLToPath(new URL("./router.ts", import.meta.url)), "utf8");
+    expect(source).toMatch(/router\.onError\(\(error, to\) => \{\s*if \(isStaleChunkError\(error\) && reloadInto\(to\.fullPath\)\) return;\s*console\.error\(error\);/);
   });
 });

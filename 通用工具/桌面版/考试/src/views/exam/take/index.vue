@@ -3,9 +3,19 @@ import { computed } from "vue";
 import {
   ExamTypeLabels,
   formatAnswerText,
+  type ComprehensivePrompt,
   type TakingQuestionDto
 } from "@/api/exam";
+import ComprehensiveMaterials from "@/features/exam/components/ComprehensiveMaterials.vue";
+import ComprehensivePromptEditor from "@/features/exam/components/ComprehensivePromptEditor.vue";
+import ComprehensiveVideoBox from "@/features/exam/components/ComprehensiveVideoBox.vue";
 import ExamFillBlankFields from "@/features/exam/components/ExamFillBlankFields.vue";
+import {
+  HeadSections,
+  ScriptTitle,
+  TailSections,
+  sectionFilled
+} from "@/features/exam/comprehensive";
 import ExamQuestionGroupIntro from "@/features/exam/components/ExamQuestionGroupIntro.vue";
 import {
   normalizeBlankAnswers,
@@ -50,8 +60,71 @@ const {
   pausedSyncOk,
   saveFailed,
   lastSavedText,
-  submitting
+  submitting,
+  comprehensiveQuestion,
+  videoUpload
 } = taking;
+
+/** 实战综合卷的目录(桌沿那一栏):各块写没写、成片传没传,点了跳到那一块。 */
+const comprehensiveNav = computed(() => {
+  const question = comprehensiveQuestion.value;
+  if (!question) return [];
+  const value = answers.value[question.questionId];
+  const prompt = value?.prompt;
+  return [
+    ...HeadSections.map(section => ({
+      id: `cz-sec-${section.key}`,
+      title: section.title,
+      optional: Boolean(section.optional),
+      done: sectionFilled(prompt, section.key)
+    })),
+    {
+      id: "cz-sec-script",
+      title: ScriptTitle,
+      optional: false,
+      done: sectionFilled(prompt, "script")
+    },
+    ...TailSections.map(section => ({
+      id: `cz-sec-${section.key}`,
+      title: section.title,
+      optional: Boolean(section.optional),
+      done: sectionFilled(prompt, section.key)
+    })),
+    {
+      id: "cz-sec-video",
+      title: "成片视频",
+      optional: false,
+      done: Boolean(value?.files?.length)
+    }
+  ];
+});
+const comprehensiveDone = computed(
+  () => comprehensiveNav.value.filter(item => item.done).length
+);
+
+function jumpTo(id: string) {
+  cardOpen.value = false;
+  const el = document.getElementById(id);
+  el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  el?.querySelector<HTMLTextAreaElement>("textarea")?.focus({
+    preventScroll: true
+  });
+}
+
+function onComprehensivePrompt(value: ComprehensivePrompt) {
+  const question = comprehensiveQuestion.value;
+  if (question) taking.setComprehensivePrompt(question.questionId, value);
+}
+
+function onComprehensiveVideo(file: File) {
+  const question = comprehensiveQuestion.value;
+  if (question) void taking.uploadComprehensiveVideo(question.questionId, file);
+}
+
+function onComprehensiveVideoRemove() {
+  const question = comprehensiveQuestion.value;
+  if (question) taking.removeComprehensiveVideo(question.questionId);
+}
 
 function pickSingle(question: TakingQuestionDto, key: string) {
   taking.setAnswer(question.questionId, { answer: key });
@@ -209,10 +282,75 @@ function answerSummary(question: TakingQuestionDto) {
     </section>
 
     <!-- 答题现场 -->
-    <div v-else-if="paper" class="take-layout">
+    <div
+      v-else-if="paper"
+      class="take-layout"
+      :class="{ 'is-comprehensive': comprehensiveQuestion }"
+    >
+      <!-- ===== 实战综合卷(2026-12-03):整张卷就这一题,左边看题和素材,右边一块一块写,最后传成片 ===== -->
+      <section v-if="comprehensiveQuestion" class="exam-sheet take-paper cz-take">
+        <header class="cz-take-head">
+          <h1 class="exam-title">{{ paper.paperTitle }}</h1>
+          <span class="exam-stamp is-azure">实战综合</span>
+          <span class="take-paper-total exam-mono"
+            >满分 {{ paper.totalScore }}</span
+          >
+        </header>
+        <p class="cz-take-hint">
+          看左边的剧情和素材,在右边照三栏提示词的格式一块一块写;写好点「复制整段提示词」拿去即梦出片,
+          再把成片视频传到最下面。随写随存,中途关掉回来接着写。
+        </p>
+        <div class="cz-take-grid">
+          <aside class="cz-take-task">
+            <ComprehensiveMaterials
+              :stem="comprehensiveQuestion.stem"
+              :materials="comprehensiveQuestion.stemImages"
+            />
+          </aside>
+          <div class="cz-take-main">
+            <ComprehensivePromptEditor
+              :model-value="answers[comprehensiveQuestion.questionId]?.prompt"
+              :materials="comprehensiveQuestion.stemImages"
+              :disabled="paused"
+              @update:model-value="onComprehensivePrompt"
+            />
+            <section id="cz-sec-video" class="cz-block cz-take-video">
+              <header class="cz-block-head">
+                <span class="cz-block-no">八、</span>
+                <h3 class="cz-block-title">成片视频</h3>
+                <span class="cz-block-optional"
+                  >照你写的这段提示词出的片子,传一条</span
+                >
+              </header>
+              <ComprehensiveVideoBox
+                :file="answers[comprehensiveQuestion.questionId]?.files?.[0] ?? null"
+                :uploading="videoUpload"
+                :disabled="paused"
+                @pick="onComprehensiveVideo"
+                @remove="onComprehensiveVideoRemove"
+                @cancel="taking.cancelComprehensiveVideo()"
+              />
+            </section>
+            <footer class="cz-take-footer">
+              <span class="cz-take-save" :class="{ 'is-failed': saveFailed }">{{
+                lastSavedText
+              }}</span>
+              <button
+                class="exam-btn is-outline-primary"
+                type="button"
+                :disabled="submitting"
+                @click="taking.confirmSubmit()"
+              >
+                {{ submitting ? "交卷中…" : "检查并交卷" }}
+              </button>
+            </footer>
+          </div>
+        </div>
+      </section>
+
       <!-- ===== 卷面总览:整卷摊在桌上,点任意一题提笔作答 ===== -->
       <section
-        v-if="mode === 'overview'"
+        v-else-if="mode === 'overview'"
         class="exam-sheet take-paper take-overview"
       >
         <header class="take-paper-head">
@@ -731,14 +869,41 @@ function answerSummary(question: TakingQuestionDto) {
             {{ lastSavedText }}
           </div>
 
-          <div class="rail-progress">
+          <template v-if="comprehensiveQuestion">
+            <div class="rail-progress">
+              <span class="rail-card-label">卷面目录</span>
+              <span class="exam-mono"
+                >已写 {{ comprehensiveDone }} / {{ comprehensiveNav.length }}</span
+              >
+            </div>
+            <nav class="cz-nav" aria-label="卷面目录">
+              <button
+                v-for="item in comprehensiveNav"
+                :key="item.id"
+                type="button"
+                :class="{ 'is-done': item.done }"
+                @click="jumpTo(item.id)"
+              >
+                <span class="cz-nav-mark">{{ item.done ? "✓" : "○" }}</span>
+                {{ item.title }}
+                <span v-if="item.optional" class="cz-nav-optional">选填</span>
+              </button>
+            </nav>
+          </template>
+
+          <div v-if="!comprehensiveQuestion" class="rail-progress">
             <span class="rail-card-label">答题卡</span>
             <span class="exam-mono"
               >已答 {{ answeredCount }} / {{ questions.length }}</span
             >
           </div>
 
-          <div class="rail-card" role="navigation" aria-label="答题卡">
+          <div
+            v-if="!comprehensiveQuestion"
+            class="rail-card"
+            role="navigation"
+            aria-label="答题卡"
+          >
             <button
               v-for="question in questions"
               :key="question.questionId"
@@ -757,7 +922,7 @@ function answerSummary(question: TakingQuestionDto) {
             </button>
           </div>
 
-          <div class="rail-legend">
+          <div v-if="!comprehensiveQuestion" class="rail-legend">
             <span><i class="legend-dot is-answered" />已答</span>
             <span><i class="legend-dot" />未答</span>
             <span><i class="legend-dot is-flagged" />标记</span>
@@ -815,7 +980,41 @@ function answerSummary(question: TakingQuestionDto) {
 
       <!-- 窄屏底栏:单层操作带,随模式切换 -->
       <div class="take-mobile-bar" :class="{ 'is-focus': mode === 'focus' }">
-        <template v-if="mode === 'focus'">
+        <template v-if="comprehensiveQuestion">
+          <span
+            class="mobile-timer exam-mono"
+            :class="{ 'is-critical': timeCritical }"
+          >
+            {{ remainingText }}
+          </span>
+          <button
+            v-if="hasTimeBudget && !paused"
+            class="mobile-pause"
+            type="button"
+            :disabled="pausing"
+            aria-label="暂停,冻结计时"
+            title="暂停 · 冻结计时"
+            @click="taking.pause()"
+          >
+            ‖
+          </button>
+          <button
+            class="exam-btn is-ghost is-small"
+            type="button"
+            @click="cardOpen = true"
+          >
+            目录
+          </button>
+          <button
+            class="exam-btn is-outline-primary is-small"
+            type="button"
+            :disabled="submitting"
+            @click="taking.confirmSubmit()"
+          >
+            检查并交卷
+          </button>
+        </template>
+        <template v-else-if="mode === 'focus'">
           <button
             class="exam-btn is-ghost is-small"
             type="button"

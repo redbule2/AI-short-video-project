@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref } from "vue";
 import {
   formatAnswerText,
   type ManualGradingQuestionDto,
@@ -7,9 +7,9 @@ import {
 } from "@/api/exam";
 
 /**
- * 复核阶段的次要信息（参考答案 / 评分标准 / 解析 / AI 得分与批语）。
- * 默认折叠，不与「当前题 + 考生作答 + 人工评分」主流程抢首屏；
- * 切题时自动收起，避免上一题的展开状态带到下一题。
+ * 当前题的评分标准和答案（参考答案 / 评分标准 / 解析），AI 判过的加 AI 的分数和理由。
+ * 2026-12-02 用户裁决：阅卷时就要看得到——首次阅卷、复核都摆，默认展开；
+ * 阅卷人收起以后，换题也保持收起（是他自己选的）。
  * 样式类挂在 views/exam/manual-grading/index.css 全局 css。
  */
 defineOptions({ name: "ManualGradingReferencePanel" });
@@ -19,13 +19,11 @@ const props = defineProps<{
   reference: ManualGradingReferenceItemDto | null;
 }>();
 
-const open = ref(false);
-
-watch(
-  () => props.item.questionId,
-  () => {
-    open.value = false;
-  }
+const open = ref(true);
+/** AI 判过这道题（没作答的是系统记 0 分，不算 AI 判的） */
+const aiGraded = computed(
+  () =>
+    props.reference?.aiGradedBy === "AI" && props.reference.aiScore !== null
 );
 </script>
 
@@ -37,10 +35,9 @@ watch(
       :aria-expanded="open"
       @click="open = !open"
     >
-      <span class="mg-reference-title">复核依据</span>
-      <span class="mg-reference-hint"> 参考答案 · 解析 · AI 评分 </span>
-      <span class="exam-stamp is-azure">
-        AI {{ reference.aiScore ?? "待判" }} / {{ item.score }}
+      <span class="mg-reference-title">评分标准和答案</span>
+      <span v-if="aiGraded" class="exam-stamp is-azure">
+        AI 判 {{ reference.aiScore }} / {{ item.score }} 分
       </span>
       <span class="mg-reference-caret" aria-hidden="true">
         {{ open ? "收起" : "展开" }}
@@ -56,9 +53,9 @@ watch(
         <span>解析</span>
         <p>{{ reference.analysis || "—" }}</p>
       </div>
-      <div v-if="reference.aiComment" class="mg-reference-row is-ai">
-        <span>AI 批语</span>
-        <p>{{ reference.aiComment }}</p>
+      <div v-if="aiGraded" class="mg-reference-row is-ai">
+        <span>AI 理由</span>
+        <p>{{ reference.aiComment || "（AI 没写理由）" }}</p>
       </div>
     </div>
   </section>

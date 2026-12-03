@@ -19,7 +19,7 @@ import { store } from "@/store";
  *   frontend.exam.take.autosave / frontend.exam.take.pause /
  *   frontend.exam.take.resume / frontend.exam.review.enter /
  *   frontend.exam.review.ownerEnter /
- *   frontend.exam.manualGrading.blindEnter /
+ *   frontend.exam.manualGrading.firstEnter /
  *   frontend.exam.manualGrading.reviewEnter /
  *   frontend.exam.manualGrading.firstSubmit /
  *   frontend.exam.manualGrading.revisionSubmit /
@@ -987,16 +987,19 @@ describe("exam request budgets", () => {
     );
   });
 
-  it("manualGrading.blindEnter: 盲评进入只取 1 次无答案工作台", async () => {
+  it("manualGrading.firstEnter: 首次阅卷进入就取评分标准和答案：工作台 1 + 参考 1 GET（12-02 盲评取消）", async () => {
     routeState.query = { sheetId: "s1", paperId: "p1" };
     const { useExamManualGrading } = await import("./useExamManualGrading");
     const manual = useExamManualGrading();
     await flushMounted();
 
     expect(httpRequest).toHaveBeenCalledTimes(
-      budgets["frontend.exam.manualGrading.blindEnter"]
+      budgets["frontend.exam.manualGrading.firstEnter"]
     );
-    expect(callsTo("/references", "get")).toBe(0);
+    expect(callsTo("/references", "get")).toBe(1);
+    await vi.waitFor(() =>
+      expect(manual.references.value?.items[0].aiComment).toBe("基本正确。")
+    );
     expect(manual.isReviewStage.value).toBe(false);
   });
 
@@ -1013,7 +1016,7 @@ describe("exam request budgets", () => {
     expect(manual.isReviewStage.value).toBe(true);
   });
 
-  it("manualGrading.firstSubmit: 首次提交 1 PUT + 解锁参考 1 GET", async () => {
+  it("manualGrading.firstSubmit: 首次提交只发 1 次 PUT（评分标准和答案进页面时已取过）", async () => {
     routeState.query = { sheetId: "s1", paperId: "p1" };
     const { useExamManualGrading } = await import("./useExamManualGrading");
     const manual = useExamManualGrading();
@@ -1028,7 +1031,7 @@ describe("exam request budgets", () => {
       budgets["frontend.exam.manualGrading.firstSubmit"]
     );
     expect(callsTo("/api/exam/manual-grading/sheets/s1", "put")).toBe(1);
-    expect(callsTo("/references", "get")).toBe(1);
+    expect(callsTo("/references", "get")).toBe(0);
   });
 
   it("manualGrading.revisionSubmit: 复核保存只发 1 次 PUT", async () => {

@@ -42,12 +42,15 @@ const {
   assignSubmitting
 } = papersApi;
 
-async function onCreate() {
-  const paperId = await papersApi.createPaper();
+async function onCreate(kind: "normal" | "comprehensive" = "normal") {
+  const paperId = await papersApi.createPaper(kind);
   if (paperId) {
     void router.push({
       name: "ExamPaperEdit",
-      query: { paperId, setup: "rules" }
+      query:
+        kind === "comprehensive"
+          ? { paperId, setup: "rules", kind }
+          : { paperId, setup: "rules" }
     });
   }
 }
@@ -111,7 +114,19 @@ function statusStampClass(status: string) {
           >
             {{ importing ? "正在导入…" : "导入试卷" }}
           </button>
-          <button class="exam-btn is-primary" type="button" @click="onCreate">
+          <button
+            class="exam-btn is-ghost"
+            type="button"
+            title="一张卷只放一道实战综合题:给剧情和素材,考生分块写提示词、再传成片视频"
+            @click="onCreate('comprehensive')"
+          >
+            新建实战综合卷
+          </button>
+          <button
+            class="exam-btn is-primary"
+            type="button"
+            @click="onCreate()"
+          >
             新建试卷
           </button>
         </div>
@@ -141,7 +156,7 @@ function statusStampClass(status: string) {
           可以点右上「新建试卷」手动出题;也可以让你的 AI
           把整张卷出成文件,点右上「导入试卷」放进来,导入的卷会出现在这里等你复核发布。
         </div>
-        <button class="exam-btn is-primary" type="button" @click="onCreate">
+        <button class="exam-btn is-primary" type="button" @click="onCreate()">
           新建试卷
         </button>
       </div>

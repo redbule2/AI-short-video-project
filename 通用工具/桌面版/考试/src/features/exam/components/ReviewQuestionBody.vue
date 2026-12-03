@@ -5,6 +5,8 @@ import {
   formatAnswerText,
   type ReviewItemDto
 } from "@/api/exam";
+import ComprehensiveAnswerView from "@/features/exam/components/ComprehensiveAnswerView.vue";
+import ComprehensiveMaterials from "@/features/exam/components/ComprehensiveMaterials.vue";
 import ExamCopyAnswerButton from "@/features/exam/components/ExamCopyAnswerButton.vue";
 import ExamQuestionGroupIntro from "@/features/exam/components/ExamQuestionGroupIntro.vue";
 
@@ -57,9 +59,19 @@ function optionState(key: string) {
       :major-no="majorNo ?? item.orderNo"
       compact
     />
-    <div class="review-q-stem">{{ item.stem }}</div>
-
-    <div v-if="item.stemImages?.length" class="review-stem-images">
+    <!-- 实战综合:剧情和素材(视频、图片、音频)换成它自己的样子 -->
+    <ComprehensiveMaterials
+      v-if="item.type === 'comprehensive'"
+      :stem="item.stem"
+      :materials="item.stemImages"
+      title=""
+      hint="编号就是考生写「参考素材职责」时叫的名字"
+    />
+    <div v-else class="review-q-stem">{{ item.stem }}</div>
+    <div
+      v-if="item.type !== 'comprehensive' && item.stemImages?.length"
+      class="review-stem-images"
+    >
       <a
         v-for="image in item.stemImages"
         :key="image.url"
@@ -98,6 +110,22 @@ function optionState(key: string) {
         </span>
       </li>
     </ul>
+
+    <!-- 实战综合:成片视频 + 分块的提示词 + 参考答案 -->
+    <div v-else-if="item.type === 'comprehensive'" class="review-answers">
+      <div class="review-my-answer">
+        <div class="review-answer-line">
+          <span class="review-answer-label">{{ answerLabel }}</span>
+        </div>
+        <ComprehensiveAnswerView :answer="item.myAnswer" :subject="answerLabel" />
+      </div>
+      <div class="review-answer-line">
+        <span class="review-answer-label">参考答案</span>
+        <span class="review-answer-value is-correct">
+          {{ item.correctAnswer?.reference || "—" }}
+        </span>
+      </div>
+    </div>
 
     <!-- 实操题:上传图片 + 评分标准 -->
     <div v-else-if="item.type === 'practical'" class="review-answers">

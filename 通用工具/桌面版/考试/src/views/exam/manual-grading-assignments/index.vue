@@ -70,7 +70,7 @@ function reviewerLabel(sheetId: string) {
           <h1 class="exam-title">阅卷安排</h1>
           <p class="assignment-flowline">
             考生答卷 <i aria-hidden="true">→</i> 指定阅卷人
-            <i aria-hidden="true">→</i> 盲评后解锁解析 · 首次提交后责任人锁定
+            <i aria-hidden="true">→</i> 阅卷时看得到评分标准和答案 · 首次提交后责任人锁定
           </p>
         </div>
         <label class="assignment-paper">

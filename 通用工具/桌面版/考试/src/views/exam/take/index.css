@@ -17,7 +17,9 @@
   overflow: visible !important;
 }
 
-.take-page {
+/* 写成 .exam-page.take-page:共用的 exam-shared.css 打包后可能排在本文件后面,
+   单写 .take-page 会被它的 overflow-x:hidden 压掉,sticky 的题卡、实战综合卷的题目栏就跟着卷走(2026-12-03 试看查出) */
+.exam-page.take-page {
   align-items: stretch;
   padding-bottom: 40px;
   /*
@@ -1071,6 +1073,126 @@
 .take-page .paused-resume {
   min-width: 200px;
   margin-top: 10px;
+}
+
+/* ---------- 实战综合卷(2026-12-03):左边看题和素材,右边一块一块写,最后传成片 ---------- */
+.take-page .take-layout.is-comprehensive {
+  max-width: 1480px;
+}
+
+.take-page .cz-take {
+  max-width: none;
+}
+
+.take-page .cz-take-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: baseline;
+  padding-bottom: 12px;
+  margin-bottom: 10px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.take-page .cz-take-head .take-paper-total {
+  margin-left: auto;
+}
+
+.take-page .cz-take-hint {
+  margin: 0 0 18px;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--graphite);
+}
+
+.take-page .cz-take-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 0.9fr) minmax(0, 1.1fr);
+  gap: 26px;
+  align-items: start;
+}
+
+/* 题目和素材贴着窗口顶,写到下面几块时视频还在眼前 */
+.take-page .cz-take-task {
+  position: sticky;
+  top: 12px;
+  max-height: calc(100vh - 24px);
+  padding-right: 8px;
+  overflow: auto;
+}
+
+.take-page .cz-take-video {
+  margin-top: 16px;
+}
+
+.take-page .cz-take-footer {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
+.take-page .cz-take-save {
+  font-size: 12.5px;
+  color: var(--graphite);
+}
+
+.take-page .cz-take-save.is-failed {
+  color: var(--vermilion);
+}
+
+.take-page .cz-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 8px 0 14px;
+}
+
+.take-page .cz-nav button {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  padding: 5px 8px;
+  font-size: 13.5px;
+  color: var(--ink-body);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+}
+
+.take-page .cz-nav button:hover {
+  background: var(--field);
+}
+
+.take-page .cz-nav button.is-done {
+  color: var(--jade);
+}
+
+.take-page .cz-nav-mark {
+  width: 1em;
+  font-family: var(--exam-mono);
+}
+
+.take-page .cz-nav-optional {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--graphite);
+}
+
+@media (width <= 1180px) {
+  .take-page .cz-take-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .take-page .cz-take-task {
+    position: static;
+    max-height: none;
+    padding-right: 0;
+    overflow: visible;
+  }
 }
 
 /* ---------- 窄屏 ---------- */

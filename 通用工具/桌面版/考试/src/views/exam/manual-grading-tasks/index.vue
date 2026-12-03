@@ -32,7 +32,7 @@ function formatTime(value: string | null) {
         <div>
           <h1 class="exam-title">我的阅卷</h1>
           <div class="exam-subtitle">
-            独立完成分数和批语后，才会解锁参考答案与解析
+            阅卷时看得到评分标准和答案；AI 判过的，还有 AI 的分数和理由
           </div>
         </div>
         <button
@@ -150,7 +150,7 @@ function formatTime(value: string | null) {
               {{
                 task.manualGradingStatus === "completed"
                   ? `人工总分 ${task.manualTotalScore}`
-                  : "待独立盲评"
+                  : "待阅卷"
               }}
             </span>
             <button

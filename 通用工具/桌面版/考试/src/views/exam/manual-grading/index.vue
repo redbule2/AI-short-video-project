@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import Lock from "~icons/ep/lock";
-import Unlock from "~icons/ep/unlock";
 import ManualGradingNav from "@/features/exam/components/ManualGradingNav.vue";
 import ManualGradingProgress from "@/features/exam/components/ManualGradingProgress.vue";
 import ManualGradingQuestionPanel from "@/features/exam/components/ManualGradingQuestionPanel.vue";
@@ -111,18 +109,8 @@ function formatTime(value: string | null | undefined) {
             class="exam-stamp"
             :class="isReviewStage ? 'is-jade' : 'is-vermilion'"
           >
-            {{ isReviewStage ? "复核阶段" : "独立盲评" }}
+            {{ isReviewStage ? "复核阶段" : "首次阅卷" }}
           </span>
-          <p class="mg-seal" :class="{ 'is-unlocked': isReviewStage }">
-            <component :is="isReviewStage ? Unlock : Lock" />
-            <span>
-              {{
-                isReviewStage
-                  ? "参考答案与解析已解锁"
-                  : "答案与解析已封存，提交后解锁"
-              }}
-            </span>
-          </p>
         </div>
       </header>
 
@@ -144,7 +132,6 @@ function formatTime(value: string | null | undefined) {
           :percent="progressPercent"
           :projected-total="projectedTotal"
           :paper-total-score="workspace.paperTotalScore"
-          :review-stage="isReviewStage"
           :ai-total-score="references?.aiTotalScore ?? null"
         />
 
@@ -159,7 +146,6 @@ function formatTime(value: string | null | undefined) {
               :anchor-id="MANUAL_GRADING_ANCHOR_ID"
             />
             <ManualGradingReferencePanel
-              v-if="isReviewStage"
               :item="currentItem"
               :reference="currentReference"
             />

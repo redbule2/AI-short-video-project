@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 人工阅卷进度条（顶部紧凑信息区第二行）。
- * 只读展示：当前题位置、已评/未评、整体完成度、当前人工总分（复核阶段加 AI 总分）。
+ * 只读展示：当前题位置、已评/未评、整体完成度、当前人工总分（AI 判完整卷的，加 AI 总分）。
  * 状态单源在 useExamManualGrading，本组件不持有任何评分状态。
  * 样式类挂在 views/exam/manual-grading/index.css 全局 css。
  */
@@ -16,7 +16,6 @@ defineProps<{
   percent: number;
   projectedTotal: number;
   paperTotalScore: number;
-  reviewStage: boolean;
   aiTotalScore: number | null;
 }>();
 </script>
@@ -58,10 +57,10 @@ defineProps<{
       </strong>
     </div>
 
-    <div v-if="reviewStage" class="mg-progress-cell is-ai">
+    <div v-if="aiTotalScore !== null" class="mg-progress-cell is-ai">
       <span class="mg-progress-label">AI 总分</span>
       <strong class="mg-progress-value exam-mono">
-        {{ aiTotalScore ?? "待判" }}
+        {{ aiTotalScore }}
       </strong>
     </div>
   </section>

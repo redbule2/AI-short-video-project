@@ -187,11 +187,15 @@
     "frontend.exam.myPage.enter": 1,
     "frontend.exam.take.enter": 1,
     "frontend.exam.take.autosave": 1,
+    "frontend.exam.mediaUpload.requestsPerChunk": 1,
+    "frontend.exam.mediaUpload.chunkBytesMax": 2097152,
+    "frontend.exam.mediaUpload.retriesPerChunkMax": 2,
+    "frontend.exam.mediaUpload.peakConcurrencyMax": 1,
     "frontend.exam.review.enter": 1,
     "frontend.exam.review.ownerEnter": 1,
-    "frontend.exam.manualGrading.blindEnter": 1,
+    "frontend.exam.manualGrading.firstEnter": 2,
     "frontend.exam.manualGrading.reviewEnter": 2,
-    "frontend.exam.manualGrading.firstSubmit": 2,
+    "frontend.exam.manualGrading.firstSubmit": 1,
     "frontend.exam.manualGrading.revisionSubmit": 1,
     "frontend.exam.manualGrading.conflictRecovery": 3,
     "frontend.exam.manualGrading.questionSwitch": 0,
@@ -758,7 +762,7 @@
     "frontend.exam.review.ownerEnter": [
       "frontend/src/features/exam/examRequestBudget.test.ts"
     ],
-    "frontend.exam.manualGrading.blindEnter": [
+    "frontend.exam.manualGrading.firstEnter": [
       "frontend/src/features/exam/examRequestBudget.test.ts"
     ],
     "frontend.exam.manualGrading.reviewEnter": [
@@ -1365,6 +1369,18 @@
     ],
     "backend.promptLibrary.entryActions.responseBytesMax": [
       "backend/Services.Tests/PromptLibraryEntryActionsTests.cs"
+    ],
+    "frontend.exam.mediaUpload.requestsPerChunk": [
+      "考试/src/features/exam/comprehensive.test.ts"
+    ],
+    "frontend.exam.mediaUpload.chunkBytesMax": [
+      "考试/src/features/exam/comprehensive.test.ts"
+    ],
+    "frontend.exam.mediaUpload.retriesPerChunkMax": [
+      "考试/src/features/exam/comprehensive.test.ts"
+    ],
+    "frontend.exam.mediaUpload.peakConcurrencyMax": [
+      "考试/src/features/exam/comprehensive.test.ts"
     ]
   }
 }

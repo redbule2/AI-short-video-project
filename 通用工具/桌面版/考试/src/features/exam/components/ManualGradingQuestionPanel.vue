@@ -6,6 +6,8 @@ import {
   formatAnswerText,
   type ManualGradingQuestionDto
 } from "@/api/exam";
+import ComprehensiveAnswerView from "@/features/exam/components/ComprehensiveAnswerView.vue";
+import ComprehensiveMaterials from "@/features/exam/components/ComprehensiveMaterials.vue";
 import ExamCopyAnswerButton from "@/features/exam/components/ExamCopyAnswerButton.vue";
 import ExamQuestionGroupIntro from "@/features/exam/components/ExamQuestionGroupIntro.vue";
 
@@ -73,9 +75,20 @@ const copyText = computed(() =>
       compact
     />
 
-    <div class="mg-question-stem">{{ item.stem }}</div>
+    <!-- 实战综合:剧情和素材(视频、图片、音频),阅卷人对着看 -->
+    <ComprehensiveMaterials
+      v-if="item.type === 'comprehensive'"
+      :stem="item.stem"
+      :materials="item.stemImages"
+      title=""
+      hint="编号就是考生写「参考素材职责」时叫的名字"
+    />
+    <div v-else class="mg-question-stem">{{ item.stem }}</div>
 
-    <div v-if="item.stemImages?.length" class="mg-images">
+    <div
+      v-if="item.type !== 'comprehensive' && item.stemImages?.length"
+      class="mg-images"
+    >
       <a
         v-for="image in item.stemImages"
         :key="image.url"
@@ -87,7 +100,13 @@ const copyText = computed(() =>
       </a>
     </div>
 
-    <section class="mg-answer">
+    <section v-if="item.type === 'comprehensive'" class="mg-answer">
+      <div class="mg-answer-head">
+        <span class="mg-answer-label">考生作答</span>
+      </div>
+      <ComprehensiveAnswerView :answer="item.studentAnswer" subject="考生作答" />
+    </section>
+    <section v-else class="mg-answer">
       <div class="mg-answer-head">
         <span class="mg-answer-label">考生作答</span>
         <ExamCopyAnswerButton
