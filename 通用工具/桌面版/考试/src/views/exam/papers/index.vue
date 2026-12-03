@@ -277,9 +277,10 @@ function statusStampClass(status: string) {
               <button
                 class="exam-link is-danger"
                 type="button"
+                title="连同这张卷的答卷和成绩一起删掉"
                 @click="papersApi.removePaper(paper)"
               >
-                删除
+                彻底删除
               </button>
             </template>
           </div>

@@ -258,6 +258,8 @@ export function useExamTaking() {
       if (kind === ExamErrorKinds.SheetNotActive) {
         // 已被并发/超时交卷:平静收场
         await handleClosed("考试已结束,已按最后保存的作答交卷。");
+      } else if (kind === ExamErrorKinds.PaperClosed) {
+        await handlePaperClosed(error);
       } else if (kind === ExamErrorKinds.ExamTimeOver) {
         await handleClosed("时间到,已按最后保存的作答自动交卷。");
       } else if (kind === ExamErrorKinds.ExamPaused) {
@@ -345,6 +347,8 @@ export function useExamTaking() {
       const kind = getExamErrorKind(error);
       if (kind === ExamErrorKinds.SheetNotActive) {
         await handleClosed("考试已结束,图片未上传。");
+      } else if (kind === ExamErrorKinds.PaperClosed) {
+        await handlePaperClosed(error);
       } else {
         message(getExamErrorMessage(error), { type: "error" });
       }
@@ -411,6 +415,8 @@ export function useExamTaking() {
         kind === ExamErrorKinds.ExamTimeOver
       ) {
         await handleClosed("考试已结束,已按最后保存的作答交卷。");
+      } else if (kind === ExamErrorKinds.PaperClosed) {
+        await handlePaperClosed(error);
       } else {
         message(getExamErrorMessage(error), { type: "error" });
       }
@@ -434,6 +440,8 @@ export function useExamTaking() {
         await handleClosed("答题时长已用完,已按最后保存的作答自动交卷。");
       } else if (kind === ExamErrorKinds.SheetNotActive) {
         await handleClosed("考试已结束,已按最后保存的作答交卷。");
+      } else if (kind === ExamErrorKinds.PaperClosed) {
+        await handlePaperClosed(error);
       } else {
         message(getExamErrorMessage(error), { type: "error" });
       }
@@ -667,6 +675,9 @@ export function useExamTaking() {
           blocked.value = "closed";
           blockedText.value = "考试已结束。";
         }
+      } else if (kind === ExamErrorKinds.PaperClosed) {
+        blocked.value = "closed";
+        blockedText.value = `${text}不能再答了。`;
       } else {
         blocked.value = "error";
         blockedText.value = text;
@@ -685,6 +696,20 @@ export function useExamTaking() {
       name: "ExamReview",
       query: { sheetId: sheetId.value }
     });
+  }
+
+  /**
+   * 负责人把卷归档(停考)或删了:不能再答,也没有复盘可看——
+   * 收起本机草稿、回「我的考试」(这张卷在那里已经没了)。2026-12-02 用户定。
+   */
+  let paperClosed = false;
+  async function handlePaperClosed(error: unknown) {
+    if (paperClosed) return;
+    paperClosed = true;
+    autoSubmitted.value = true;
+    takingStore.clear(bucketKey.value);
+    message(`${getExamErrorMessage(error)}不能再答了。`, { type: "warning" });
+    await router.replace({ name: "ExamMy" });
   }
 
   /** 到时自动交卷(以服务端为准;本地时钟只做触发)。 */
@@ -724,6 +749,8 @@ export function useExamTaking() {
           name: "ExamReview",
           query: { sheetId: sheetId.value }
         });
+      } else if (kind === ExamErrorKinds.PaperClosed) {
+        await handlePaperClosed(error);
       } else {
         autoSubmitted.value = false;
         message(getExamErrorMessage(error), { type: "error" });
@@ -808,6 +835,8 @@ export function useExamTaking() {
           name: "ExamReview",
           query: { sheetId: sheetId.value }
         });
+      } else if (kind === ExamErrorKinds.PaperClosed) {
+        await handlePaperClosed(error);
       } else {
         autoSubmitted.value = false;
         message(getExamErrorMessage(error), { type: "error" });

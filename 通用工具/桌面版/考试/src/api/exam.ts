@@ -53,7 +53,9 @@ export const ExamErrorKinds = {
   ManualGradingAssignedElsewhere: "manual-grading-assigned-elsewhere",
   ManualGradingAssignmentLocked: "manual-grading-assignment-locked",
   /** 计时 v2:考试已暂停,作答/上传被拒(恢复后再试)。 */
-  ExamPaused: "exam-paused"
+  ExamPaused: "exam-paused",
+  /** 卷已归档(停考)或删除、指派已撤销:考生不能再答也看不到这张卷,回「我的考试」。 */
+  PaperClosed: "paper-closed"
 } as const;
 
 /** 题型 wire 值(库值为中文,映射在后端 ExamScoring)。 */

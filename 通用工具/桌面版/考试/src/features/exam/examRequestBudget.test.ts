@@ -584,13 +584,52 @@ function paperFile(name: string, title: string) {
 }
 
 describe("exam request budgets", () => {
-  it("papersPage.enter: 试卷管理首进只拉 1 次列表", async () => {
+  it("papersPage.enter: 一批能装下时首进只拉 1 次列表", async () => {
     const { useExamPapers } = await import("./useExamPapers");
     useExamPapers();
     await flushMounted();
     expect(callsTo("/api/exam/papers", "get")).toBe(
       budgets["frontend.exam.papersPage.enter"]
     );
+  });
+
+  it("试卷管理先按课时排完整列表，再分页，翻页不重复请求", async () => {
+    const numbered = Array.from({ length: 52 }, (_, index) => ({
+      paperId: `p${index + 1}`,
+      title: `教程 · 第 ${index + 1} 课`
+    }));
+    numbered[1].title = "另一套教程 · 第２课";
+    numbered[9].title = "另一套教程 · 课时 10";
+    const unnumbered = { paperId: "summary", title: "2026 阶段测验" };
+    const fromServer = [unnumbered, ...numbered.slice().reverse()];
+    for (const pageIndex of [1, 2]) {
+      const start = (pageIndex - 1) * 50;
+      httpRequest.mockResolvedValueOnce({
+        success: true,
+        message: "",
+        data: {
+          pageIndex,
+          pageSize: 50,
+          total: fromServer.length,
+          items: fromServer.slice(start, start + 50)
+        }
+      });
+    }
+
+    const { useExamPapers } = await import("./useExamPapers");
+    const list = useExamPapers();
+    await flushMounted();
+
+    expect(list.totalPages.value).toBe(3);
+    expect(list.papers.value).toEqual(numbered.slice(0, 20));
+    list.goToPage(2);
+    expect(list.papers.value).toEqual(numbered.slice(20, 40));
+    list.goToPage(3);
+    expect(list.papers.value).toEqual([...numbered.slice(40), unnumbered]);
+    expect(httpRequest.mock.calls).toEqual([
+      ["get", "/api/exam/papers", { params: { pageIndex: 1, pageSize: 50 } }],
+      ["get", "/api/exam/papers", { params: { pageIndex: 2, pageSize: 50 } }]
+    ]);
   });
 
   it("assignDialog.open: 指派弹窗打开只拉 1 次协作账号", async () => {

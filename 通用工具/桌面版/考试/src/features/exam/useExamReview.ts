@@ -317,7 +317,10 @@ export function useExamReview() {
         blocked.value = "waiting";
         waitingScore.value = parseReviewWaitingScore(error);
         blockedText.value = "老师还没公布答案与解析,公布后就能在这里逐题复盘。";
-      } else if (kind === ExamErrorKinds.SheetNotActive) {
+      } else if (
+        kind === ExamErrorKinds.SheetNotActive ||
+        kind === ExamErrorKinds.PaperClosed
+      ) {
         blocked.value = "notReady";
         blockedText.value = getExamErrorMessage(error);
       } else {

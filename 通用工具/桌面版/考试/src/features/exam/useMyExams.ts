@@ -84,6 +84,10 @@ export function useMyExams() {
       if (kind === ExamErrorKinds.ExamDeadlinePassed) {
         message("该考试已过截止时间,记为缺考。", { type: "warning" });
         await load();
+      } else if (kind === ExamErrorKinds.PaperClosed) {
+        // 卷刚被停考或删了:说一声,列表重拉一遍它就不见了
+        message(getExamErrorMessage(error), { type: "warning" });
+        await load();
       } else {
         message(getExamErrorMessage(error), { type: "error" });
       }
