@@ -137,19 +137,44 @@ async function chooseWork() {
   return pickWork(saved ? `上回用的 ${saved} 找不到了。` : '');
 }
 
+/* 换放项目的文件夹：挑好、答应了就重开软件，回 true；没换回 false */
 async function changeWork() {
   const opts = { title: '换放项目的文件夹', defaultPath: work, properties: ['openDirectory', 'createDirectory'] };
   const p = alive(win) ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
-  if (p.canceled || !p.filePaths[0]) return;
+  if (p.canceled || !p.filePaths[0]) return false;
   let dir = p.filePaths[0];
   if (!looksLikeWork(dir) && fs.readdirSync(dir).length) dir = path.join(dir, 'AI短视频项目');
   const r = await box({ type: 'question', noLink: true, buttons: ['换，重开软件', '不换'], defaultId: 0, cancelId: 1, message: '换到这个文件夹？', detail: dir + '\n\n原来文件夹里的项目不会挪，也不会删。' });
-  if (r.response !== 0) return;
+  if (r.response !== 0) return false;
   fs.mkdirSync(dir, { recursive: true });
   settings.set('工作文件夹', dir);
   log.info('换了工作文件夹', { from: work, to: dir });
   app.relaunch();
   app.quit();
+  return true;
+}
+/* 工作文件夹里缺软件要用的东西（本机服务、登录页、流水线首页），打不开：多半是从 GitHub 拉的一份代码（有 .git，软件当它是开发用的，
+   不往里装自己的工具），而且是旧的。说清楚，让人换一个空文件夹（12-02 他在另一台电脑上撞上过：页面上只冒出一行 ENOENT）。
+   回 true 接着开；false 已经在重开或退出了 */
+async function workReady() {
+  const need = [['.agents', 'skills', 'annotate-live', 'server.js'], LOGIN_PAGE.split('/'), ROUTES[0].页.split('/')];
+  const miss = need.filter(p => !fs.existsSync(path.join(work, ...p))).map(p => p.join('/'));
+  if (!miss.length) return true;
+  const code = fs.existsSync(path.join(work, '.git'));
+  log.warn('工作文件夹里缺软件要用的文件', { work, 缺: miss, 有git: code });
+  for (;;) {
+    const r = await box({
+      type: 'warning', title: APP_NAME, noLink: true, defaultId: 0, cancelId: 2,
+      message: '放项目的文件夹里缺软件的页面，打不开',
+      detail: `现在放项目的文件夹是：${work}\n\n`
+        + (code ? '它是一份从 GitHub 下的代码（里面有 .git），软件不往这种文件夹里装自己的页面。\n\n' : '')
+        + '点「换一个文件夹」，挑一个空文件夹（比如 D:\\AI短视频项目），软件会把页面装进去再自己重开。原来文件夹里的东西不会动，也不会删。',
+      buttons: ['换一个文件夹…', '照样打开', '退出'],
+    });
+    if (r.response === 1) return true;
+    if (r.response === 2) { app.quit(); return false; }
+    if (await changeWork()) return false;
+  }
 }
 
 /* ---------- 工具文件、本机服务 ---------- */
@@ -713,6 +738,7 @@ async function boot() {
   log.info('工作文件夹和端口', { work, port });
   win = makeWindow();
   syncInto(work);
+  if (!(await workReady())) return;
   await openServer();
   session.defaultSession.webRequest.onBeforeRequest({ urls: [origin() + '/uploads/exam/*'] }, (d, cb) => cb({ redirectURL: farFile(d.url) }));   // 考试页里的图：转到登录服务器去拿
   const r = await auth.resume();
