@@ -43,7 +43,9 @@ const {
   currentReference,
   hasPrev,
   hasNext,
-  firstUnscoredIndex
+  firstUnscoredIndex,
+  nextVideo,
+  canOpenNextVideo
 } = grading;
 
 const majorNo = computed(() =>
@@ -182,7 +184,7 @@ function formatTime(value: string | null | undefined) {
           />
 
           <div class="mg-deck-actions">
-            <div class="mg-deck-move">
+            <div v-if="!fromVideoGrading" class="mg-deck-move">
               <button
                 class="exam-btn is-ghost"
                 type="button"
@@ -223,14 +225,25 @@ function formatTime(value: string | null | undefined) {
               <em>人工批语选填，留白不影响提交</em>
             </p>
 
-            <button
-              class="exam-btn is-primary mg-submit"
-              type="button"
-              :disabled="!isComplete || saving"
-              @click="grading.submit"
-            >
-              {{ submitLabel }}
-            </button>
+            <div class="mg-submit-actions">
+              <button
+                class="exam-btn is-primary mg-submit"
+                type="button"
+                :disabled="!isComplete || saving"
+                @click="grading.submit"
+              >
+                {{ submitLabel }}
+              </button>
+              <button
+                v-if="nextVideo && isReviewStage"
+                class="exam-btn is-outline-primary mg-submit"
+                type="button"
+                :disabled="!canOpenNextVideo"
+                @click="grading.openNextVideo"
+              >
+                下一个视频 →
+              </button>
+            </div>
           </div>
         </footer>
       </template>

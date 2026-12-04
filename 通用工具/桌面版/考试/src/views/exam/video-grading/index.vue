@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import VideoPlay from "~icons/ep/video-play";
 import { getExamErrorMessage } from "@/api/exam";
@@ -13,7 +13,13 @@ import {
   videoCacheUsable,
   wantVideo
 } from "@/features/exam/examVideoCache";
-import { loadVideoGrading, rememberedVideoGrading, type VideoGradingEntry } from "@/features/exam/examVideoGrading";
+import {
+  filterVideoGradingEntries,
+  loadVideoGrading,
+  rememberedVideoGrading,
+  videoGradingViewerKey,
+  type VideoGradingEntry
+} from "@/features/exam/examVideoGrading";
 import { useUserStoreHook } from "@/store/modules/user";
 import "../exam-shared.css";
 import "./index.css";
@@ -25,13 +31,13 @@ const user = useUserStoreHook();
 const canManage = computed(() => user.roles.includes("owner") || user.roles.includes("admin"));
 const lifetime = new AbortController();
 // 12-04：评完分点回来先摆上回读到的，后台再读一遍换上（原来每回都从头读、要等）。
-const who = `${user.username}|${canManage.value ? "owner" : "assignee"}`;
-const data = shallowRef<Awaited<ReturnType<typeof loadVideoGrading>> | null>(rememberedVideoGrading(who));
+const who = videoGradingViewerKey(user.username, canManage.value);
+const data = computed(() => rememberedVideoGrading(who));
 const refreshFailed = ref(false);
 const loading = ref(false);
 const error = ref("");
 const paperId = ref(typeof route.query.paperId === "string" ? route.query.paperId : "");
-const search = ref("");
+const search = ref(typeof route.query.search === "string" ? route.query.search : "");
 const savedPair = Array.isArray(route.query.compare)
   ? route.query.compare.filter((id): id is string => typeof id === "string").slice(0, 2)
   : [];
@@ -47,18 +53,12 @@ let lastAsked = "";
 
 const paperLabels = computed(() => new Map(data.value?.papers.map(paper => [paper.paperId, paper.label])));
 const entries = computed(() => data.value?.entries ?? []);
-const filtered = computed(() => {
-  const term = search.value.trim().toLowerCase();
-  return entries.value.filter(entry =>
-    (!paperId.value || entry.paperId === paperId.value) &&
-    (!term || [entry.studentName, entry.studentUsername].some(text => text.toLowerCase().includes(term)))
-  );
-});
+const filtered = computed(() =>
+  filterVideoGradingEntries(entries.value, { paperId: paperId.value, search: search.value })
+);
 const videos = computed(() => filtered.value.filter(entry => entry.video));
 const missing = computed(() => filtered.value.filter(entry => !entry.video));
-const compared = computed(() => selected.value.flatMap(id =>
-  entries.value.filter(entry => entry.sheetId === id && entry.video)
-));
+const compared = computed(() => filterVideoGradingEntries(entries.value, { compare: selected.value }));
 const displayedVideos = computed(() => comparing.value ? compared.value : videos.value);
 
 async function load() {
@@ -69,7 +69,6 @@ async function load() {
   try {
     const next = await loadVideoGrading(canManage.value, lifetime.signal, who);
     if (lifetime.signal.aborted) return;
-    data.value = next;
     if (paperId.value && !paperLabels.value.has(paperId.value)) paperId.value = "";
     const currentVideos = new Set(next.entries.filter(entry => entry.video).map(entry => entry.sheetId));
     selected.value = selected.value.filter(id => currentVideos.has(id));
@@ -174,6 +173,7 @@ function gradeRoute(entry: VideoGradingEntry) {
       paperId: entry.paperId,
       source: "video-grading",
       videoPaperId: paperId.value || undefined,
+      videoSearch: search.value.trim() || undefined,
       videoCompare: comparing.value ? selected.value : undefined
     }
   };
@@ -266,7 +266,12 @@ onBeforeUnmount(() => {
                 <h2 :title="entry.studentUsername">{{ entry.studentName }}</h2>
                 <p>{{ paperLabels.get(entry.paperId) || entry.paperTitle }}</p>
               </div>
-              <span class="vg-grading-status">{{ statusLabels[entry.status] }}</span>
+              <div class="vg-result">
+                <strong v-if="entry.manualTotalScore !== null" class="vg-score exam-mono">
+                  {{ entry.manualTotalScore }}<small> / {{ entry.paperTotalScore }}</small>
+                </strong>
+                <span class="vg-grading-status">{{ statusLabels[entry.status] }}</span>
+              </div>
             </header>
 
             <div class="vg-player">
@@ -329,7 +334,12 @@ onBeforeUnmount(() => {
           <summary>未传成片的答卷（{{ missing.length }}）</summary>
           <ul>
             <li v-for="entry in missing" :key="entry.sheetId">
-              <div><strong>{{ entry.studentName }}</strong> · {{ paperLabels.get(entry.paperId) || entry.paperTitle }}</div>
+              <div>
+                <strong>{{ entry.studentName }}</strong> · {{ paperLabels.get(entry.paperId) || entry.paperTitle }}
+                <template v-if="entry.manualTotalScore !== null">
+                  · 得分 {{ entry.manualTotalScore }} / {{ entry.paperTotalScore }}
+                </template>
+              </div>
               <router-link v-if="entry.canGrade" class="exam-link" :to="gradeRoute(entry)">
                 {{ entry.status === "completed" ? "复核评分" : "去评分" }}
               </router-link>

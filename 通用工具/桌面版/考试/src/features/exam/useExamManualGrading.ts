@@ -1,4 +1,4 @@
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessageBox } from "element-plus";
 import {
@@ -13,6 +13,14 @@ import {
   submitManualGrading
 } from "@/api/exam";
 import { hasAnswerKey } from "@/features/exam/comprehensive";
+import {
+  filterVideoGradingEntries,
+  loadVideoGrading,
+  nextVideoToGrade,
+  rememberVideoGradingScore,
+  rememberedVideoGrading,
+  videoGradingViewerKey
+} from "@/features/exam/examVideoGrading";
 import { message } from "@/utils/message";
 
 interface ManualGradeDraftItem {
@@ -115,6 +123,17 @@ export function useExamManualGrading() {
   const sheetId = computed(() => String(route.query.sheetId ?? "").trim());
   const paperId = computed(() => String(route.query.paperId ?? "").trim());
   const fromVideoGrading = computed(() => route.query.source === "video-grading");
+  const videoListLifetime = new AbortController();
+  const videoListQuery = computed(() => {
+    const { videoPaperId, videoSearch, videoCompare } = route.query;
+    return {
+      paperId: typeof videoPaperId === "string" ? videoPaperId : undefined,
+      search: typeof videoSearch === "string" ? videoSearch : undefined,
+      compare: Array.isArray(videoCompare)
+        ? videoCompare.filter((id): id is string => typeof id === "string")
+        : undefined
+    };
+  });
 
   const loading = ref(true);
   const saving = ref(false);
@@ -211,6 +230,29 @@ export function useExamManualGrading() {
   const hasNext = computed(() => currentIndex.value < items.value.length - 1);
   const firstUnscoredIndex = computed(() =>
     items.value.findIndex(item => !isScored(item))
+  );
+
+  const videoViewerKey = computed(() => {
+    const current = workspace.value;
+    return current ? videoGradingViewerKey(current.viewerUsername, current.viewerIsOwner) : "";
+  });
+  const nextVideo = computed(() => {
+    if (!fromVideoGrading.value || !videoViewerKey.value) return;
+    const entries = rememberedVideoGrading(videoViewerKey.value)?.entries;
+    if (entries) {
+      return nextVideoToGrade(
+        filterVideoGradingEntries(entries, videoListQuery.value),
+        sheetId.value
+      );
+    }
+  });
+  const canOpenNextVideo = computed(() =>
+    Boolean(nextVideo.value) && isReviewStage.value && isComplete.value && !saving.value &&
+    items.value.every(item => {
+      const grade = grades.value[item.questionId];
+      return grade && grade.score === item.manualScore &&
+        grade.comment.trim() === (item.manualComment ?? "").trim();
+    })
   );
 
   /**
@@ -325,6 +367,11 @@ export function useExamManualGrading() {
       }
       workspace.value = current;
       hydrateGrades(current);
+      // 从列表进来时直接用上次看到的顺序；刷新评分页后才重新取列表。
+      const who = videoViewerKey.value;
+      if (fromVideoGrading.value && !rememberedVideoGrading(who)) {
+        void loadVideoGrading(current.viewerIsOwner, videoListLifetime.signal, who).catch(() => undefined);
+      }
       if (needsReferences(current)) {
         references.value = await loadReferences(current.sheetId);
       }
@@ -389,6 +436,11 @@ export function useExamManualGrading() {
         manualTotalScore: result.manualTotalScore,
         firstSubmittedAt: result.firstSubmittedAt
       });
+      rememberVideoGradingScore(
+        videoGradingViewerKey(current.viewerUsername, current.viewerIsOwner),
+        current.sheetId,
+        result.manualTotalScore
+      );
       for (const item of current.items) {
         item.manualScore = grades.value[item.questionId].score;
         item.manualComment = grades.value[item.questionId].comment.trim();
@@ -454,15 +506,21 @@ export function useExamManualGrading() {
     }
   }
 
+  function openNextVideo() {
+    const next = nextVideo.value;
+    if (!next || !canOpenNextVideo.value) return;
+    scrollToQuestionTop();
+    void router.replace({
+      name: "ExamManualGrading",
+      query: { ...route.query, sheetId: next.sheetId, paperId: next.paperId }
+    });
+  }
+
   function back() {
     if (fromVideoGrading.value) {
-      const { videoPaperId, videoCompare } = route.query;
       void router.push({
         name: "ExamVideoGrading",
-        query: {
-          paperId: typeof videoPaperId === "string" ? videoPaperId : undefined,
-          compare: Array.isArray(videoCompare) ? videoCompare : undefined
-        }
+        query: videoListQuery.value
       });
       return;
     }
@@ -483,6 +541,7 @@ export function useExamManualGrading() {
   onMounted(() => {
     void load();
   });
+  onBeforeUnmount(() => videoListLifetime.abort());
 
   return {
     sheetId,
@@ -512,6 +571,8 @@ export function useExamManualGrading() {
     hasPrev,
     hasNext,
     firstUnscoredIndex,
+    nextVideo,
+    canOpenNextVideo,
     goTo,
     goPrev,
     goNext,
@@ -520,6 +581,7 @@ export function useExamManualGrading() {
     setComment,
     load,
     submit,
+    openNextVideo,
     back
   };
 }
