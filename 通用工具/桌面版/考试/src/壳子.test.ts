@@ -35,12 +35,13 @@ const menuOf = (accountType: string) => seen(MENU, accountType);
 afterEach(() => vi.unstubAllGlobals());
 
 describe("有哪几页", () => {
-  it("十五页都在，名字和页里写的一样（缓存靠这个名字认）", () => {
+  it("十六页都在，名字和页里写的一样（缓存靠这个名字认）", () => {
     expect(pages.map(route => route.path)).toEqual([
       "/exam/papers",
       "/exam/trainings",
       "/exam/results",
       "/exam/manual-grading-tasks",
+      "/exam/video-grading",
       "/exam/my",
       "/exam/paper-edit",
       "/exam/take",
@@ -83,9 +84,17 @@ describe("有哪几页", () => {
   });
 
   it("考试那一排：团队负责人看不到「我的阅卷」，成员看不到「试卷管理」；团队不在这一排了", () => {
-    expect(menuOf("owner")).toEqual(["/exam/papers", "/exam/trainings", "/exam/results", "/exam/my"]);
-    expect(menuOf("sub")).toEqual(["/exam/trainings", "/exam/results", "/exam/manual-grading-tasks", "/exam/my"]);
+    expect(menuOf("owner")).toEqual(["/exam/papers", "/exam/trainings", "/exam/results", "/exam/video-grading", "/exam/my"]);
+    expect(menuOf("sub")).toEqual(["/exam/trainings", "/exam/results", "/exam/manual-grading-tasks", "/exam/video-grading", "/exam/my"]);
     expect(allowed(routes.find(route => route.path === HOME)?.meta?.roles, [])).toBe(true);
+  });
+
+  it("视频阅卷供已登录考官进入，离开页面卸载播放器", () => {
+    const video = routes.find(route => route.path === "/exam/video-grading");
+    expect(video?.meta?.keepAlive).toBe(false);
+    expect(allowed(video?.meta?.roles, ["owner"])).toBe(true);
+    expect(allowed(video?.meta?.roles, ["sub"])).toBe(true);
+    expect(allowed(video?.meta?.roles, [])).toBe(false);
   });
 
   it("「培训」：排在试卷管理后面，人人能进（排名大家都能看，新建、修改、删除由后台只认负责人）", () => {
@@ -130,8 +139,8 @@ describe("有哪几页", () => {
     expect(ALL_MENU).toEqual([...MENU, "/team", "/real-person", "/collaboration"]);
     expect(menuAt("/exam/my")).toBe(ALL_MENU);
     expect(menuAt("/team")).toBe(ALL_MENU);
-    expect(seen(menuAt("/exam/my"), "owner")).toEqual(["/exam/papers", "/exam/trainings", "/exam/results", "/exam/my", "/team", "/real-person", "/collaboration"]);
-    expect(seen(menuAt("/exam/my"), "sub")).toEqual(["/exam/trainings", "/exam/results", "/exam/manual-grading-tasks", "/exam/my", "/team", "/real-person"]);
+    expect(seen(menuAt("/exam/my"), "owner")).toEqual(["/exam/papers", "/exam/trainings", "/exam/results", "/exam/video-grading", "/exam/my", "/team", "/real-person", "/collaboration"]);
+    expect(seen(menuAt("/exam/my"), "sub")).toEqual(["/exam/trainings", "/exam/results", "/exam/manual-grading-tasks", "/exam/video-grading", "/exam/my", "/team", "/real-person"]);
     expect(homeOf("/collaboration")).toBe(HOME); // 只有一排、一个首页
   });
 });

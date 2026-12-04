@@ -1,4 +1,5 @@
 // 这里新写的（2026-12-03）：实战综合题的纯逻辑。拼整段提示词那组例子和后台 ExamComprehensiveTests 一样，拼出来要一字不差。
+// 12-04 加：整段写、考生自己的素材、打 @ 选素材。
 import { describe, expect, it, vi } from "vitest";
 import performanceBudgets from "../../../quality/performance-budgets.json";
 import type { ComprehensivePrompt, ExamMediaChunk } from "@/api/exam";
@@ -8,11 +9,27 @@ import {
   checkMediaFile,
   composePromptText,
   filledShotCount,
+  filterMentions,
+  insertMention,
   isComprehensiveAnswered,
+  isWholeLabel,
+  labelsInText,
+  looksLikeBlocks,
+  mapPromptText,
+  materialEntries,
   materialLabels,
+  mentionAt,
+  missingParts,
   missingSections,
+  parseLabel,
   parsePromptText,
+  promptMode,
+  renumberAfterRemoval,
   sectionFilled,
+  splitByLabels,
+  switchPromptMode,
+  unknownLabels,
+  unusedLabels,
   uploadInChunks
 } from "./comprehensive";
 
@@ -255,5 +272,140 @@ describe("实战综合题 · 上传预算(quality/performance-budgets.json)", ()
       )
     ).rejects.toThrow("连不上");
     expect(attempts).toBe(1 + budgets["frontend.exam.mediaUpload.retriesPerChunkMax"]);
+  });
+});
+
+// ---------- 12-04：整段写（什么格式都收）、考生自己的素材、打 @ 选素材 ----------
+
+// 和后台 ExamComprehensiveTests.FreeAnswer 同一个例子：原文原样留（只去头尾空白、换行统一），分块的字不算
+const freePrompt = {
+  mode: "free",
+  free: "  镜头1 0-3秒：鲁黑虎@图片1攥着红旗。\r\n\r\n  镜头2：林昭吼一声：{鲁黑虎！} ",
+  goal: "整段写时分块的字不算"
+} satisfies ComprehensivePrompt;
+const freeText = "镜头1 0-3秒：鲁黑虎@图片1攥着红旗。\n\n  镜头2：林昭吼一声：{鲁黑虎！}";
+
+describe("实战综合题 · 整段写（什么格式都收）", () => {
+  it("整段写原文原样留，分块的字不算", () => {
+    expect(promptMode(freePrompt)).toBe("free");
+    expect(promptMode(fixture)).toBe("blocks");
+    expect(promptMode({ mode: "blocks" })).toBe("blocks");
+    expect(composePromptText(freePrompt)).toBe(freeText);
+    expect(filledShotCount(freePrompt)).toBe(0);
+    expect(sectionFilled(freePrompt, "goal")).toBe(false);
+    expect(isComprehensiveAnswered({ prompt: freePrompt })).toBe(true);
+    expect(isComprehensiveAnswered({ prompt: { mode: "free", free: "  " } })).toBe(false);
+    expect(missingParts(freePrompt)).toEqual([]);
+    expect(missingParts({ mode: "free" })).toEqual(["提示词"]);
+    expect(missingParts(fixture)).toEqual(["主体与关系"]);
+    expect(answerCopyText("comprehensive", { prompt: freePrompt })).toBe(freeText);
+    expect(formatAnswerText("comprehensive", { prompt: freePrompt })).toBe(`提示词 ${freeText.length} 字`);
+  });
+
+  it("换写法：分块 → 整段一字不丢；整段 → 分块照标题拆", () => {
+    expect(switchPromptMode(fixture, "free")).toEqual({ mode: "free", free: fixtureText });
+    expect(switchPromptMode({}, "free")).toEqual({ mode: "free" });
+    const back = switchPromptMode({ mode: "free", free: fixtureText }, "blocks");
+    expect(back.mode).toBe("blocks");
+    expect(composePromptText(back)).toBe(fixtureText);
+    expect(switchPromptMode({ mode: "free" }, "blocks")).toEqual({ mode: "blocks" });
+    // 同一种写法不动字
+    expect(switchPromptMode(freePrompt, "free")).toEqual(freePrompt);
+  });
+
+  it("认不认得出分块的格式", () => {
+    expect(looksLikeBlocks(fixtureText)).toBe(true);
+    expect(looksLikeBlocks("镜头1：\n画面：他跑。")).toBe(true);
+    expect(looksLikeBlocks("一个人在雪地里奔跑，镜头慢慢推近。")).toBe(false);
+    expect(looksLikeBlocks("【风格】\n粗粝写实。")).toBe(false);
+  });
+});
+
+describe("实战综合题 · 考生素材和 @ 素材", () => {
+  const question = [
+    { url: "q-v1", kind: "video" as const },
+    { url: "q-i1" },
+    { url: "q-i2", kind: "image" as const, name: "鲁黑虎.png" },
+    { url: "q-a1", kind: "audio" as const }
+  ];
+  const mine = [
+    { url: "m-i1", kind: "image" as const, name: "关键帧.png" },
+    { url: "m-a1", kind: "audio" as const, name: "配音.mp3" }
+  ];
+  const entries = materialEntries(question, mine);
+
+  it("考生自己的素材编号接在题目素材后面", () => {
+    expect(entries.map(entry => `${entry.label}${entry.mine ? "*" : ""}`)).toEqual([
+      "@视频1",
+      "@图片1",
+      "@图片2",
+      "@音频1",
+      "@图片3*",
+      "@音频2*"
+    ]);
+    expect(materialLabels(question)).toEqual(["@视频1", "@图片1", "@图片2", "@音频1"]);
+    expect(parseLabel("@图片3")).toEqual({ kind: "image", number: 3 });
+    expect(parseLabel("图片3")).toBeNull();
+  });
+
+  it("光标前面在打 @ 才弹，接着打的字拿来筛", () => {
+    expect(mentionAt("写@图", 3)).toEqual({ start: 1, query: "图" });
+    expect(mentionAt("写＠", 2)).toEqual({ start: 1, query: "" });
+    expect(mentionAt("写@图片2用于脸", 4)).toEqual({ start: 1, query: "图片" });
+    expect(mentionAt("写 @图片 1", 7)).toBeNull();
+    expect(mentionAt("a@b@c", 5)).toEqual({ start: 3, query: "c" });
+    expect(mentionAt("没有", 2)).toBeNull();
+    expect(mentionAt("@一二三四五六七八九", 10)).toBeNull();
+  });
+
+  it("筛素材：编号开头对得上的在前，也认文件名和全角数字", () => {
+    expect(filterMentions(entries, "")).toHaveLength(6);
+    expect(filterMentions(entries, "图").map(entry => entry.label)).toEqual(["@图片1", "@图片2", "@图片3"]);
+    expect(filterMentions(entries, "图片２").map(entry => entry.label)).toEqual(["@图片2"]);
+    expect(filterMentions(entries, "2").map(entry => entry.label)).toEqual(["@图片2", "@音频2"]);
+    expect(filterMentions(entries, "配音").map(entry => entry.label)).toEqual(["@音频2"]);
+    expect(filterMentions(entries, "没有的")).toEqual([]);
+    expect(isWholeLabel(entries, "图片3")).toBe(true);
+    expect(isWholeLabel(entries, "图片")).toBe(false);
+  });
+
+  it("插入编号换掉「@打了的字」，光标落在编号后面", () => {
+    expect(insertMention("用@图片于脸", 1, 4, "@图片2")).toEqual({ text: "用@图片2于脸", caret: 5 });
+    expect(insertMention("用", 1, 1, "@视频1")).toEqual({ text: "用@视频1", caret: 5 });
+  });
+
+  it("字里提到的编号：写错的、没提到的", () => {
+    const text = "@图片1、＠图片 2和@图片１０，@视频1，@图片1";
+    expect(labelsInText(text)).toEqual(["@图片1", "@图片2", "@图片10", "@视频1"]);
+    expect(unknownLabels(text, entries)).toEqual(["@图片10"]);
+    expect(unusedLabels(text, entries)).toEqual(["@音频1", "@图片3", "@音频2"]);
+    expect(splitByLabels("用@图片3和@图片9。", entries)).toEqual([
+      { text: "用" },
+      { text: "@图片3", label: "@图片3", entry: entries[4] },
+      { text: "和" },
+      { text: "@图片9", label: "@图片9", entry: undefined },
+      { text: "。" }
+    ]);
+  });
+
+  it("删一份自己的素材：后面的往前挪一号，写着它的标出来，别的种类不动", () => {
+    expect(renumberAfterRemoval("@图片3用于脸，@图片4用于衣服，@图片5，@视频4，@图片1", "image", 4)).toBe(
+      "@图片3用于脸，〔已删的图片4〕用于衣服，@图片4，@视频4，@图片1"
+    );
+    const blocks = mapPromptText(
+      { refs: "@图片4用于衣服", shots: [{ picture: "穿上@图片5" }], keep: "" },
+      text => renumberAfterRemoval(text, "image", 4)
+    );
+    expect(blocks).toEqual({ refs: "〔已删的图片4〕用于衣服", shots: [{ picture: "穿上@图片4" }], keep: "" });
+    expect(
+      mapPromptText({ mode: "free", free: "@图片5", goal: "@图片5" }, text => renumberAfterRemoval(text, "image", 4))
+    ).toEqual({ mode: "free", free: "@图片4", goal: "@图片5" });
+  });
+
+  it("作答摘要带上自己的素材", () => {
+    expect(
+      formatAnswerText("comprehensive", { prompt: freePrompt, materials: mine, files: [{ url: "/u/a.mp4" }] })
+    ).toBe(`提示词 ${freeText.length} 字 · 挂了 2 份自己的素材 · 已传成片视频`);
+    expect(isComprehensiveAnswered({ materials: mine })).toBe(true);
   });
 });

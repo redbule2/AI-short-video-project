@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import { useExamPapers } from "@/features/exam/useExamPapers";
 import ExamPublishDialog from "@/features/exam/components/ExamPublishDialog.vue";
 import type { ExamPaperSummaryDto } from "@/api/exam";
+import { paperDay } from "@/features/exam/paperLabel";
 import "../exam-shared.css";
 import "./index.css";
 
@@ -47,10 +48,7 @@ async function onCreate(kind: "normal" | "comprehensive" = "normal") {
   if (paperId) {
     void router.push({
       name: "ExamPaperEdit",
-      query:
-        kind === "comprehensive"
-          ? { paperId, setup: "rules", kind }
-          : { paperId, setup: "rules" }
+      query: { paperId, setup: "rules" }
     });
   }
 }
@@ -183,6 +181,9 @@ function statusStampClass(status: string) {
                 · {{ paper.durationMinutes }} 分钟
               </template>
               <template v-else>· 不限时</template>
+              <template v-if="paperDay(paper.createdAt)">
+                · {{ paperDay(paper.createdAt) }} 建
+              </template>
               <span class="paper-counts">
                 指派 {{ paper.assignedCount }} / 交卷
                 {{ paper.submittedCount }} / 判分 {{ paper.gradedCount }}

@@ -13,6 +13,7 @@ import {
   MaterialAccept,
   MaxMaterials,
   formatBytes,
+  hasAnswerKey,
   kindWord,
   materialLabels
 } from "@/features/exam/comprehensive";
@@ -365,13 +366,9 @@ const typeChoices: ExamQuestionType[] = [
   "practical"
 ];
 
-/** 实战综合卷里只这一道题、不能再加题;空卷还能直接改成实战综合卷。 */
+/** 实战综合卷里只这一道题(建卷时就摆好)、不能再加题;普通卷不列实战综合题。 */
 const addChoices = computed<ExamQuestionType[]>(() =>
-  edit.isComprehensivePaper.value
-    ? []
-    : questions.value.length === 0
-      ? [...typeChoices, "comprehensive"]
-      : typeChoices
+  edit.isComprehensivePaper.value ? [] : typeChoices
 );
 
 const groupDrawerVisible = ref(false);
@@ -574,7 +571,7 @@ onBeforeRouteLeave(async () => {
             <div class="lead">还没有题目</div>
             <div class="hint">
               从下方选择题型加题——新题会直接进入逐题编辑;也可让 AI
-              经导入接口整卷出题。
+              经导入接口整卷出题。要出实战综合卷,回试卷管理点「新建实战综合卷」。
             </div>
           </div>
 
@@ -726,15 +723,16 @@ onBeforeRouteLeave(async () => {
                   </span>
                 </span>
 
-                <!-- 简答/实操:参考答案(评分标准)摘要 -->
-                <span v-else class="pe-ov-lines">
+                <!-- 简答/实操:参考答案(评分标准)摘要;实战综合题全由人工阅卷,没有 -->
+                <span
+                  v-else-if="hasAnswerKey(question.type)"
+                  class="pe-ov-lines"
+                >
                   <span class="pe-ov-line">
                     <span class="pe-ov-line-label">
                       {{
                         question.type === "practical" ? "评分标准" : "参考答案"
-                      }}<template v-if="question.type === 'comprehensive'"
-                        >(参考提示词或评分细则)</template
-                      >
+                      }}
                     </span>
                     <span
                       class="pe-ov-line-value is-clamp"
@@ -745,7 +743,7 @@ onBeforeRouteLeave(async () => {
                   </span>
                 </span>
 
-                <span class="pe-ov-lines">
+                <span v-if="hasAnswerKey(question.type)" class="pe-ov-lines">
                   <span class="pe-ov-line">
                     <span class="pe-ov-line-label">解析</span>
                     <span
@@ -768,11 +766,6 @@ onBeforeRouteLeave(async () => {
               :key="type"
               class="exam-btn is-ghost is-small"
               type="button"
-              :title="
-                type === 'comprehensive'
-                  ? '实战综合题:一张卷只放这一道(剧情+素材,考生分块写提示词、传成片)'
-                  : undefined
-              "
               @click="addAndEdit(type)"
             >
               {{ ExamTypeLabels[type] }}
@@ -954,7 +947,11 @@ onBeforeRouteLeave(async () => {
                 />
                 <span class="pe-score-unit">分</span>
               </label>
-              <span v-if="!readonly" class="pe-focus-tools">
+              <!-- 实战综合卷一卷一题:不分大题、不挪、不删 -->
+              <span
+                v-if="!readonly && focusQuestion.type !== 'comprehensive'"
+                class="pe-focus-tools"
+              >
                 <button
                   v-if="focusQuestion.group"
                   class="exam-link"
@@ -964,7 +961,7 @@ onBeforeRouteLeave(async () => {
                   编辑大题
                 </button>
                 <button
-                  v-if="!focusQuestion.group && focusQuestion.type !== 'comprehensive'"
+                  v-if="!focusQuestion.group"
                   class="exam-link"
                   type="button"
                   @click="createGroup(focusQuestion)"
@@ -972,11 +969,7 @@ onBeforeRouteLeave(async () => {
                   设为大题
                 </button>
                 <button
-                  v-if="
-                    !focusQuestion.group &&
-                    focusQuestion.type !== 'comprehensive' &&
-                    questions[focusIndex - 1]?.group
-                  "
+                  v-if="!focusQuestion.group && questions[focusIndex - 1]?.group"
                   class="exam-link"
                   type="button"
                   @click="edit.joinPreviousQuestionGroup(focusQuestion.localId)"
@@ -1023,7 +1016,7 @@ onBeforeRouteLeave(async () => {
               <span
                 v-if="focusQuestion.type === 'comprehensive'"
                 class="pe-caption-note"
-                >考生答题时一直摆在左边;评分要点写在这里,考生也看得到</span
+                >考生答题时一直摆在左边;评分要点写在这里,考生也看得到;这种卷全由人工阅卷,不写参考答案和解析</span
               ></label
             >
             <textarea
@@ -1306,8 +1299,8 @@ onBeforeRouteLeave(async () => {
               </div>
             </template>
 
-            <!-- 简答参考答案 / 实操评分标准 / 实战综合参考答案 -->
-            <template v-else>
+            <!-- 简答参考答案 / 实操评分标准(实战综合题全由人工阅卷,没有) -->
+            <template v-else-if="hasAnswerKey(focusQuestion.type)">
               <label
                 class="pe-caption"
                 :for="`pe-ref-${focusQuestion.localId}`"
@@ -1315,17 +1308,13 @@ onBeforeRouteLeave(async () => {
                 {{
                   focusQuestion.type === "practical"
                     ? "评分标准 *"
-                    : focusQuestion.type === "comprehensive"
-                      ? "参考答案 *(参考提示词或评分细则)"
-                      : "参考答案 *"
+                    : "参考答案 *"
                 }}
                 <span class="pe-caption-note">
                   {{
                     focusQuestion.type === "practical"
                       ? "考生按题干上传图片,AI 拉图对照此标准评分;复盘可见"
-                      : focusQuestion.type === "comprehensive"
-                        ? "阅卷人阅卷时就看得到;考生交卷后(或你公布答案后)复盘可见"
-                        : "AI 判分依据;考生复盘可见"
+                      : "AI 判分依据;考生复盘可见"
                   }}
                 </span>
               </label>
@@ -1334,36 +1323,36 @@ onBeforeRouteLeave(async () => {
                 v-model="focusQuestion.essayReference"
                 v-grow
                 class="pe-textarea"
-                :rows="focusQuestion.type === 'comprehensive' ? 6 : 3"
+                rows="3"
                 :disabled="readonly"
                 :placeholder="
                   focusQuestion.type === 'practical'
                     ? '写下评分标准:满分条件、扣分点…'
-                    : focusQuestion.type === 'comprehensive'
-                      ? '可以贴一份参考提示词(照三栏格式),也可以写评分细则:每块看什么、扣分点…'
-                      : '写下参考答案:AI 按它判分…'
+                    : '写下参考答案:AI 按它判分…'
                 "
                 @input="edit.markDirty()"
               />
             </template>
 
-            <label
-              class="pe-caption"
-              :for="`pe-analysis-${focusQuestion.localId}`"
-            >
-              解析 *
-              <span class="pe-caption-note">考生复盘时可见;可写评分要点</span>
-            </label>
-            <textarea
-              :id="`pe-analysis-${focusQuestion.localId}`"
-              v-model="focusQuestion.analysis"
-              v-grow
-              class="pe-textarea"
-              rows="3"
-              :disabled="readonly"
-              placeholder="写下解析:为什么答案是这个…"
-              @input="edit.markDirty()"
-            />
+            <template v-if="hasAnswerKey(focusQuestion.type)">
+              <label
+                class="pe-caption"
+                :for="`pe-analysis-${focusQuestion.localId}`"
+              >
+                解析 *
+                <span class="pe-caption-note">考生复盘时可见;可写评分要点</span>
+              </label>
+              <textarea
+                :id="`pe-analysis-${focusQuestion.localId}`"
+                v-model="focusQuestion.analysis"
+                v-grow
+                class="pe-textarea"
+                rows="3"
+                :disabled="readonly"
+                placeholder="写下解析:为什么答案是这个…"
+                @input="edit.markDirty()"
+              />
+            </template>
 
             <footer class="pe-focus-footer">
               <button

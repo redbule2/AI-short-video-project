@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import {
   ExamTypeLabels,
   formatAnswerText,
@@ -7,6 +7,7 @@ import {
   type TakingQuestionDto
 } from "@/api/exam";
 import ComprehensiveMaterials from "@/features/exam/components/ComprehensiveMaterials.vue";
+import ComprehensiveMyMaterials from "@/features/exam/components/ComprehensiveMyMaterials.vue";
 import ComprehensivePromptEditor from "@/features/exam/components/ComprehensivePromptEditor.vue";
 import ComprehensiveVideoBox from "@/features/exam/components/ComprehensiveVideoBox.vue";
 import ExamFillBlankFields from "@/features/exam/components/ExamFillBlankFields.vue";
@@ -14,6 +15,9 @@ import {
   HeadSections,
   ScriptTitle,
   TailSections,
+  composePromptText,
+  materialEntries,
+  promptMode,
   sectionFilled
 } from "@/features/exam/comprehensive";
 import ExamQuestionGroupIntro from "@/features/exam/components/ExamQuestionGroupIntro.vue";
@@ -61,35 +65,73 @@ const {
   saveFailed,
   lastSavedText,
   submitting,
-  comprehensiveQuestion,
-  videoUpload
+  comprehensiveQuestion
 } = taking;
+const czUploads = taking.comprehensiveUploads;
+const { videoTask, materialTasks } = czUploads;
 
-/** 实战综合卷的目录(桌沿那一栏):各块写没写、成片传没传,点了跳到那一块。 */
+/** 实战综合题现在的作答(没有就 undefined)。 */
+const czAnswer = computed(() => {
+  const question = comprehensiveQuestion.value;
+  return question ? answers.value[question.questionId] : undefined;
+});
+const czFree = computed(() => promptMode(czAnswer.value?.prompt) === "free");
+/** 自己挂的素材(带编号,接在题目素材后面)。 */
+const czMine = computed(() =>
+  materialEntries(comprehensiveQuestion.value?.stemImages, czAnswer.value?.materials).filter(
+    entry => entry.mine
+  )
+);
+/** 写提示词那几块后面接「我的素材」「成片视频」:块号跟着写法走(整段写只有一块)。 */
+const czNumbers = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
+const czTailNo = computed(() => {
+  const written = czFree.value ? 1 : HeadSections.length + 1 + TailSections.length;
+  return { mine: czNumbers[written], video: czNumbers[written + 1] };
+});
+
+/** 实战综合卷的目录(桌沿那一栏):各块写没写、素材挂没挂、成片传没传,点了跳到那一块。 */
 const comprehensiveNav = computed(() => {
   const question = comprehensiveQuestion.value;
   if (!question) return [];
-  const value = answers.value[question.questionId];
+  const value = czAnswer.value;
   const prompt = value?.prompt;
+  const writing = czFree.value
+    ? [
+        {
+          id: "cz-sec-free",
+          title: "提示词(整段写)",
+          optional: false,
+          done: Boolean(composePromptText(prompt))
+        }
+      ]
+    : [
+        ...HeadSections.map(section => ({
+          id: `cz-sec-${section.key}`,
+          title: section.title,
+          optional: Boolean(section.optional),
+          done: sectionFilled(prompt, section.key)
+        })),
+        {
+          id: "cz-sec-script",
+          title: ScriptTitle,
+          optional: false,
+          done: sectionFilled(prompt, "script")
+        },
+        ...TailSections.map(section => ({
+          id: `cz-sec-${section.key}`,
+          title: section.title,
+          optional: Boolean(section.optional),
+          done: sectionFilled(prompt, section.key)
+        }))
+      ];
   return [
-    ...HeadSections.map(section => ({
-      id: `cz-sec-${section.key}`,
-      title: section.title,
-      optional: Boolean(section.optional),
-      done: sectionFilled(prompt, section.key)
-    })),
+    ...writing,
     {
-      id: "cz-sec-script",
-      title: ScriptTitle,
-      optional: false,
-      done: sectionFilled(prompt, "script")
+      id: "cz-sec-mine",
+      title: "我的素材",
+      optional: true,
+      done: Boolean(value?.materials?.length)
     },
-    ...TailSections.map(section => ({
-      id: `cz-sec-${section.key}`,
-      title: section.title,
-      optional: Boolean(section.optional),
-      done: sectionFilled(prompt, section.key)
-    })),
     {
       id: "cz-sec-video",
       title: "成片视频",
@@ -116,14 +158,11 @@ function onComprehensivePrompt(value: ComprehensivePrompt) {
   if (question) taking.setComprehensivePrompt(question.questionId, value);
 }
 
-function onComprehensiveVideo(file: File) {
-  const question = comprehensiveQuestion.value;
-  if (question) void taking.uploadComprehensiveVideo(question.questionId, file);
-}
+const czEditor = ref<InstanceType<typeof ComprehensivePromptEditor> | null>(null);
 
-function onComprehensiveVideoRemove() {
-  const question = comprehensiveQuestion.value;
-  if (question) taking.removeComprehensiveVideo(question.questionId);
+/** 点素材编号(题目素材、我的素材):插到提示词的光标处。 */
+function insertLabel(label: string) {
+  czEditor.value?.insertLabel(label);
 }
 
 function pickSingle(question: TakingQuestionDto, key: string) {
@@ -297,7 +336,8 @@ function answerSummary(question: TakingQuestionDto) {
           >
         </header>
         <p class="cz-take-hint">
-          看左边的剧情和素材,在右边照三栏提示词的格式一块一块写;写好点「复制整段提示词」拿去即梦出片,
+          看左边的剧情和素材,在右边写提示词:照课上的格式「分块写」,或「整段写」(什么格式都行,原样保存)。
+          打 @ 选素材;自己出的图、视频、音频挂进「我的素材」,编号接在题目素材后面。写好点「复制整段提示词」拿去即梦出片,
           再把成片视频传到最下面。随写随存,中途关掉回来接着写。
         </p>
         <div class="cz-take-grid">
@@ -305,30 +345,55 @@ function answerSummary(question: TakingQuestionDto) {
             <ComprehensiveMaterials
               :stem="comprehensiveQuestion.stem"
               :materials="comprehensiveQuestion.stemImages"
+              insertable
+              hint="点编号插到右边提示词的光标处,写的时候打 @ 也能选;「在浏览器打开」可另存下来拿去出片"
+              @insert="insertLabel"
             />
           </aside>
           <div class="cz-take-main">
             <ComprehensivePromptEditor
-              :model-value="answers[comprehensiveQuestion.questionId]?.prompt"
+              ref="czEditor"
+              :model-value="czAnswer?.prompt"
               :materials="comprehensiveQuestion.stemImages"
+              :mine="czAnswer?.materials"
               :disabled="paused"
               @update:model-value="onComprehensivePrompt"
+              @files="czUploads.pickMaterials"
             />
+            <section id="cz-sec-mine" class="cz-block cz-take-mine">
+              <header class="cz-block-head">
+                <span class="cz-block-no">{{ czTailNo.mine }}、</span>
+                <h3 class="cz-block-title">我的素材</h3>
+                <span class="cz-block-optional"
+                  >选填 · 你自己出的关键帧、人物图、配音……出片时挂了哪些就传哪些</span
+                >
+              </header>
+              <ComprehensiveMyMaterials
+                :items="czMine"
+                :tasks="materialTasks"
+                :disabled="paused"
+                @pick="czUploads.pickMaterials"
+                @replace="czUploads.replaceMaterial"
+                @remove="czUploads.removeMaterial"
+                @cancel="czUploads.cancel"
+                @insert="insertLabel"
+              />
+            </section>
             <section id="cz-sec-video" class="cz-block cz-take-video">
               <header class="cz-block-head">
-                <span class="cz-block-no">八、</span>
+                <span class="cz-block-no">{{ czTailNo.video }}、</span>
                 <h3 class="cz-block-title">成片视频</h3>
                 <span class="cz-block-optional"
                   >照你写的这段提示词出的片子,传一条</span
                 >
               </header>
               <ComprehensiveVideoBox
-                :file="answers[comprehensiveQuestion.questionId]?.files?.[0] ?? null"
-                :uploading="videoUpload"
+                :file="czAnswer?.files?.[0] ?? null"
+                :uploading="videoTask"
                 :disabled="paused"
-                @pick="onComprehensiveVideo"
-                @remove="onComprehensiveVideoRemove"
-                @cancel="taking.cancelComprehensiveVideo()"
+                @pick="czUploads.pickVideo"
+                @remove="czUploads.removeVideo()"
+                @cancel="videoTask && czUploads.cancel(videoTask.id)"
               />
             </section>
             <footer class="cz-take-footer">

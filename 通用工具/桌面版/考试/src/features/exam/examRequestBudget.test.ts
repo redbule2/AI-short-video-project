@@ -166,7 +166,8 @@ const httpRequest = vi.hoisted(() =>
       const manualItems: Record<string, unknown>[] = [
         {
           questionId: "q1",
-          type: "essay",
+          // comprehensive=true:实战综合卷(一卷一题,全由人工阅卷)
+          type: routeState.query.comprehensive === "true" ? "comprehensive" : "essay",
           stem: "说明视角变化",
           stemImages: null,
           options: null,
@@ -1001,6 +1002,26 @@ describe("exam request budgets", () => {
       expect(manual.references.value?.items[0].aiComment).toBe("基本正确。")
     );
     expect(manual.isReviewStage.value).toBe(false);
+  });
+
+  it("manualGrading 实战综合卷:全由人工阅卷,进页面只取工作台、提交只发 PUT,不取评分标准和答案(12-03)", async () => {
+    routeState.query = { sheetId: "s1", paperId: "p1", comprehensive: "true" };
+    const { useExamManualGrading } = await import("./useExamManualGrading");
+    const manual = useExamManualGrading();
+    await flushMounted();
+
+    expect(httpRequest).toHaveBeenCalledTimes(1);
+    expect(callsTo("/references", "get")).toBe(0);
+    expect(manual.references.value).toBeNull();
+    expect(manual.currentReference.value).toBeNull();
+
+    manual.grades.value.q1.score = 4;
+    httpRequest.mockClear();
+    await manual.submit();
+
+    expect(httpRequest).toHaveBeenCalledTimes(1);
+    expect(callsTo("/api/exam/manual-grading/sheets/s1", "put")).toBe(1);
+    expect(callsTo("/references", "get")).toBe(0);
   });
 
   it("manualGrading.reviewEnter: 已提交复核进入固定 2 次 GET", async () => {

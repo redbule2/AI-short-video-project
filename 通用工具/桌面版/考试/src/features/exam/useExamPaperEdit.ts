@@ -19,6 +19,7 @@ import {
 import {
   MaxMaterials,
   checkMediaFile,
+  hasAnswerKey,
   uploadInChunks
 } from "@/features/exam/comprehensive";
 import { message } from "@/utils/message";
@@ -68,10 +69,9 @@ export function questionIssues(question: EditableQuestion): string[] {
     if (!question.essayReference.trim()) issues.push("参考答案");
   } else if (question.type === "practical") {
     if (!question.essayReference.trim()) issues.push("评分标准");
-  } else if (question.type === "comprehensive") {
-    if (!question.essayReference.trim()) issues.push("参考答案");
   }
-  if (!question.analysis.trim()) issues.push("解析");
+  if (hasAnswerKey(question.type) && !question.analysis.trim())
+    issues.push("解析");
   if (!question.score || question.score <= 0) issues.push("分值");
   return issues;
 }
@@ -99,13 +99,11 @@ function emptyQuestion(type: ExamQuestionType): EditableQuestion {
     essayReference: "",
     analysis: "",
     score:
-      type === "comprehensive"
-        ? 100
-        : type === "essay" || type === "practical"
-          ? 20
-          : type === "fillBlank"
-            ? 10
-            : 5,
+      type === "essay" || type === "practical"
+        ? 20
+        : type === "fillBlank"
+          ? 10
+          : 5,
     group: null
   };
 }
@@ -189,9 +187,7 @@ export function useExamPaperEdit() {
         // essay 与 practical 同用 reference 字段承载(参考答案/评分标准)——
         // 两个题型都要回填,否则实操题重载后评分标准丢失【gpt-5.6-sol 必改#3】
         essayReference:
-          question.type === "essay" ||
-          question.type === "practical" ||
-          question.type === "comprehensive"
+          question.type === "essay" || question.type === "practical"
             ? (question.answer?.reference ?? "")
             : "",
         analysis: question.analysis,
@@ -200,15 +196,6 @@ export function useExamPaperEdit() {
       }));
       dirty.value = false;
       notFound.value = false;
-      // 「新建实战综合卷」进来的空草稿:那一道题先摆好(一卷一题,省得人再去点)
-      if (
-        String(route.query.kind ?? "") === "comprehensive" &&
-        !readonly.value &&
-        questions.value.length === 0
-      ) {
-        questions.value = [emptyQuestion("comprehensive")];
-        dirty.value = true;
-      }
     } catch (error) {
       message(getExamErrorMessage(error), { type: "error" });
     } finally {
@@ -222,14 +209,15 @@ export function useExamPaperEdit() {
   );
 
   function addQuestion(type: ExamQuestionType): EditableQuestion | null {
-    if (type === "comprehensive" && questions.value.length > 0) {
-      message(
-        "实战综合题一张卷只放这一道:这张卷已经有题了,请回试卷管理点「新建实战综合卷」。",
-        { type: "warning", duration: 6000 }
-      );
+    // 实战综合题只在「新建实战综合卷」里有:后台建卷时就摆好,这里不加
+    if (type === "comprehensive") {
+      message("实战综合题请回试卷管理点「新建实战综合卷」。", {
+        type: "warning",
+        duration: 6000
+      });
       return null;
     }
-    if (type !== "comprehensive" && isComprehensivePaper.value) {
+    if (isComprehensivePaper.value) {
       message("这是实战综合卷,只放一道实战综合题,不能再加别的题。", {
         type: "warning"
       });
@@ -396,7 +384,7 @@ export function useExamPaperEdit() {
     return questions.value.map((question, index) => {
       const no = index + 1;
       if (!question.stem.trim()) throw new Error(`第 ${no} 题题干不能为空。`);
-      if (!question.analysis.trim())
+      if (hasAnswerKey(question.type) && !question.analysis.trim())
         throw new Error(`第 ${no} 题必须填写解析(答题者复盘时可见)。`);
       if (!question.score || question.score <= 0)
         throw new Error(`第 ${no} 题分值必须为正整数。`);
@@ -456,11 +444,8 @@ export function useExamPaperEdit() {
           break;
         }
         case "comprehensive": {
-          if (!question.essayReference.trim())
-            throw new Error(
-              `第 ${no} 题请填写参考答案(参考提示词或评分细则,阅卷时对照)。`
-            );
-          answer = { reference: question.essayReference.trim() };
+          // 全由人工阅卷:不带参考答案和解析
+          answer = {};
           break;
         }
       }
@@ -472,7 +457,7 @@ export function useExamPaperEdit() {
           : undefined,
         options,
         answer,
-        analysis: question.analysis.trim(),
+        analysis: hasAnswerKey(question.type) ? question.analysis.trim() : "",
         score: question.score,
         group: question.group ? { ...question.group } : null
       };

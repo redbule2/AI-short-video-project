@@ -44,7 +44,7 @@ X-Exam-Grading-Grant: ${grantCode}
    请求头：X-Exam-Grading-Grant: ${grantCode}
 2. 检查统一响应的 success === true，且 data.sheetId 必须严格等于“${normalizedSheetId}”；不相等立即停止，禁止写回。
 3. 只挑选 data.items 中 gradedBy === null、earnedScore === null、studentAnswer 非空，且 type 属于 fillBlank / essay / practical / comprehensive 的待判题。single / multiple / judge 是系统客观题，禁止改分。
-4. 逐题依据 stem、stemImages、correctAnswer、analysis、score、studentAnswer 评分。实操题图片 URL 若为相对路径，前面拼接 Base URL 后读取。实战综合题（comprehensive）：stemImages 是题目素材（kind 为 image/video/audio），studentAnswer.text 是考生分块写好拼成的整段提示词、studentAnswer.prompt 是各块原文、studentAnswer.files[0] 是照它出的成片视频；看得了视频就对照题目要求一起评，看不了就只评提示词，并在 comment 里写明「未看成片」。每题给整数分，范围 0 到该题 score，并写一条面向考生、说明得失分依据的简洁 comment。
+4. 逐题依据 stem、stemImages、correctAnswer、analysis、score、studentAnswer 评分。实操题图片 URL 若为相对路径，前面拼接 Base URL 后读取。实战综合题（comprehensive）：stemImages 是题目素材（kind 为 image/video/audio，按种类各自编号 @图片1、@视频1……），studentAnswer.materials 是考生自己挂的素材（编号接在题目素材后面），studentAnswer.text 是考生的整段提示词（prompt.mode 为 free 时是考生原文，格式不限；否则是分块写好拼成的整段），studentAnswer.files[0] 是照它出的成片视频；看得了视频就对照题目要求一起评，看不了就只评提示词，并在 comment 里写明「未看成片」。每题给整数分，范围 0 到该题 score，并写一条面向考生、说明得失分依据的简洁 comment。
 5. 仅当存在待判题时，POST ${submitUrl}
    请求头：
    X-Exam-Grading-Grant: ${grantCode}

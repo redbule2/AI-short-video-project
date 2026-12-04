@@ -12,6 +12,7 @@ import {
   type ManualGradingWorkspaceDto,
   submitManualGrading
 } from "@/api/exam";
+import { hasAnswerKey } from "@/features/exam/comprehensive";
 import { message } from "@/utils/message";
 
 interface ManualGradeDraftItem {
@@ -86,8 +87,19 @@ function persistDraft(
 }
 
 /**
+ * 要不要取评分标准和答案（连 AI 的分数、理由）：有人工题、且不全是实战综合题。
+ * 实战综合卷全由人工阅卷（2026-12-03 用户定），没有答案、解析，也不摆 AI 那几格，干脆不取。
+ */
+function needsReferences(current: ManualGradingWorkspaceDto) {
+  return (
+    current.requiresManualGrading &&
+    current.items.some(item => hasAnswerKey(item.type))
+  );
+}
+
+/**
  * 人工阅卷页请求预算：
- * - 进入（首次阅卷、复核都一样）=工作台 1 + 评分标准和答案 1 GET；
+ * - 进入（首次阅卷、复核都一样）=工作台 1 + 评分标准和答案 1 GET（实战综合卷只有工作台 1）；
  *   2026-12-02 用户裁决：阅卷时就看得到评分标准、答案和 AI 的分数、理由，不再先盲评；
  * - 首次提交=PUT 1；
  * - 复核保存=PUT 1。草稿仅写 localStorage，不产生 HTTP。
@@ -102,6 +114,7 @@ export function useExamManualGrading() {
   const router = useRouter();
   const sheetId = computed(() => String(route.query.sheetId ?? "").trim());
   const paperId = computed(() => String(route.query.paperId ?? "").trim());
+  const fromVideoGrading = computed(() => route.query.source === "video-grading");
 
   const loading = ref(true);
   const saving = ref(false);
@@ -312,7 +325,7 @@ export function useExamManualGrading() {
       }
       workspace.value = current;
       hydrateGrades(current);
-      if (current.requiresManualGrading) {
+      if (needsReferences(current)) {
         references.value = await loadReferences(current.sheetId);
       }
     } catch (error) {
@@ -387,7 +400,8 @@ export function useExamManualGrading() {
       }
       // 进页面时就取过评分标准和答案；那回没取到的，这回补一次
       if (references.value) references.value.revision = result.revision;
-      else references.value = await loadReferences(current.sheetId);
+      else if (needsReferences(current))
+        references.value = await loadReferences(current.sheetId);
       message(isFirstSubmit ? "人工阅卷已提交" : "人工评分已更新", {
         type: "success"
       });
@@ -415,7 +429,7 @@ export function useExamManualGrading() {
           ) {
             throw new Error("人工阅卷题目集合已变化");
           }
-          const latestReferences = latest.requiresManualGrading
+          const latestReferences = needsReferences(latest)
             ? await loadReferences(latest.sheetId)
             : null;
           workspace.value = latest;
@@ -441,6 +455,17 @@ export function useExamManualGrading() {
   }
 
   function back() {
+    if (fromVideoGrading.value) {
+      const { videoPaperId, videoCompare } = route.query;
+      void router.push({
+        name: "ExamVideoGrading",
+        query: {
+          paperId: typeof videoPaperId === "string" ? videoPaperId : undefined,
+          compare: Array.isArray(videoCompare) ? videoCompare : undefined
+        }
+      });
+      return;
+    }
     const current = workspace.value;
     if (
       route.query.source === "manual-tasks" ||
@@ -461,6 +486,7 @@ export function useExamManualGrading() {
 
   return {
     sheetId,
+    fromVideoGrading,
     loading,
     saving,
     errorText,

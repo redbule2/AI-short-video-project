@@ -104,7 +104,11 @@ const copyText = computed(() =>
       <div class="mg-answer-head">
         <span class="mg-answer-label">考生作答</span>
       </div>
-      <ComprehensiveAnswerView :answer="item.studentAnswer" subject="考生作答" />
+      <ComprehensiveAnswerView
+        :answer="item.studentAnswer"
+        subject="考生作答"
+        :materials="item.stemImages"
+      />
     </section>
     <section v-else class="mg-answer">
       <div class="mg-answer-head">

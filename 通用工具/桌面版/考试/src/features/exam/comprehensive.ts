@@ -1,6 +1,8 @@
-// 这里新写的（2026-12-03，旧网站没有）：实战综合题——给一段剧情和素材，考生按三栏提示词格式分块写提示词、再传照它出的成片视频。
-// 纯逻辑（不碰页面、不发请求，能单测）：分块的定义、拼整段提示词、粘贴整段自动分块、算没算答、素材编号、分块上传。
+// 这里新写的（2026-12-03，旧网站没有）：实战综合题——给一段剧情和素材，考生写提示词、挂自己的素材、再传照它出的成片视频。
+// 纯逻辑（不碰页面、不发请求，能单测）：分块的定义、拼整段提示词、粘贴整段自动分块、两种写法互换、算没算答、
+// 素材编号和 @ 素材、分块上传。
 // 拼整段提示词和后台 ExamComprehensive.ComposeText 一个规矩（两边测试用同一组例子，拼出来一字不差）。
+// 12-04 他定：考生的格式不一定照我们的，什么格式都要收——加「整段写」（原文原样留），分块写照旧。
 import type {
   ComprehensivePrompt,
   ComprehensiveShot,
@@ -8,6 +10,7 @@ import type {
   ExamAnswerValue,
   ExamMediaChunk,
   ExamMediaUploadResult,
+  ExamQuestionType,
   MediaKind
 } from "@/api/exam";
 
@@ -15,8 +18,28 @@ import type {
 export const MaxSectionLength = 4000;
 export const MaxShotFieldLength = 2000;
 export const MaxShots = 30;
+/** 整段写的字数上限（后台 ExamComprehensive.MaxFreeLength）。 */
+export const MaxFreeLength = 20000;
 /** 题目素材每题最多几份（后台 ExamComprehensive.MaxMaterials）。 */
 export const MaxMaterials = 9;
+/** 考生自己挂的素材最多几份（后台 ExamComprehensive.MaxAnswerMaterials；即梦一条最多挂 12 份）。 */
+export const MaxAnswerMaterials = 12;
+
+/** 两种写法：blocks=分块写（照课上的格式，一块一个框）；free=整段写（什么格式都行，原文原样留）。 */
+export type PromptMode = "blocks" | "free";
+
+/** 用的哪种写法：只有明说 free 才是整段写，别的（含老答卷）都是分块写（和后台 PromptParts.IsFree 一样）。 */
+export function promptMode(prompt: ComprehensivePrompt | null | undefined): PromptMode {
+  return prompt?.mode === "free" ? "free" : "blocks";
+}
+
+/**
+ * 这种题带不带参考答案和解析。实战综合题全由人工阅卷（2026-12-03 用户定）：出卷不要、阅卷和复盘不摆。
+ * 后台 ExamScoring.ValidateQuestionInput 一个规矩：实战综合题带来了也不收。
+ */
+export function hasAnswerKey(type: ExamQuestionType): boolean {
+  return type !== "comprehensive";
+}
 
 export type SectionKey = "goal" | "refs" | "unused" | "basics" | "subjects" | "keep";
 export type ShotKey = keyof ComprehensiveShot;
@@ -130,13 +153,16 @@ function lines(value: string): string[] {
 interface PromptParts {
   sections: Partial<Record<SectionKey | "soundNote", string>>;
   shots: ComprehensiveShot[];
+  /** 整段写的原文（分块写时是空的）。 */
+  free: string;
 }
 
-/** 读出有字的各块和有字的镜头（三栏全空的镜头不算）。 */
+/** 读出有字的各块和有字的镜头（三栏全空的镜头不算）；整段写只读原文，分块的字不算。 */
 function readPrompt(prompt: ComprehensivePrompt | null | undefined): PromptParts {
   const sections: PromptParts["sections"] = {};
   const shots: ComprehensiveShot[] = [];
-  if (!prompt || typeof prompt !== "object") return { sections, shots };
+  if (!prompt || typeof prompt !== "object") return { sections, shots, free: "" };
+  if (promptMode(prompt) === "free") return { sections, shots, free: cleanText(prompt.free) };
   for (const key of TextKeys) {
     const text = cleanText(prompt[key]);
     if (text) sections[key] = text;
@@ -150,7 +176,7 @@ function readPrompt(prompt: ComprehensivePrompt | null | undefined): PromptParts
     }
     if (Object.keys(shot).length) shots.push(shot);
   }
-  return { sections, shots };
+  return { sections, shots, free: "" };
 }
 
 /**
@@ -159,7 +185,8 @@ function readPrompt(prompt: ComprehensivePrompt | null | undefined): PromptParts
  * 下面一栏一行「栏名：字」（一栏写了几行，后面几行照原样接着），最后接声音总述。空块、空栏不写。
  */
 export function composePromptText(prompt: ComprehensivePrompt | null | undefined): string {
-  const { sections, shots } = readPrompt(prompt);
+  const { sections, shots, free } = readPrompt(prompt);
+  if (promptMode(prompt) === "free") return free;
   const blocks: string[] = [];
   for (const section of HeadSections) {
     const text = sections[section.key];
@@ -184,12 +211,15 @@ export function composePromptText(prompt: ComprehensivePrompt | null | undefined
   return blocks.join("\n\n");
 }
 
-/** 算不算答了：任何一块、任何一栏有字，或者传了成片（和后台 ExamComprehensive.IsAnswered 一样）。 */
+/**
+ * 算不算答了：写了字（哪一块、哪一栏、整段写），或者传了成片、挂了自己的素材
+ * （和后台 ExamComprehensive.IsAnswered 一样）。
+ */
 export function isComprehensiveAnswered(value: ExamAnswerValue | null | undefined): boolean {
   if (!value) return false;
-  if ((value.files?.length ?? 0) > 0) return true;
-  const { sections, shots } = readPrompt(value.prompt);
-  return Object.keys(sections).length > 0 || shots.length > 0;
+  if ((value.files?.length ?? 0) > 0 || (value.materials?.length ?? 0) > 0) return true;
+  const { sections, shots, free } = readPrompt(value.prompt);
+  return Boolean(free) || Object.keys(sections).length > 0 || shots.length > 0;
 }
 
 /** 这一块写了没有（目录上打勾用）。script = 事件脚本（有一镜写了字、或写了声音总述）。 */
@@ -215,9 +245,41 @@ export function missingSections(prompt: ComprehensivePrompt | null | undefined):
   return missing;
 }
 
-/** 写了几镜（三栏有一栏有字就算）。 */
+/** 交卷前提醒还缺什么：分块写列没写的块；整段写只看写没写。 */
+export function missingParts(prompt: ComprehensivePrompt | null | undefined): string[] {
+  if (promptMode(prompt) === "free") return readPrompt(prompt).free ? [] : ["提示词"];
+  return missingSections(prompt);
+}
+
+/** 写了几镜（三栏有一栏有字就算；整段写不数）。 */
 export function filledShotCount(prompt: ComprehensivePrompt | null | undefined): number {
   return readPrompt(prompt).shots.length;
+}
+
+/**
+ * 换写法。分块 → 整段：照块拼好的整段放进去（一字不丢）；
+ * 整段 → 分块：照【标题】和「镜头N：」拆开（认不出的字并进相邻那块，一字不丢，但会多出标题和栏名）。
+ */
+export function switchPromptMode(
+  prompt: ComprehensivePrompt | null | undefined,
+  to: PromptMode
+): ComprehensivePrompt {
+  if (promptMode(prompt) === to) return { ...(prompt ?? {}), mode: to };
+  if (to === "free") {
+    const text = composePromptText(prompt);
+    return text ? { mode: "free", free: text } : { mode: "free" };
+  }
+  return { ...parsePromptText(readPrompt(prompt).free), mode: "blocks" };
+}
+
+/** 这段字里有没有认得的【标题】或「镜头N：」（没有的话拆进分块也只是整段塞进生成目标）。 */
+export function looksLikeBlocks(text: string): boolean {
+  return String(text ?? "")
+    .split(/\r\n|\r|\n/)
+    .some(line => {
+      const heading = HeadingLine.exec(line);
+      return Boolean(heading && SectionByTitle[heading[1].trim()]) || ShotLine.test(line);
+    });
 }
 
 // ---------- 粘贴整段，自动分块 ----------
@@ -365,19 +427,190 @@ export function promptLength(prompt: ComprehensivePrompt | null | undefined): nu
 // ---------- 素材 ----------
 
 const KindWord: Record<MediaKind, string> = { image: "图片", video: "视频", audio: "音频" };
+const KindByWord: Record<string, MediaKind> = { 图片: "image", 视频: "video", 音频: "audio" };
 
-/** 素材编号：按种类各自从 1 数（@图片1、@视频1、@音频1），考生写「参考素材职责」照这个叫。 */
-export function materialLabels(items: ExamAnswerFile[] | null | undefined): string[] {
+/** 一份素材和它的编号；mine=考生自己挂的（不是题目给的）。 */
+export interface MaterialEntry {
+  url: string;
+  name?: string;
+  kind: MediaKind;
+  label: string;
+  mine: boolean;
+}
+
+/**
+ * 素材编号：按种类各自从 1 数（@图片1、@视频1、@音频1），题目给的在前，考生自己挂的接着数
+ * （题目有 2 张图，考生的第一张图就是 @图片3）。写提示词时照这个叫，打 @ 也是这一份。
+ */
+export function materialEntries(
+  question: ExamAnswerFile[] | null | undefined,
+  mine?: ExamAnswerFile[] | null
+): MaterialEntry[] {
   const counter: Record<MediaKind, number> = { image: 0, video: 0, audio: 0 };
-  return (items ?? []).map(item => {
-    const kind = item.kind ?? "image";
-    counter[kind] += 1;
-    return `@${KindWord[kind]}${counter[kind]}`;
-  });
+  const number = (items: ExamAnswerFile[] | null | undefined, isMine: boolean) =>
+    (items ?? []).map(item => {
+      const kind = item.kind ?? "image";
+      counter[kind] += 1;
+      return { url: item.url, name: item.name, kind, label: `@${KindWord[kind]}${counter[kind]}`, mine: isMine };
+    });
+  return [...number(question, false), ...number(mine, true)];
+}
+
+/** 只要编号（题目素材那一栏、阅卷页用）。 */
+export function materialLabels(items: ExamAnswerFile[] | null | undefined): string[] {
+  return materialEntries(items).map(item => item.label);
 }
 
 export function kindWord(kind: MediaKind | null | undefined) {
   return KindWord[kind ?? "image"];
+}
+
+// ---------- @ 素材 ----------
+
+/** 全角数字 → 半角（中文输入法打出来的「１」也认）。 */
+function halfDigits(value: string): string {
+  return value.replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+
+/** 光标前面紧挨着的「@xxx」（中文输入法的「＠」也认）：xxx 是正在打的筛选字，最多 8 个、不含空白。 */
+const MentionTail = /[@＠]([^\s@＠]{0,8})$/;
+
+/** 光标是不是正在打 @：是就给出 @ 的位置和后面打了的字；不是给 null。 */
+export function mentionAt(text: string, caret: number): { start: number; query: string } | null {
+  const value = String(text ?? "");
+  const end = Math.max(0, Math.min(caret, value.length));
+  const match = MentionTail.exec(value.slice(Math.max(0, end - 9), end));
+  return match ? { start: end - match[0].length, query: match[1] } : null;
+}
+
+/**
+ * 打 @ 后弹出来的素材：照打的字筛（「图」「图片2」「2」「视频」，也认素材文件名里的字），
+ * 编号开头对得上的排前面。没打字给全部。
+ */
+export function filterMentions(entries: MaterialEntry[], query: string): MaterialEntry[] {
+  const q = halfDigits(String(query ?? "").trim()).toLowerCase();
+  if (!q) return entries;
+  const head: MaterialEntry[] = [];
+  const rest: MaterialEntry[] = [];
+  for (const entry of entries) {
+    const label = entry.label.slice(1);
+    if (label.startsWith(q)) head.push(entry);
+    else if (label.includes(q) || (entry.name ?? "").toLowerCase().includes(q)) rest.push(entry);
+  }
+  return [...head, ...rest];
+}
+
+/** 已经打全了一个编号（如「@图片2」）：不用再弹，回车照常换行。 */
+export function isWholeLabel(entries: MaterialEntry[], query: string): boolean {
+  const q = halfDigits(String(query ?? "").trim());
+  return entries.some(entry => entry.label.slice(1) === q);
+}
+
+/** 把「@打了的字」换成选中的编号；给出新的字和光标该在哪。 */
+export function insertMention(
+  text: string,
+  start: number,
+  caret: number,
+  label: string
+): { text: string; caret: number } {
+  const value = String(text ?? "");
+  return { text: value.slice(0, start) + label + value.slice(caret), caret: start + label.length };
+}
+
+/** 字里写到的素材编号（@图片1、＠图片 2、@图片１ 都认）。 */
+const LabelInText = /[@＠](图片|视频|音频)\s?([0-9０-９]{1,3})/g;
+
+/** 一段字里提到了哪些编号（统一写成 @图片1，去重，照先后）。 */
+export function labelsInText(text: string): string[] {
+  const seen = new Set<string>();
+  for (const match of String(text ?? "").matchAll(LabelInText)) {
+    seen.add(`@${match[1]}${Number(halfDigits(match[2]))}`);
+  }
+  return [...seen];
+}
+
+/** 写到了、却没有这份素材的编号（如只有两张图却写了 @图片3）。 */
+export function unknownLabels(text: string, entries: MaterialEntry[]): string[] {
+  const known = new Set(entries.map(entry => entry.label));
+  return labelsInText(text).filter(label => !known.has(label));
+}
+
+/** 有这份素材、字里却一次没提到的编号。 */
+export function unusedLabels(text: string, entries: MaterialEntry[]): string[] {
+  const used = new Set(labelsInText(text));
+  return entries.map(entry => entry.label).filter(label => !used.has(label));
+}
+
+/** 一段字切成「普通字」和「素材编号」几截（只读页把编号标出来、对上是哪份素材）。 */
+export interface TextPiece {
+  text: string;
+  /** 是编号的那截：统一写法（@图片1）。 */
+  label?: string;
+  /** 对上的素材；编号对不上素材时没有。 */
+  entry?: MaterialEntry;
+}
+
+export function splitByLabels(text: string, entries: MaterialEntry[]): TextPiece[] {
+  const value = String(text ?? "");
+  const byLabel = new Map(entries.map(entry => [entry.label, entry]));
+  const pieces: TextPiece[] = [];
+  let at = 0;
+  for (const match of value.matchAll(LabelInText)) {
+    const index = match.index ?? 0;
+    if (index > at) pieces.push({ text: value.slice(at, index) });
+    const label = `@${match[1]}${Number(halfDigits(match[2]))}`;
+    pieces.push({ text: match[0], label, entry: byLabel.get(label) });
+    at = index + match[0].length;
+  }
+  if (at < value.length) pieces.push({ text: value.slice(at) });
+  return pieces;
+}
+
+/**
+ * 删掉考生自己挂的一份素材后改字里的编号：同种类后面的往前挪一号（@图片4 → @图片3），
+ * 写着被删那份的地方标成〔已删的图片3〕（不悄悄指到别的素材上），别的不动。
+ */
+export function renumberAfterRemoval(text: string, kind: MediaKind, removed: number): string {
+  const word = KindWord[kind];
+  return String(text ?? "").replace(LabelInText, (all, found: string, digits: string) => {
+    if (found !== word) return all;
+    const number = Number(halfDigits(digits));
+    if (number === removed) return `〔已删的${word}${number}〕`;
+    return number > removed ? `@${word}${number - 1}` : all;
+  });
+}
+
+/** 提示词里每一处字都过一遍 change（整段写改原文；分块写改每块、每栏）。 */
+export function mapPromptText(
+  prompt: ComprehensivePrompt | null | undefined,
+  change: (text: string) => string
+): ComprehensivePrompt {
+  const next: ComprehensivePrompt = { ...(prompt ?? {}) };
+  if (promptMode(next) === "free") {
+    if (typeof next.free === "string") next.free = change(next.free);
+    return next;
+  }
+  for (const key of TextKeys) {
+    const value = next[key];
+    if (typeof value === "string") next[key] = change(value);
+  }
+  if (Array.isArray(next.shots)) {
+    next.shots = next.shots.map(shot => {
+      const copy: ComprehensiveShot = { ...shot };
+      for (const field of ShotFields) {
+        const value = copy[field.key];
+        if (typeof value === "string") copy[field.key] = change(value);
+      }
+      return copy;
+    });
+  }
+  return next;
+}
+
+/** 编号「@图片3」拆成种类和号数；不是编号给 null。 */
+export function parseLabel(label: string): { kind: MediaKind; number: number } | null {
+  const match = /^@(图片|视频|音频)(\d+)$/.exec(String(label ?? ""));
+  return match ? { kind: KindByWord[match[1]], number: Number(match[2]) } : null;
 }
 
 // ---------- 分块上传 ----------

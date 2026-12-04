@@ -9,6 +9,7 @@ import ComprehensiveAnswerView from "@/features/exam/components/ComprehensiveAns
 import ComprehensiveMaterials from "@/features/exam/components/ComprehensiveMaterials.vue";
 import ExamCopyAnswerButton from "@/features/exam/components/ExamCopyAnswerButton.vue";
 import ExamQuestionGroupIntro from "@/features/exam/components/ExamQuestionGroupIntro.vue";
+import { hasAnswerKey } from "@/features/exam/comprehensive";
 
 /**
  * 复盘题目正文(题干/配图/选项标注/作答对照/解析/AI与人工批语)。
@@ -111,19 +112,17 @@ function optionState(key: string) {
       </li>
     </ul>
 
-    <!-- 实战综合:成片视频 + 分块的提示词 + 参考答案 -->
+    <!-- 实战综合:成片视频 + 自己挂的素材 + 提示词(分块写或整段写;全由人工阅卷,没有参考答案和解析) -->
     <div v-else-if="item.type === 'comprehensive'" class="review-answers">
       <div class="review-my-answer">
         <div class="review-answer-line">
           <span class="review-answer-label">{{ answerLabel }}</span>
         </div>
-        <ComprehensiveAnswerView :answer="item.myAnswer" :subject="answerLabel" />
-      </div>
-      <div class="review-answer-line">
-        <span class="review-answer-label">参考答案</span>
-        <span class="review-answer-value is-correct">
-          {{ item.correctAnswer?.reference || "—" }}
-        </span>
+        <ComprehensiveAnswerView
+          :answer="item.myAnswer"
+          :subject="answerLabel"
+          :materials="item.stemImages"
+        />
       </div>
     </div>
 
@@ -201,7 +200,7 @@ function optionState(key: string) {
     </div>
 
     <div class="review-explanation-stack">
-      <div class="review-analysis">
+      <div v-if="hasAnswerKey(item.type)" class="review-analysis">
         <span class="review-analysis-label">解析</span>
         <p>{{ item.analysis }}</p>
       </div>

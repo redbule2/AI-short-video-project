@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 这里新写的（2026-12-03）：实战综合题的「题目」——剧情和要求、素材（视频、图片、音频）。
-// 答题页左边、阅卷和复盘页都用这一份。素材按种类各自编号（@视频1、@图片1……），点编号复制，写参考素材职责时照着叫。
+// 答题页左边、阅卷和复盘页都用这一份。素材按种类各自编号（@视频1、@图片1……），写提示词时照着叫。
+// 点编号：答题页插到右边提示词的光标处（insertable），阅卷、复盘页复制。
 import { computed } from "vue";
 import { copyTextToClipboard } from "@pureadmin/utils";
 import type { ExamAnswerFile } from "@/api/exam";
@@ -18,12 +19,16 @@ const props = withDefaults(
     title?: string;
     /** 素材那一行后面的小字：答题页教考生怎么用，阅卷、复盘页换成给看卷的人的话。 */
     hint?: string;
+    /** 答题页：点编号插到提示词的光标处（不复制）。 */
+    insertable?: boolean;
   }>(),
   {
     title: "题目",
-    hint: "写「参考素材职责」时照编号叫，点编号复制；「在浏览器打开」可另存下来拿去出片"
+    hint: "写「参考素材职责」时照编号叫，点编号复制；「在浏览器打开」可另存下来拿去出片",
+    insertable: false
   }
 );
+const emit = defineEmits<{ insert: [label: string] }>();
 
 const items = computed(() => {
   const list = props.materials ?? [];
@@ -34,6 +39,10 @@ const media = computed(() => items.value.filter(item => item.kind !== "image"));
 const images = computed(() => items.value.filter(item => item.kind === "image"));
 
 function copyLabel(label: string) {
+  if (props.insertable) {
+    emit("insert", label);
+    return;
+  }
   if (copyTextToClipboard(label)) {
     message(`已复制 ${label}`, { type: "success", duration: 1200 });
   }
@@ -63,7 +72,8 @@ function copyLabel(label: string) {
           <button
             type="button"
             class="cz-tag"
-            :title="`复制 ${item.label}`"
+            :title="insertable ? `把 ${item.label} 插到提示词的光标处` : `复制 ${item.label}`"
+            @mousedown.prevent
             @click="copyLabel(item.label)"
           >
             {{ item.label }}
@@ -89,7 +99,8 @@ function copyLabel(label: string) {
             <button
               type="button"
               class="cz-tag"
-              :title="`复制 ${item.label}`"
+              :title="insertable ? `把 ${item.label} 插到提示词的光标处` : `复制 ${item.label}`"
+              @mousedown.prevent
               @click="copyLabel(item.label)"
             >
               {{ item.label }}

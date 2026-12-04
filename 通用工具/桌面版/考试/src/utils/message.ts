@@ -24,7 +24,7 @@ interface MessageParams {
   offset?: number;
   /** 设置组件的根元素，默认 `document.body` */
   appendTo?: string | HTMLElement;
-  /** 合并内容相同的消息，不支持 `VNode` 类型的消息，默认值 `false` */
+  /** 合并内容相同的消息，不支持 `VNode` 类型的消息，默认值 `true`（同一条提示连弹只留一条、标上次数，2026-12-03 他定） */
   grouping?: boolean;
   /** 重复次数，类似于 `Badge` 。当和 `grouping` 属性一起使用时作为初始数量使用，默认值 `1` */
   repeatNum?: number;
@@ -44,6 +44,7 @@ const message = (
   if (!params) {
     return ElMessage({
       message,
+      grouping: true,
       customClass: "pure-message"
     });
   } else {
@@ -57,7 +58,7 @@ const message = (
       showClose = false,
       offset = 16,
       appendTo = document.body,
-      grouping = false,
+      grouping = true,
       repeatNum = 1,
       onClose
     } = params;

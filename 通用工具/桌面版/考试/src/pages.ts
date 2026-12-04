@@ -46,6 +46,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "我的阅卷", roles: ["sub"], keepAlive: true }
   },
   {
+    path: "/exam/video-grading",
+    name: "ExamVideoGrading",
+    component: () => import("@/views/exam/video-grading/index.vue"),
+    meta: { title: "视频阅卷", roles: ["admin", "owner", "sub"], keepAlive: false }
+  },
+  {
     path: "/exam/my",
     name: "ExamMy",
     component: () => import("@/views/exam/my/index.vue"),
@@ -121,6 +127,7 @@ export const MENU = [
   "/exam/trainings",
   "/exam/results",
   "/exam/manual-grading-tasks",
+  "/exam/video-grading",
   "/exam/my"
 ];
 

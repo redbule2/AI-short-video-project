@@ -1121,6 +1121,7 @@
   overflow: auto;
 }
 
+.take-page .cz-take-mine,
 .take-page .cz-take-video {
   margin-top: 16px;
 }

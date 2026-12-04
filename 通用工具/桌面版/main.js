@@ -769,6 +769,9 @@ async function boot() {
   if (!(await workReady())) return;
   await openServer();
   session.defaultSession.webRequest.onBeforeRequest({ urls: [origin() + '/uploads/exam/*'] }, (d, cb) => cb({ redirectURL: farFile(d.url) }));   // 考试页里的图：转到登录服务器去拿
+  /* 考试成片：页面要整条读下来存在本机再放（服务器出口只有约 5 兆，2K 成片边下边放一卡一卡，考试\src\features\exam\examVideoCache.ts）。
+     跨端口读文件要服务器点头，服务器上那一路没写，这里替它补上；只管考试的上传文件（不带凭证、拿到地址谁都能看的静态文件）。 */
+  session.defaultSession.webRequest.onHeadersReceived({ urls: [API + '/uploads/exam/*'] }, (d, cb) => cb({ responseHeaders: { ...d.responseHeaders, 'Access-Control-Allow-Origin': ['*'], 'Access-Control-Expose-Headers': ['Content-Range, Content-Length'] } }));
   const r = await auth.resume();
   user = r.ok ? r.user : null;
   if (user) chat.start(user.username);

@@ -122,7 +122,7 @@ export function useExamPapers() {
     }
   }
 
-  /** kind=comprehensive:实战综合卷(一张卷只放一道实战综合题,进出题页时那道题已摆好)。 */
+  /** kind=comprehensive:实战综合卷(一张卷只放一道实战综合题,后台建卷时就摆好,不用选题型)。 */
   async function createPaper(kind: "normal" | "comprehensive" = "normal") {
     const comprehensive = kind === "comprehensive";
     try {
@@ -140,7 +140,11 @@ export function useExamPapers() {
           inputValidator: input => (input?.trim() ? true : "试卷标题不能为空")
         }
       );
-      const result = await createExamPaper({ title: value.trim() });
+      const result = await createExamPaper(
+        comprehensive
+          ? { title: value.trim(), kind: "comprehensive" }
+          : { title: value.trim() }
+      );
       message("试卷已创建", { type: "success" });
       return result.paperId;
     } catch (error) {

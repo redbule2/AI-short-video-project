@@ -86,8 +86,13 @@ export interface ComprehensiveShot {
   sound?: string;
 }
 
-/** 实战综合题分块写的提示词(拼成整段的规矩在 features/exam/comprehensive.ts)。 */
+/**
+ * 实战综合题的提示词(拼成整段的规矩在 features/exam/comprehensive.ts)。
+ * 两种写法:mode=free 整段写,free 是考生原文(什么格式都行);别的是分块写,字在下面各块。
+ */
 export interface ComprehensivePrompt {
+  mode?: "blocks" | "free";
+  free?: string;
   goal?: string;
   refs?: string;
   unused?: string;
@@ -106,8 +111,10 @@ export interface ExamAnswerValue {
   reference?: string;
   /** 实操题:上传图片列表(≤3 张,url 限本答卷上传目录);实战综合题:成片视频(≤1 条)。 */
   files?: ExamAnswerFile[];
-  /** 实战综合题:分块写的提示词(text 是服务端照它拼的整段)。 */
+  /** 实战综合题:提示词(text 是服务端照它拼的整段;整段写就是原文)。 */
   prompt?: ComprehensivePrompt;
+  /** 实战综合题:考生自己挂的参考素材(图/视频/音频 ≤12 份,编号接在题目素材后面)。 */
+  materials?: ExamAnswerFile[];
 }
 
 export interface ExamOptionDto {
@@ -652,7 +659,10 @@ export async function getExamPaperDetail(paperId: string) {
   return unwrapNullable(response);
 }
 
-export async function createExamPaper(body: SavePaperMetaRequest) {
+/** kind=comprehensive:实战综合卷,后台建卷时就摆好那道题(出题页不用再选题型)。 */
+export async function createExamPaper(
+  body: SavePaperMetaRequest & { kind?: "comprehensive" }
+) {
   const response = await http.request<ApiResponse<{ paperId: string }>>(
     "post",
     "/api/exam/papers",
@@ -1008,7 +1018,10 @@ export async function uploadExamStemMediaChunk(
   return sendMediaChunk(`/api/exam/papers/${paperId}/media`, chunk, part);
 }
 
-/** 实战综合题的成片视频分块上传(仅答题中;mp4/mov/webm ≤100MB)。请求数同上。 */
+/**
+ * 实战综合题的成片视频、考生自己的素材分块上传(仅答题中;图 ≤10MB、视频 ≤100MB、音频 ≤30MB)。
+ * 请求数同上;成片和素材排一个队顺序传(features/exam/useComprehensiveUploads.ts)。
+ */
 export async function uploadExamAnswerMediaChunk(
   sheetId: string,
   chunk: ExamMediaChunk,
@@ -1123,10 +1136,9 @@ export function formatAnswerText(
       const shots = filledShotCount(value.prompt);
       const length = composePromptText(value.prompt).length;
       if (length) parts.push(`提示词 ${length} 字${shots ? ` · ${shots} 镜` : ""}`);
+      if (value.materials?.length) parts.push(`挂了 ${value.materials.length} 份自己的素材`);
       if (value.files?.length) parts.push("已传成片视频");
-      if (parts.length) return parts.join(" · ");
-      // 参考答案那一份只有 reference(参考提示词或评分细则)
-      return value.reference?.trim() || "未作答";
+      return parts.length ? parts.join(" · ") : "未作答";
     }
     case "practical": {
       const parts: string[] = [];

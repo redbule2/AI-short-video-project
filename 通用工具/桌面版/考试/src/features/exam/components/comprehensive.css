@@ -518,6 +518,42 @@
   gap: 6px;
 }
 
+/* 12-04：成片先下到本机再放，下的时候占着播放器的位置摆进度 */
+.cz-video-wait {
+  display: grid;
+  gap: 8px;
+  place-content: center;
+  justify-items: center;
+  min-height: 180px;
+  padding: 16px;
+  font-size: 13px;
+  color: var(--on-shade);
+  text-align: center;
+  background: var(--shade);
+  border-radius: 4px;
+}
+
+.cz-video-wait small {
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.cz-video-bar {
+  display: block;
+  width: min(320px, 80%);
+  height: 4px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--on-shade) 18%, transparent);
+  border-radius: 2px;
+}
+
+.cz-video-bar i {
+  display: block;
+  height: 100%;
+  background: var(--on-shade);
+  transition: width 0.2s linear;
+}
+
 @media (width <= 640px) {
   .cz-field {
     grid-template-columns: 1fr;
@@ -545,4 +581,378 @@
   min-height: 46vh;
   font-size: 14px;
   line-height: 1.7;
+}
+
+/* ---------- 12-04：两种写法、贴顶的工具条、打 @ 弹素材、我的素材、对不上的编号 ---------- */
+.cz-editor {
+  position: relative;
+}
+
+/* 往下翻也贴在顶上的一条：素材编号、复制整段、对不上的编号。要矮，别挡着正在写的字 */
+.cz-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  padding: 7px 12px;
+  background: var(--white);
+  border: 1px solid var(--paper-edge);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgb(from var(--shade) r g b / 8%);
+}
+
+.cz-mode {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.cz-toolbar .cz-insert {
+  flex: 1 1 320px;
+}
+
+.cz-toolbar .cz-tools {
+  flex-wrap: nowrap;
+  margin-left: auto;
+}
+
+.cz-toolbar .cz-check {
+  flex: 1 0 100%;
+}
+
+/* 分块写：在别处写好的整段粘进来 */
+.cz-paste-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  margin: -8px 0 0;
+  font-size: 12.5px;
+  color: var(--graphite);
+}
+
+.cz-mode button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+  padding: 7px 12px;
+  font-family: var(--exam-serif);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-body);
+  text-align: left;
+  cursor: pointer;
+  background: var(--field);
+  border: 1px solid var(--field-edge);
+  border-radius: 6px;
+}
+
+.cz-mode button small {
+  font-family: var(--exam-sans);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--graphite);
+}
+
+.cz-mode button:hover:not(:disabled) {
+  border-color: var(--azure);
+}
+
+.cz-mode button.is-on {
+  color: var(--azure);
+  background: var(--white);
+  border-color: var(--azure);
+  box-shadow: inset 0 0 0 1px var(--azure);
+}
+
+.cz-mode button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* 考生自己挂的素材：编号签换个颜色，和题目素材分开 */
+.cz-tag.is-mine {
+  color: var(--jade);
+  border-color: var(--jade);
+}
+
+.cz-tag.is-mine:hover:not(:disabled) {
+  color: var(--on-accent);
+  background: var(--jade);
+}
+
+.cz-tag:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* 整段写：一个大框，跟着字长高，不在框里另出滚动条 */
+.cz-text.cz-free {
+  max-height: none;
+  font-size: 15px;
+}
+
+.cz-check {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--graphite);
+}
+
+.cz-check.is-warn {
+  color: var(--vermilion);
+}
+
+/* 打 @ 弹出来的素材列表：摆在光标下面 */
+.cz-mention {
+  position: absolute;
+  z-index: 30;
+  width: 320px;
+  overflow: hidden;
+  background: var(--white);
+  border: 1px solid var(--field-edge);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgb(from var(--shade) r g b / 18%);
+}
+
+.cz-mention-list {
+  max-height: 264px;
+  padding: 4px;
+  margin: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.cz-mention-item {
+  display: grid;
+  grid-template-columns: 40px auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 8px;
+  font-size: 13px;
+  color: var(--ink-body);
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.cz-mention-item.is-active {
+  background: rgb(from var(--azure) r g b / 12%);
+}
+
+.cz-mention-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 30px;
+  overflow: hidden;
+  font-size: 15px;
+  color: var(--azure);
+  background: var(--field);
+  border-radius: 4px;
+}
+
+.cz-mention-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cz-mention-label {
+  color: var(--azure);
+}
+
+.cz-mention-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cz-mention-from {
+  font-size: 12px;
+  color: var(--graphite);
+}
+
+.cz-mention-hint {
+  padding: 5px 10px;
+  font-size: 12px;
+  color: var(--graphite);
+  border-top: 1px solid var(--rule);
+}
+
+/* 我的素材 */
+.cz-mine {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cz-mine-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+}
+
+.cz-mine-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px;
+  background: var(--field);
+  border: 1px solid var(--field-edge);
+  border-radius: 6px;
+}
+
+.cz-mine-media {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 96px;
+  overflow: hidden;
+  background: var(--shade);
+  border-radius: 4px;
+}
+
+.cz-mine-item.is-audio .cz-mine-media {
+  min-height: 0;
+  padding: 6px 0;
+  background: transparent;
+}
+
+.cz-mine-media img {
+  display: block;
+  max-width: 100%;
+  max-height: 150px;
+  object-fit: contain;
+}
+
+.cz-mine-media video {
+  display: block;
+  width: 100%;
+  max-height: 150px;
+}
+
+.cz-mine-media audio {
+  width: 100%;
+}
+
+.cz-mine-cover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  font-size: 12.5px;
+  color: var(--ink);
+  text-align: center;
+  background: rgb(from var(--white) r g b / 88%);
+}
+
+.cz-mine-wait {
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  color: var(--ink-body);
+  background: var(--white);
+  border: 1px dashed var(--field-edge);
+}
+
+.cz-mine-wait .cz-bar {
+  width: 100%;
+}
+
+.cz-mine-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--graphite);
+}
+
+/* 文件名单占一行（卡片窄，和按钮挤一行就只剩一个字），编号和换、删在下面一行 */
+.cz-mine-bar .cz-material-name {
+  flex: 1 0 100%;
+  order: -1;
+}
+
+.cz-mine-bar .cz-material-name + .cz-icon-btn {
+  margin-left: auto;
+}
+
+.cz-drop.is-compact {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-height: 0;
+  padding: 12px 14px;
+  text-align: left;
+}
+
+.cz-drop.is-compact .cz-drop-icon {
+  font-size: 20px;
+}
+
+/* 只读页：考生素材、字里的编号 */
+.cz-answer-mine {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.cz-answer-mine-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+}
+
+.cz-answer-mine-item img,
+.cz-answer-mine-item video {
+  display: block;
+  width: 100%;
+  max-height: 160px;
+  object-fit: contain;
+  background: var(--shade);
+  border-radius: 4px;
+}
+
+.cz-answer-mine-item audio {
+  width: 100%;
+}
+
+.cz-answer-mine-item figcaption {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--graphite);
+}
+
+.cz-at {
+  padding: 0 2px;
+  font-family: inherit;
+  color: var(--azure);
+  background: rgb(from var(--azure) r g b / 10%);
+  border-radius: 3px;
+}
+
+.cz-at.is-unknown {
+  color: var(--vermilion);
+  background: rgb(from var(--vermilion) r g b / 10%);
 }

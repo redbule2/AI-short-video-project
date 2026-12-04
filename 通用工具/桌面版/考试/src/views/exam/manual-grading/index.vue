@@ -22,6 +22,7 @@ defineOptions({ name: "ExamManualGrading" });
 
 const grading = useExamManualGrading();
 const {
+  fromVideoGrading,
   loading,
   saving,
   errorText,
@@ -90,7 +91,7 @@ function formatTime(value: string | null | undefined) {
       <header class="mg-head">
         <div class="mg-head-copy">
           <button class="exam-link" type="button" @click="grading.back">
-            ← {{ workspace.viewerIsOwner ? "成绩总览" : "我的阅卷" }}
+            ← {{ fromVideoGrading ? "视频阅卷" : workspace.viewerIsOwner ? "成绩总览" : "我的阅卷" }}
           </button>
           <h1 class="exam-title">{{ workspace.paperTitle }}</h1>
           <p class="exam-subtitle">
@@ -105,6 +106,13 @@ function formatTime(value: string | null | undefined) {
           </p>
         </div>
         <div class="mg-head-stage">
+          <router-link
+            v-if="!fromVideoGrading && items.length === 1 && items[0].type === 'comprehensive'"
+            class="exam-btn is-ghost is-small"
+            :to="{ name: 'ExamVideoGrading', query: { paperId: workspace.paperId } }"
+          >
+            对照成片
+          </router-link>
           <span
             class="exam-stamp"
             :class="isReviewStage ? 'is-jade' : 'is-vermilion'"

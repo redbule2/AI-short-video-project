@@ -1,17 +1,18 @@
 <script setup lang="ts">
 // 这里新写的（2026-12-03）：实战综合题答题页的「成片视频」——拖进来或点着选，传的时候有进度、能取消，
-// 传完当场能放、能换一条、能移除。真正的上传在 useExamTaking（分块传、传完写进作答并自动保存）。
+// 传完当场能放、能换一条、能移除。真正的上传在 useComprehensiveUploads（和自己的素材排一个队分块传、传完写进作答并自动保存）。
 import { computed, ref } from "vue";
 import type { ExamAnswerFile } from "@/api/exam";
 import { MediaBytesMax, VideoAccept, formatBytes } from "@/features/exam/comprehensive";
+import ExamCachedVideo from "@/features/exam/components/ExamCachedVideo.vue";
 import "./comprehensive.css";
 
 defineOptions({ name: "ComprehensiveVideoBox" });
 
 const props = defineProps<{
   file: ExamAnswerFile | null;
-  /** 正在传：文件名、已传、总共（字节）。 */
-  uploading: { name: string; sent: number; total: number } | null;
+  /** 正在传：文件名、已传、总共（字节）；waiting=还在排队（前面的素材在传）。 */
+  uploading: { name: string; sent: number; total: number; waiting?: boolean } | null;
   disabled?: boolean;
 }>();
 const emit = defineEmits<{ pick: [file: File]; remove: []; cancel: [] }>();
@@ -56,8 +57,10 @@ function onDrop(event: DragEvent) {
 
     <div v-if="uploading" class="cz-progress" role="status" aria-live="polite">
       <div class="cz-progress-line">
-        <span class="cz-progress-name">正在上传 {{ uploading.name }}</span>
-        <span class="exam-mono">{{ percent }}%</span>
+        <span class="cz-progress-name"
+          >{{ uploading.waiting ? "排队中" : "正在上传" }} {{ uploading.name }}</span
+        >
+        <span class="exam-mono">{{ uploading.waiting ? "等前面的传完" : `${percent}%` }}</span>
         <button type="button" class="cz-icon-btn is-danger" @click="emit('cancel')">
           取消
         </button>
@@ -70,7 +73,7 @@ function onDrop(event: DragEvent) {
     </div>
 
     <template v-else-if="file">
-      <video :src="file.url" controls preload="metadata" playsinline />
+      <ExamCachedVideo :url="file.url" :label="file.name || '成片视频'" />
       <div class="cz-video-meta">
         <span class="cz-ok">✓ 已上传</span>
         <span>{{ file.name || "成片视频" }}</span>

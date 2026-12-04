@@ -2,6 +2,7 @@
 import Lock from "~icons/ep/lock";
 import Search from "~icons/ep/search";
 import { useExamManualGradingAssignments } from "@/features/exam/useExamManualGradingAssignments";
+import { paperOptionLabel } from "@/features/exam/paperLabel";
 import "../exam-shared.css";
 import "./index.css";
 
@@ -86,7 +87,7 @@ function reviewerLabel(sheetId: string) {
             <el-option
               v-for="paper in papers"
               :key="paper.paperId"
-              :label="paper.title"
+              :label="paperOptionLabel(paper)"
               :value="paper.paperId"
             />
           </el-select>

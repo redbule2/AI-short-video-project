@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import { useExamResults } from "@/features/exam/useExamResults";
 import ExamGradingHandoff from "@/features/exam/components/ExamGradingHandoff.vue";
+import { paperOptionLabel } from "@/features/exam/paperLabel";
 import "../exam-shared.css";
 import "./index.css";
 
@@ -62,13 +63,13 @@ function openGradingHandoff(sheetId: string) {
           v-model="selectedPaperId"
           :loading="papersLoading"
           placeholder="选择试卷"
-          style="width: 260px"
+          style="width: min(480px, 100%)"
           @change="resultsApi.selectPaper"
         >
           <el-option
             v-for="paper in papers"
             :key="paper.paperId"
-            :label="`${paper.title}(${paper.status})`"
+            :label="paperOptionLabel(paper)"
             :value="paper.paperId"
           />
         </el-select>

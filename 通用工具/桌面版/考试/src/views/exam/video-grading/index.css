@@ -1,0 +1,251 @@
+.app-main .el-scrollbar__view:has(.video-grading-page) {
+  overflow: visible !important;
+}
+
+.exam-page.video-grading-page {
+  padding: clamp(14px, 2vw, 28px);
+  overflow-x: clip;
+}
+
+.vg-sheet {
+  max-width: 1440px;
+  padding: clamp(16px, 2vw, 28px);
+}
+
+.vg-header,
+.vg-toolbar,
+.vg-filters,
+.vg-summary,
+.vg-card-head,
+.vg-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+}
+
+.vg-header,
+.vg-toolbar,
+.vg-card-head,
+.vg-card-actions {
+  justify-content: space-between;
+}
+
+.vg-header {
+  padding-bottom: 14px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.vg-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 12px 0;
+  margin-bottom: 16px;
+  background: var(--sheet);
+  border-bottom: 1px solid var(--rule);
+}
+
+.vg-field {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--graphite);
+}
+
+.vg-field select,
+.vg-field input {
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 8px;
+  font: inherit;
+  color: var(--ink-body);
+  background: var(--white);
+  border: 1px solid var(--field-edge);
+  border-radius: 4px;
+}
+
+.vg-field select {
+  width: clamp(140px, 27vw, 340px);
+}
+
+.vg-field input {
+  width: 148px;
+}
+
+.vg-summary,
+.vg-grading-status,
+.vg-notice {
+  font-size: 13px;
+  color: var(--graphite);
+}
+
+.vg-notice {
+  margin: 0 0 12px;
+  color: var(--vermilion);
+}
+
+.vg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.vg-card {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--white);
+  border: 1px solid var(--paper-edge);
+  border-radius: 6px;
+}
+
+.vg-card-head,
+.vg-card-actions {
+  padding: 11px 13px;
+}
+
+.vg-card-head {
+  flex-wrap: nowrap;
+}
+
+.vg-card-head > div {
+  min-width: 0;
+}
+
+.vg-card-head h2,
+.vg-card-head p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.vg-card-head h2 {
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.vg-card-head p {
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--graphite);
+}
+
+.vg-grading-status {
+  white-space: nowrap;
+}
+
+.vg-player {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+
+.vg-grid.is-comparing .vg-player {
+  min-height: clamp(220px, 44vh, 480px);
+}
+
+.vg-player video,
+.vg-play {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.vg-player video {
+  object-fit: contain;
+}
+
+.vg-play {
+  display: grid;
+  gap: 10px;
+  place-content: center;
+  justify-items: center;
+  padding: 12px;
+  font-size: 14px;
+  color: var(--on-shade);
+  cursor: pointer;
+  background: linear-gradient(150deg, var(--shade), #000);
+  border: 0;
+}
+
+.vg-play:hover {
+  background: var(--shade);
+}
+
+.vg-play:focus-visible {
+  outline: 2px solid var(--on-shade);
+  outline-offset: -5px;
+}
+
+.vg-play svg {
+  font-size: 42px;
+}
+
+.vg-card-actions button[aria-pressed="true"] {
+  color: var(--vermilion);
+  border-color: var(--vermilion);
+}
+
+.vg-missing {
+  padding: 12px 0;
+  margin-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+
+.vg-missing summary {
+  color: var(--graphite);
+  cursor: pointer;
+}
+
+.vg-missing ul {
+  padding: 4px 0 0;
+  margin: 0;
+  list-style: none;
+}
+
+.vg-missing li {
+  display: flex;
+  gap: 10px 16px;
+  justify-content: space-between;
+  padding: 8px 0;
+}
+
+.vg-missing a {
+  flex-shrink: 0;
+}
+
+@media (max-width: 670px) {
+  .vg-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 12-04：成片先下到本机再放——按钮里一行小字说下到哪了，底下一条细进度 */
+.vg-play .vg-cache {
+  font-size: 12px;
+  opacity: 0.78;
+}
+
+.vg-play .vg-cache.is-ready {
+  opacity: 0.92;
+}
+
+.vg-bar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--on-shade) 18%, transparent);
+}
+
+.vg-bar i {
+  display: block;
+  height: 100%;
+  background: var(--on-shade);
+  transition: width 0.2s linear;
+}
