@@ -1,3 +1,4 @@
+import { shallowReactive } from "vue";
 import {
   getExamPaperDetail,
   getExamResultPapers,
@@ -17,7 +18,8 @@ import { paperOptionLabel } from "./paperLabel";
 type GradingStatus = ExamSheetSummaryDto["manualGradingStatus"];
 type SheetWithAnswer = Pick<
   ManualGradingWorkspaceDto,
-  "sheetId" | "paperId" | "paperTitle" | "studentUsername" | "studentDisplayName" | "items"
+  "sheetId" | "paperId" | "paperTitle" | "studentUsername" | "studentDisplayName" |
+  "manualTotalScore" | "paperTotalScore" | "items"
 >;
 
 interface VideoGradingPaper {
@@ -34,6 +36,8 @@ export interface VideoGradingEntry {
   video: ExamAnswerFile | null;
   status: GradingStatus;
   canGrade: boolean;
+  manualTotalScore: number | null;
+  paperTotalScore: number;
 }
 
 interface VideoGradingData {
@@ -64,8 +68,32 @@ function toEntry(sheet: SheetWithAnswer, status: GradingStatus, canGrade: boolea
     studentUsername: sheet.studentUsername,
     video: video ?? null,
     status,
-    canGrade
+    canGrade,
+    manualTotalScore: status === "completed" ? sheet.manualTotalScore ?? null : null,
+    paperTotalScore: sheet.paperTotalScore
   } satisfies VideoGradingEntry;
+}
+
+export function filterVideoGradingEntries(
+  entries: readonly VideoGradingEntry[],
+  { paperId, search, compare }: { paperId?: string; search?: string; compare?: readonly string[] }
+) {
+  if (compare?.length === 2) {
+    return compare.flatMap(id => entries.filter(entry => entry.sheetId === id && entry.video));
+  }
+  const term = search?.trim().toLowerCase();
+  return entries.filter(entry =>
+    (!paperId || entry.paperId === paperId) &&
+    (!term || [entry.studentName, entry.studentUsername].some(name => name.toLowerCase().includes(term)))
+  );
+}
+
+export function nextVideoToGrade(entries: readonly VideoGradingEntry[], sheetId: string) {
+  const currentIndex = entries.findIndex(entry => entry.sheetId === sheetId && entry.video);
+  if (currentIndex < 0) return;
+  return entries.find((entry, index) =>
+    index > currentIndex && entry.video && entry.status === "pending" && entry.canGrade
+  );
 }
 
 /**
@@ -163,15 +191,30 @@ async function loadAssigneeVideos(signal: AbortSignal): Promise<VideoGradingData
 }
 
 /** 上回读到的列表（按谁、什么身份分开记）：评完分点回来先摆它，后台再读一遍换上新的（12-04）。 */
-const remembered = new Map<string, VideoGradingData>();
+const remembered = shallowReactive(new Map<string, VideoGradingData>());
+
+export function videoGradingViewerKey(username: string, canManage: boolean) {
+  return `${username}|${canManage ? "owner" : "assignee"}`;
+}
 
 export function rememberedVideoGrading(who: string) {
   return remembered.get(who) ?? null;
 }
 
+export function rememberVideoGradingScore(who: string, sheetId: string, score: number) {
+  const data = remembered.get(who);
+  if (!data) return;
+  const index = data.entries.findIndex(entry => entry.sheetId === sheetId);
+  if (index < 0) return;
+  const entries = [...data.entries];
+  entries[index] = { ...entries[index], status: "completed", manualTotalScore: score, canGrade: true };
+  remembered.set(who, { ...data, entries });
+}
+
 export async function loadVideoGrading(canManage: boolean, signal: AbortSignal, who = "") {
   signal.throwIfAborted();
   const data = await (canManage ? loadOwnerVideos(signal) : loadAssigneeVideos(signal));
+  signal.throwIfAborted();
   if (who) remembered.set(who, data);
   return data;
 }

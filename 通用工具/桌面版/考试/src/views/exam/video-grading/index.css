@@ -135,6 +135,25 @@
   white-space: nowrap;
 }
 
+.vg-result {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 2px;
+  justify-items: end;
+}
+
+.vg-score {
+  font-size: 21px;
+  line-height: 1.15;
+  color: var(--jade);
+}
+
+.vg-score small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--graphite);
+}
+
 .vg-player {
   position: relative;
   aspect-ratio: 16 / 9;

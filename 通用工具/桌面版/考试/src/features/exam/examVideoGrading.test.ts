@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadVideoGrading, rememberedVideoGrading } from "./examVideoGrading";
+import {
+  filterVideoGradingEntries,
+  loadVideoGrading,
+  nextVideoToGrade,
+  rememberVideoGradingScore,
+  rememberedVideoGrading,
+  type VideoGradingEntry
+} from "./examVideoGrading";
 
 const exam = "/api/exam";
 const assignedTasks = `${exam}/manual-grading/my-tasks`;
@@ -36,6 +43,8 @@ function sheet(paperId: string, sheetId: string, files = [], overrides = {}) {
     studentDisplayName: "陈晓",
     status: "已交卷",
     requiresManualGrading: true,
+    manualTotalScore: null,
+    paperTotalScore: 100,
     items: [{ type: "comprehensive", studentAnswer: { files } }],
     ...overrides
   };
@@ -74,7 +83,11 @@ describe("实战综合视频阅卷", () => {
       [answer("one")]: sheet("new", "one", [video]),
       [answer("missing")]: sheet("new", "missing", [{ url: "/a.jpg" }]),
       [answer("reopened")]: sheet("new", "reopened", [video], { status: "答题中" }),
-      [answer("two")]: sheet("old", "two", [{ url: "/uploads/exam/two/answer-sample.webm" }])
+      [answer("two")]: sheet("old", "two", [{ url: "/uploads/exam/two/answer-sample.webm" }], {
+        status: "已判分",
+        manualTotalScore: 0,
+        totalScore: 92
+      })
     });
 
     const result = await loadVideoGrading(true, new AbortController().signal);
@@ -86,6 +99,8 @@ describe("实战综合视频阅卷", () => {
       ["missing", null, true],
       ["two", "/uploads/exam/two/answer-sample.webm", true]
     ]);
+    expect(result.entries.map(entry => entry.manualTotalScore)).toEqual([null, null, 0]);
+    expect(result.entries[2].paperTotalScore).toBe(100);
     expect(result.failures).toBe(0);
     expect(result.truncated).toBe(true);
     expect(api.mock.calls.map(call => call[1])).not.toContain(answer("taking"));
@@ -104,7 +119,7 @@ describe("实战综合视频阅卷", () => {
       },
       [workspace("one")]: sheet("p", "one", [video]),
       [workspace("withdrawn")]: new Error("阅卷安排已变更"),
-      [workspace("other")]: sheet("q", "other"),
+      [workspace("other")]: sheet("q", "other", [], { manualTotalScore: 72, paperTotalScore: 80 }),
       [workspace("wrong-type")]: sheet("essay", "wrong-type", [], { items: [{ type: "essay" }] })
     });
 
@@ -118,8 +133,43 @@ describe("实战综合视频阅卷", () => {
       ["one", "pending", video, true],
       ["other", "completed", null, true]
     ]);
+    expect(result.entries[1]).toMatchObject({ manualTotalScore: 72, paperTotalScore: 80 });
     expect(result.failures).toBe(1);
     expect(result.truncated).toBe(false);
+  });
+
+  it("在当前筛选或并排顺序里找下一条，跳过没有视频、已评分和不能评分的答卷", () => {
+    const current: VideoGradingEntry = {
+      sheetId: "current",
+      paperId: "p",
+      paperTitle: "场景实战",
+      studentName: "陈晓",
+      studentUsername: "class-01",
+      video,
+      status: "pending",
+      canGrade: true,
+      manualTotalScore: null,
+      paperTotalScore: 100
+    };
+    const entries: VideoGradingEntry[] = [
+      { ...current, sheetId: "earlier" },
+      current,
+      { ...current, sheetId: "missing", video: null },
+      { ...current, sheetId: "assigned", canGrade: false },
+      { ...current, sheetId: "completed", status: "completed", manualTotalScore: 76 },
+      { ...current, sheetId: "other-paper", paperId: "q" },
+      { ...current, sheetId: "other-student", studentUsername: "other" },
+      { ...current, sheetId: "next", studentUsername: "class-02" }
+    ];
+    const filtered = filterVideoGradingEntries(entries, { paperId: "p", search: " CLASS " });
+    expect(nextVideoToGrade(filtered, "current")?.sheetId).toBe("next");
+    expect(nextVideoToGrade(filtered, "next")).toBeUndefined();
+    expect(nextVideoToGrade(filtered, "missing")).toBeUndefined();
+
+    const compared = filterVideoGradingEntries(entries, { compare: ["next", "earlier"] });
+    expect(nextVideoToGrade(compared, "next")?.sheetId).toBe("earlier");
+    expect(nextVideoToGrade(compared, "earlier")).toBeUndefined();
+    expect(nextVideoToGrade(compared, "current")).toBeUndefined();
   });
 
   it("同时最多读 6 份、读完一份马上补下一份，结果照原来的先后；读到的按人记住，点回来先摆它", async () => {
@@ -146,6 +196,13 @@ describe("实战综合视频阅卷", () => {
     expect(peak).toBe(6);
     expect(result.entries.map(entry => entry.sheetId)).toEqual(ids);
     expect(rememberedVideoGrading("grader|assignee")).toBe(result);
+    expect(rememberedVideoGrading("someone-else|assignee")).toBeNull();
+
+    rememberVideoGradingScore("grader|assignee", ids[0], 0);
+    expect(rememberedVideoGrading("grader|assignee")?.entries[0]).toMatchObject({
+      status: "completed",
+      manualTotalScore: 0
+    });
     expect(rememberedVideoGrading("someone-else|assignee")).toBeNull();
   });
 
