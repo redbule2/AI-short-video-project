@@ -112,7 +112,7 @@ export const ShotFields: { key: ShotKey; label: string; hint: string; rows: numb
   {
     key: "picture",
     label: "画面",
-    hint: "开头什么样，接着发生什么，最后停在什么样；台词写在说话那一刻：谁、怎么说：{原话}",
+    hint: "先定前后或左右构图（镜头指向谁、人朝哪看哪、道具在哪），再写镜头内看得见的动作；台词在开口处写明说话人和 {原话}，不说话自然闭口",
     rows: 3
   },
   {

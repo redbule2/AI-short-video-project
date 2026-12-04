@@ -93,7 +93,11 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     const book = await s.K.写完提示词.book(j);
     assert.ok(book.includes('## 人写的事件脚本（要拆成分镜的就是它）\n' + PARA + '\n'));
     assert.ok(book.includes('【合并】\n镜头1：……') && book.includes('【分区】\n镜头1：\n机位/景别/角度：……\n画面：……\n音效：……\n') && book.includes('【标题】'));
-    assert.ok(book.includes('台词写在说话的那一刻') && !book.includes('小节一\n动作/表情：……'), '分区照三栏写（11-30）');
+    assert.ok(book.includes('在说话人开口那一刻') && !book.includes('小节一\n动作/表情：……'), '分区照三栏写（11-30）');
+    const threeColumnRule = book.split('分区：「镜头N：」')[1].split('合并：')[0];
+    assert.match(threeColumnRule, /画面先定构图：开头一两句定好前后构图（前景、主体、后景）或左右构图（左右或左中右），写清镜头指向谁、人一开始面朝哪边、看哪.*前景不能挡动作.*接住上一镜留下的动作、视线、道具或未变状态/);
+    assert.match(threeColumnRule, /再写动作：只写镜头内看得见的动作和变化，画外的不写.*看、转、走的方向要和前面定的朝向对得上.*只写核心变化/);
+    assert.match(threeColumnRule, /台词与口型：有台词时，在说话人开口那一刻写明是谁说、用 \{原话\} 放入原词.*自然闭口/);
     assert.ok(book.includes('【生成目标】\n……') && book.includes('【秒数】') && book.includes('不写 @图片N') && book.includes('## 写戏规矩'));
     assert.ok(!book.includes('【判断】'), '头一回写不先判断');
     assert.equal(j.拆, true); assert.equal(j.已写, false); assert.match(j.底, /^[0-9a-f]{8}$/);
@@ -222,7 +226,8 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     assert.deepEqual(meta[1].另一种, M1);
     assert.match(r.结果, /（镜头1）/);
     const t = setup(handRaw.replace(PARA, '镜头1：甲拿书。\r\n镜头2：乙接书。'), { 写法: '分镜', 镜头信息: [] }), k = job();
-    await t.K.另写一种.book(k);
+    const formatBook = await t.K.另写一种.book(k);
+    assert.ok(formatBook.includes('画面先定构图：') && formatBook.includes('只写镜头内看得见的动作和变化') && formatBook.includes('不加不减事情'));
     await t.K.另写一种.apply(k, '【分区】\n镜头1：\n' + Z1.join('\n') + '\n\n镜头2：\n' + Z2.join('\n'));
     assert.equal(t.side().镜头写法, undefined); assert.deepEqual(t.side().镜头信息.map(m => m.另一种), [Z1, Z2]);
   });
