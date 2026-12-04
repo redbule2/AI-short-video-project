@@ -7,8 +7,17 @@ body.vt { grid-template-rows: auto minmax(0, 1fr); }
 
 /* ---------- 左边：课表 ---------- */
 .vt-list { min-height: 0; overflow: auto; padding: 16px 12px 40px 20px; border-right: 1px solid var(--line); }
-.vt-course + .vt-course { margin-top: 22px; }
-.vt-course h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 0 6px; padding: 0 10px; font: 600 15px/1.5 var(--serif); letter-spacing: .06em; }
+/* 一套课一个标题，点它展开、收起（<details>）；收着的那一套里有右边正放的课，标题标红 */
+.vt-course + .vt-course { margin-top: 2px; }
+.vt-course[open] { margin-bottom: 14px; }
+.vt-course > summary { list-style: none; border-radius: 7px; cursor: pointer; user-select: none; transition: background .15s; }
+.vt-course > summary::-webkit-details-marker { display: none; }
+.vt-course > summary:hover { background: var(--dai-soft); }
+.vt-course h2 { display: flex; align-items: center; gap: 6px; margin: 0; padding: 7px 10px 7px 6px; font: 600 15px/1.5 var(--serif); letter-spacing: .06em; }
+.vt-course h2 .ic { flex: none; width: 14px; height: 14px; color: var(--ink-3); transition: transform .15s; }
+.vt-course[open] h2 .ic { transform: rotate(90deg); }
+.vt-course:not([open]):has(.vt-row.on) h2, .vt-course:not([open]):has(.vt-row.on) h2 .ic { color: var(--zhu); }
+.vt-cname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vt-seen { flex: none; font: 400 12px var(--sans); letter-spacing: 0; color: var(--ink-3); }
 .vt-row {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px;

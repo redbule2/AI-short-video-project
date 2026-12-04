@@ -1,4 +1,5 @@
 /* 视频教程页：左边课表，右边放片。
+   课表一套一个标题，点它展开、收起；一打开只展开正在看的那一套，换到别的套里的课，那一套自己展开（12-03 他嫌一下子全摊开太多）。
    课从两处来：本机 通用工具 里的「…教程」文件夹（怎么认见 教程目录.js），和服务器上的课表（云上的课，desk.lesson.list）；同一课并成一条。
    本机没锁的经本机服务整份取来放（和流水线放样片同一条路）。加密课（本机的「.加密视频」、云上的）找壳子要一个只在软件里放得出来的地址：
    壳子开锁、云上的边看边下、放着时窗口防录屏；画面上飘着「本课程由李自伟制作」。先导片、介绍不加密：本机有就放本机的，没有就直接放云上的地址。
@@ -35,6 +36,7 @@ const getting = new Set();               // 正在下的配套：编号/组
 let packPct = {}, packTicket = 0;        // 正在下的配套到哪了（编号/组 → 百分之几）
 const rows = new Map();    // 课 → 课表里它那一行
 const heads = new Map();   // 一套课 → 标题上的「看完 x / y」
+const opened = new Set();  // 课表上展开着的几套（只记在这一页里：下回打开还是只展开正在看的那一套）
 
 function readSaved() { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } }
 const save = () => store(KEY, JSON.stringify(state));
@@ -183,7 +185,10 @@ function show(l) {
   drawInfo();
   setCover('start');
   const row = rows.get(l.id);
-  if (row) row.scrollIntoView({ block: 'nearest' });
+  if (!row) return;
+  opened.add(l.course);
+  row.closest('details').open = true;   // 收着的那一套先展开，课表上才看得见这一课
+  row.scrollIntoView({ block: 'nearest' });
 }
 const go = l => { show(l); play(); };
 
@@ -274,7 +279,8 @@ function drawList() {
   list.replaceChildren(...courses.map(c => {
     const seen = h('span', { class: 'vt-seen' });
     heads.set(c.name, seen);
-    return h('section', { class: 'vt-course' }, h('h2', null, h('span', null, c.name), seen), c.lessons.map(l => {
+    return h('details', { class: 'vt-course', open: opened.has(c.name), ontoggle: e => opened[e.target.open ? 'add' : 'delete'](c.name) },
+      h('summary', { title: c.name }, h('h2', null, icon('chev'), h('span', { class: 'vt-cname' }, c.name), seen)), c.lessons.map(l => {
       const row = h('button', { type: 'button', class: 'vt-row', title: l.title, 'data-id': l.id, onclick: () => go(l) },
         h('span', { class: 'vt-no' }), h('span', { class: 'vt-name' }, l.title), L.lockedOf(l) ? h('span', { class: 'vt-lock', title: '加密课：只在本软件里放得出来' }, '加密') : null, h('span', { class: 'vt-dur' }));
       rows.set(l.id, row);
