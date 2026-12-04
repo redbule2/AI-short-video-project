@@ -10,6 +10,7 @@ import ComprehensiveAnswerView from "@/features/exam/components/ComprehensiveAns
 import ComprehensiveMaterials from "@/features/exam/components/ComprehensiveMaterials.vue";
 import ExamCopyAnswerButton from "@/features/exam/components/ExamCopyAnswerButton.vue";
 import ExamQuestionGroupIntro from "@/features/exam/components/ExamQuestionGroupIntro.vue";
+import { openableUrl } from "@/features/exam/comprehensive";
 
 /**
  * 逐题阅卷的「当前题」内容区：题号 / 题型 / 满分 / 题干 / 题干配图 / 考生作答（含上传图片）。
@@ -92,7 +93,7 @@ const copyText = computed(() =>
       <a
         v-for="image in item.stemImages"
         :key="image.url"
-        :href="image.url"
+        :href="openableUrl(image.url)"
         target="_blank"
         rel="noopener"
       >
@@ -123,7 +124,7 @@ const copyText = computed(() =>
         <a
           v-for="file in item.studentAnswer!.files"
           :key="file.url"
-          :href="file.url"
+          :href="openableUrl(file.url)"
           target="_blank"
           rel="noopener"
         >

@@ -15,7 +15,8 @@ import {
   formatBytes,
   hasAnswerKey,
   kindWord,
-  materialLabels
+  materialLabels,
+  openableUrl
 } from "@/features/exam/comprehensive";
 import ExamQuestionGroupIntro from "@/features/exam/components/ExamQuestionGroupIntro.vue";
 import {
@@ -1061,7 +1062,7 @@ onBeforeRouteLeave(async () => {
                     controls
                     preload="metadata"
                   />
-                  <a v-else :href="item.url" target="_blank" rel="noopener">
+                  <a v-else :href="openableUrl(item.url)" target="_blank" rel="noopener">
                     <img :src="item.url" :alt="item.name || item.label" loading="lazy" />
                   </a>
                   <span class="pe-material-name">{{ item.name || item.label }}</span>
@@ -1120,7 +1121,7 @@ onBeforeRouteLeave(async () => {
                 :key="image.url"
                 class="pe-image"
               >
-                <a :href="image.url" target="_blank" rel="noopener">
+                <a :href="openableUrl(image.url)" target="_blank" rel="noopener">
                   <img
                     :src="image.url"
                     :alt="image.name || '题干配图'"

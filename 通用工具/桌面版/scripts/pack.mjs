@@ -4,7 +4,8 @@
      node scripts/pack.mjs installer  stage 后打安装包 build/installer/版本/Liushuixian-版本-x64.exe 和签好名的 latest.yml（只打不传）
                                       不打到 release：那里是平时开着用的那份，开着删不掉
      node scripts/pack.mjs publish    把打好的这一版传上更新源（开发规范第 21、30、34 条：先提交、本机装一遍点通、问过用户；后台先发）。
-                                      先核签名、线上的版本比它旧；安装包传完核对了才换 latest.yml，再从网上取回来核一遍
+                                      先核签名、线上的版本比它旧；安装包传完核对了才换 latest.yml，再从网上取回来核一遍。
+                                      12-04 起安装包放阿里云网盘（scripts/feed.cjs），服务器上照样摆一份、latest.yml 两边都换
      node scripts/pack.mjs trial 0.0.N  试装包：只在本机试升级用（scripts/try-update.mjs），打到 build/trial/0.0.N。
                                       叫 LiushuixianTrial，装的位置、设置文件夹、更新缓存都和正式版分开；更新源是本机 127.0.0.1:18681；
                                       工具里多两份试装记号（版本.txt 每版不同、只在0.0.N.txt 只这一版有），看升级换没换新、删没删旧
@@ -26,6 +27,7 @@ const { pickFiles, checkRefs } = require('./bundle-list.cjs');
 const { safeRel, syncTools } = require('../lib/sync.js');
 const { ping, killTree } = require('../lib/runner.js');
 const { signedText, verifyPackage } = require('../lib/updater.js');
+const { NETDISK, SERVER, ymlGet, farFeed, newer, checkPublishedFeed } = require('./feed.cjs');
 
 const DESK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = path.resolve(DESK, '..', '..');
@@ -43,7 +45,7 @@ const EXAM_OUT = '通用工具/桌面版/页面/考试';   // 打出来的那一
 
 const SIGN_KEY = process.env.ANTOU_UPDATE_KEY || path.join(os.homedir(), '.liushuixian', 'update-signing-key.pem');
 const DEPLOY_SSH = process.env.ANTOU_DEPLOY_SSH || 'video8-deploy';   // 本机 ~/.ssh/config 里连服务器的别名
-const DEPLOY_DIR = '/home/video8deploy/public/desktop-updates/liushuixian/win';
+const RCLONE = process.env.ANTOU_RCLONE || path.join(process.env.LOCALAPPDATA || '', 'Programs', 'rclone', 'rclone.exe');   // 网盘同步装的那个
 
 const mode = process.argv[2] || 'stage';
 if (!['stage', 'dir', 'installer', 'publish', 'trial'].includes(mode)) { console.error('用法：node scripts/pack.mjs stage|dir|installer|publish|trial 0.0.N'); process.exit(1); }
@@ -224,9 +226,6 @@ async function builder(extra, out = RELEASE) {
   else await run('pnpm', args, { cwd: DESK, env });
 }
 
-/* latest.yml 里顶层的一行 */
-const ymlGet = (yml, k) => ((yml.match(new RegExp('^' + k + ':\\s*(.+)$', 'm')) || [])[1] || '').trim().replace(/^['"]|['"]$/g, '');
-
 /* 安装包和 latest.yml 对得上：文件名、大小、sha512 */
 function verifyFeed(dir, version = pkg.version) {
   const yml = fs.readFileSync(path.join(dir, 'latest.yml'), 'utf8');
@@ -263,36 +262,72 @@ function ssh(cmd, input) {
     if (input) fs.createReadStream(input).on('error', reject).pipe(c.stdin);
   });
 }
-const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+/* 网盘（rclone）：--s3-acl 给空的＝跟着桶走公开读（rclone 里这个网盘默认传成私有，别人就下不了） */
+const netdisk = name => `${NETDISK.remote}:${NETDISK.bucket}/${NETDISK.dir}${name}`;
+function rclone(args) {
+  if (!fs.existsSync(RCLONE)) throw new Error('这台电脑没装 rclone（网盘同步用的那个），传不了网盘：' + RCLONE);
+  return run(RCLONE, [...args, '--s3-acl', '', '--s3-no-check-bucket', '--stats', '0']);
+}
+/* 网上这个地址有没有、多大（HEAD）；没有给 -1 */
+async function sizeAt(url) {
+  const r = await fetch(url, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(15000) });
+  if (!r.ok) return -1;
+  return Number(r.headers.get('content-length') ?? -1);
+}
 
-/* 传上更新源：安装包、blockmap 先传成 .part、核对了才改名，最后换 latest.yml（传到一半时别人查到的还是旧的那版）；Liushuixian-Setup.exe 指着最新的，给同事一个不变的下载地址 */
+/* 传上更新源（12-04 起，scripts/feed.cjs）：
+   ① 安装包、blockmap 传网盘，核大小；上一版的 blockmap 也摆上（老版本差量下载要它）
+   ② 服务器上照样传一份（先传成 .part、核对了才改名）：服务器那个不变的下载地址 Liushuixian-Setup.exe 指着它
+   ③ 网盘里复制一份 Liushuixian-Setup.exe：给同事的快地址
+   ④ 最后换 latest.yml，网盘先、服务器后；里面安装包写网盘的完整地址，还问服务器的老软件也去网盘下。传到一半时别人查到的还是旧的那版 */
 async function publish() {
   const dir = path.join(BUILD, 'installer', pkg.version);
   const yml = fs.readFileSync(path.join(dir, 'latest.yml'), 'utf8');
   const { name, buf } = verifyFeed(dir);
   if ((await verifyPackage(path.join(dir, name), { version: pkg.version, signature: ymlGet(yml, 'signature') })) !== null) throw new Error('安装包的签名验不过，不传（先 pack.mjs installer）');
   const feed = ((fs.readFileSync(path.join(DESK, 'electron-builder.yml'), 'utf8').match(/^\s+url:\s*(http\S+)/m) || [])[1] || '').replace(/\/*$/, '/');
-  if (!feed) throw new Error('electron-builder.yml 里找不到更新源的地址');
-  const live = await fetch(feed + 'latest.yml', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')).catch(() => '');
-  const liveVer = /^version:/m.test(live) ? ymlGet(live, 'version') : '';   // 没有这个文件时服务器回的是网站首页
-  if (liveVer && !newer(pkg.version, liveVer)) throw new Error(`线上已经是 ${liveVer}，要传的 ${pkg.version} 不比它新（开发规范第 21 条：版本号只升不降）`);
-  console.log(`线上现在：${liveVer || '还没有'}，要传：${pkg.version}`);
-  await ssh(`mkdir -p ${DEPLOY_DIR}`);
+  if (feed !== NETDISK.feed) throw new Error(`electron-builder.yml 的更新源（${feed || '没写'}）和 scripts/feed.cjs 的网盘地址对不上`);
+  const far = farFeed(yml);
+  for (const [label, f] of [['网盘', NETDISK.feed], ['服务器', SERVER.feed]]) {
+    const live = await checkPublishedFeed(label, f, far, { servesWebsite: f === SERVER.feed });
+    console.log(`${label}上现在：${live || '还没有'}，要传：${pkg.version}`);
+  }
+
+  for (const f of [name, name + '.blockmap']) {
+    console.log(`传网盘 ${f}（${(fs.statSync(path.join(dir, f)).size / 1048576).toFixed(1)} MB）…`);
+    await rclone(['copyto', path.join(dir, f), netdisk(f)]);
+    if ((await sizeAt(NETDISK.feed + f)) !== fs.statSync(path.join(dir, f)).size) throw new Error(`${f} 传上网盘的大小不对`);
+  }
+  const prev = fs.readdirSync(path.join(BUILD, 'installer')).filter(v => /^\d+\.\d+\.\d+$/.test(v) && newer(pkg.version, v)).sort((a, b) => (newer(a, b) ? -1 : 1))[0];
+  const prevMap = prev ? path.join(BUILD, 'installer', prev, `Liushuixian-${prev}-x64.exe.blockmap`) : '';
+  if (prevMap && fs.existsSync(prevMap) && (await sizeAt(NETDISK.feed + path.basename(prevMap))) < 0) {
+    console.log(`网盘上补 ${prev} 的 blockmap（老版本差量下载用）…`);
+    await rclone(['copyto', prevMap, netdisk(path.basename(prevMap))]);
+  }
+
+  await ssh(`mkdir -p ${SERVER.dir}`);
   for (const f of [name, name + '.blockmap']) {
     const local = path.join(dir, f), want = hash('sha512', fs.readFileSync(local));
-    console.log(`传 ${f}（${(fs.statSync(local).size / 1048576).toFixed(1)} MB）…`);
-    await ssh(`cat > ${DEPLOY_DIR}/${f}.part`, local);
-    const got = (await ssh(`sha512sum ${DEPLOY_DIR}/${f}.part`)).trim().split(/\s+/)[0];
-    if (got !== want) throw new Error(`${f} 传上去的和本机的对不上`);
-    await ssh(`mv -f ${DEPLOY_DIR}/${f}.part ${DEPLOY_DIR}/${f}`);
+    console.log(`传服务器 ${f}…`);
+    await ssh(`cat > ${SERVER.dir}/${f}.part`, local);
+    const got = (await ssh(`sha512sum ${SERVER.dir}/${f}.part`)).trim().split(/\s+/)[0];
+    if (got !== want) throw new Error(`${f} 传上服务器的和本机的对不上`);
+    await ssh(`mv -f ${SERVER.dir}/${f}.part ${SERVER.dir}/${f}`);
   }
-  await ssh(`cat > ${DEPLOY_DIR}/latest.yml.part`, path.join(dir, 'latest.yml'));
-  await ssh(`cd ${DEPLOY_DIR} && mv -f latest.yml.part latest.yml && ln -sfn ${name} Liushuixian-Setup.exe`);
-  const back = await fetch(feed + 'latest.yml', { cache: 'no-store' }).then(r => r.text());
-  if (back !== yml) throw new Error('从网上取回来的 latest.yml 和本机的不一样');
-  const head = await fetch(feed + name, { method: 'HEAD' });
-  if (!head.ok || Number(head.headers.get('content-length')) !== buf.length) throw new Error(`网上取 ${name} 不对（${head.status}，${head.headers.get('content-length')} 字节）`);
-  console.log(`发好了：${feed}${name}\n给同事的下载地址：${feed}Liushuixian-Setup.exe`);
+
+  await rclone(['copyto', netdisk(name), netdisk('Liushuixian-Setup.exe')]);
+  if ((await sizeAt(NETDISK.feed + 'Liushuixian-Setup.exe')) !== buf.length) throw new Error('网盘上的 Liushuixian-Setup.exe 大小不对');
+  const farFile = path.join(dir, 'latest.网盘.yml');
+  fs.writeFileSync(farFile, far);
+  await rclone(['copyto', farFile, netdisk('latest.yml')]);
+  const disk = await fetch(NETDISK.feed + 'latest.yml', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+  if (!disk.ok || (await disk.text()) !== far) throw new Error('从网盘取回来的 latest.yml 和本机的不一样');
+  await ssh(`cat > ${SERVER.dir}/latest.yml.part`, farFile);
+  await ssh(`cd ${SERVER.dir} && mv -f latest.yml.part latest.yml && ln -sfn ${name} Liushuixian-Setup.exe`);
+
+  const origin = await fetch(SERVER.feed + 'latest.yml', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+  if (!origin.ok || (await origin.text()) !== far) throw new Error('从服务器取回来的 latest.yml 和本机的不一样');
+  console.log(`发好了：${NETDISK.feed}${name}\n给同事的下载地址（网盘，快）：${NETDISK.feed}Liushuixian-Setup.exe\n老地址（服务器，慢）：${SERVER.feed}Liushuixian-Setup.exe`);
 }
 
 try {

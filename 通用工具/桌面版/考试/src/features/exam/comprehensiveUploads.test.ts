@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
 import type { ExamAnswerValue, ExamMediaChunk, ExamMediaUploadResult } from "@/api/exam";
 import { MaxAnswerMaterials } from "./comprehensive";
-import { namePastedFile, useComprehensiveUploads } from "./useComprehensiveUploads";
+import { namePastedFile, useComprehensiveUploads, type ComprehensiveUploadDeps } from "./useComprehensiveUploads";
 
 const confirm = vi.fn(async () => "confirm");
 const message = vi.fn();
@@ -18,7 +18,7 @@ function file(name: string, size = 10, type = "") {
 }
 
 /** 一套假的答题现场：作答写进 answers，上传走假的 send（记下同时在传几个）。 */
-function setup(initial: ExamAnswerValue = {}) {
+function setup(initial: ExamAnswerValue = {}, net: Pick<ComprehensiveUploadDeps, "ticket" | "post"> = {}) {
   const answers = ref<Record<string, ExamAnswerValue>>({ [QuestionId]: initial });
   const uploadingCount = ref(0);
   const paused = ref(false);
@@ -60,7 +60,10 @@ function setup(initial: ExamAnswerValue = {}) {
     },
     onClosed: async () => undefined,
     onPaperClosed: async () => undefined,
-    send
+    send,
+    // 默认当后台没配网盘：照旧分块传（直传网盘那条路见 mediaUpload.test.ts）
+    ticket: net.ticket ?? (async () => ({ direct: false })),
+    post: net.post
   });
   return {
     uploads,
@@ -105,6 +108,31 @@ describe("实战综合题 · 上传队列", () => {
     ]);
     // 题目有两张图，自己的第一张是 @图片3
     expect(message).toHaveBeenCalledWith(expect.stringContaining("@图片3"), expect.anything());
+  });
+
+  it("后台给了网盘通行证：直传网盘，作答里记网盘的地址，不走服务器", async () => {
+    const posted: string[] = [];
+    const t = setup({}, {
+      ticket: async (sheetId, name, size) => ({
+        direct: true,
+        host: "https://bucket.oss-cn-hangzhou.aliyuncs.com",
+        fields: { key: `exam/${sheetId}/answer-1.mp4` },
+        url: `https://bucket.oss-cn-hangzhou.aliyuncs.com/exam/${sheetId}/answer-1.mp4`,
+        name,
+        kind: "video",
+        size
+      }),
+      post: async (ticket, picked) => {
+        posted.push(`${ticket.fields.key} ${picked.name}`);
+      }
+    });
+    t.uploads.pickVideo(file("成片.mp4"));
+    await settle();
+    expect(posted).toEqual(["exam/s1/answer-1.mp4 成片.mp4"]);
+    expect(t.sent).toEqual([]);
+    expect(t.answers.value[QuestionId].files).toEqual([
+      { url: "https://bucket.oss-cn-hangzhou.aliyuncs.com/exam/s1/answer-1.mp4", name: "成片.mp4", kind: "video" }
+    ]);
   });
 
   it("自己的素材连排队的最多 12 份", async () => {

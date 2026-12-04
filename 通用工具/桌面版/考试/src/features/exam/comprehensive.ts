@@ -661,6 +661,16 @@ export function checkMediaFile(file: { name: string; size: number }, kinds: Medi
   return null;
 }
 
+/**
+ * 网盘上的文件（12-04 起素材、成片直传阿里云）用网盘默认地址在浏览器里打开会被强制下载：
+ * 「在浏览器打开」「看大图」改开本机的 view.html，在软件自己的窗口里放。服务器上的照旧。
+ */
+const NetdiskExamUrl = /^https:\/\/[a-z0-9-]+\.oss-[a-z0-9-]+\.aliyuncs\.com\/exam\//;
+export function openableUrl(url: string | null | undefined): string {
+  const value = String(url ?? "");
+  return NetdiskExamUrl.test(value) ? `view.html?${new URLSearchParams({ u: value })}` : value;
+}
+
 export function formatBytes(bytes: number | null | undefined): string {
   const value = Number(bytes) || 0;
   if (value >= 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)}MB`;

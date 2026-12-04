@@ -2,6 +2,7 @@
 // （峰值并发 1，预算 frontend.exam.mediaUpload.peakConcurrencyMax）。每个文件分块传（comprehensive.ts 的 uploadInChunks），
 // 传完写进作答、自动保存；能排队、能取消、能换、能删（删素材时提示词里的编号跟着改）。
 // 原来只能传一条成片（12-03），他说「图片无法上传」，12-04 加上考生自己的素材（图、视频、音频）。
+// 12-04 他说「不要走服务器，走网盘」：先要通行证、直传阿里云网盘（mediaUpload.ts），后台没配网盘才分块传服务器。
 import { computed, h, ref, type Ref } from "vue";
 import { ElMessageBox } from "element-plus";
 import {
@@ -9,10 +10,12 @@ import {
   ExamErrorKinds,
   getExamErrorKind,
   getExamErrorMessage,
+  requestExamAnswerMediaTicket,
   uploadExamAnswerMediaChunk,
   type ExamAnswerFile,
   type ExamAnswerValue,
   type ExamMediaChunk,
+  type ExamMediaTicket,
   type ExamMediaUploadResult,
   type MediaKind
 } from "@/api/exam";
@@ -26,10 +29,10 @@ import {
   materialEntries,
   mediaKindOf,
   parseLabel,
-  renumberAfterRemoval,
-  uploadInChunks
+  renumberAfterRemoval
 } from "./comprehensive";
 import { seedCachedVideo } from "./examVideoCache";
+import { uploadMedia, type DirectPoster } from "./mediaUpload";
 import { message } from "@/utils/message";
 
 /** 排着队或正在传的一个文件。 */
@@ -64,6 +67,9 @@ export interface ComprehensiveUploadDeps {
   onPaperClosed: (error: unknown) => Promise<void>;
   /** 测试换掉真上传用。 */
   send?: (sheetId: string, chunk: ExamMediaChunk, part: File) => Promise<ExamMediaUploadResult>;
+  /** 测试换掉真通行证、真直传用。 */
+  ticket?: (sheetId: string, name: string, size: number) => Promise<ExamMediaTicket>;
+  post?: DirectPoster;
 }
 
 const AllKinds: MediaKind[] = ["image", "video", "audio"];
@@ -87,6 +93,7 @@ export function namePastedFile(file: File, now = new Date()): File {
 
 export function useComprehensiveUploads(deps: ComprehensiveUploadDeps) {
   const send = deps.send ?? uploadExamAnswerMediaChunk;
+  const askTicket = deps.ticket ?? requestExamAnswerMediaTicket;
   const tasks = ref<UploadTask[]>([]);
   const files = new Map<number, File>();
   const cancelled = new Set<number>();
@@ -225,19 +232,21 @@ export function useComprehensiveUploads(deps: ComprehensiveUploadDeps) {
     const questionId = deps.questionId();
     try {
       if (!file || !questionId) return;
-      const result = await uploadInChunks(
+      const result = await uploadMedia(
         file,
+        (name, size) => askTicket(deps.sheetId.value, name, size),
         (chunk, part) => send(deps.sheetId.value, chunk, part),
         error => error instanceof ExamApiError,
         (sent, total) => patchTask(task.id, { sent, total }),
-        () => cancelled.has(task.id) || deps.stopped()
+        () => cancelled.has(task.id) || deps.stopped(),
+        deps.post
       );
       const uploaded: ExamAnswerFile = {
         url: result.url!,
         name: result.name || task.name,
         kind: result.kind ?? task.kind
       };
-      // 传上去的视频手上就有一份：存进本机，回看不用再从服务器下（服务器出口慢，examVideoCache.ts）
+      // 传上去的视频手上就有一份：存进本机，回看不用再下一遍（examVideoCache.ts）
       if (uploaded.kind === "video") void seedCachedVideo(uploaded.url, file);
       const existing = deps.answers.value[questionId] ?? {};
       if (task.target === "video") {

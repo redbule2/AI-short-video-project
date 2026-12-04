@@ -9,7 +9,8 @@ import {
   MaterialAccept,
   MaxAnswerMaterials,
   MediaBytesMax,
-  type MaterialEntry
+  type MaterialEntry,
+  openableUrl
 } from "@/features/exam/comprehensive";
 import "./comprehensive.css";
 
@@ -126,7 +127,7 @@ onBeforeUnmount(() => document.removeEventListener("paste", onDocumentPaste));
         <div class="cz-mine-media">
           <a
             v-if="item.kind === 'image'"
-            :href="item.url"
+            :href="openableUrl(item.url)"
             target="_blank"
             rel="noopener"
             title="看大图"
