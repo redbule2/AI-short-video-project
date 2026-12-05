@@ -15,6 +15,11 @@
 - 定稿的剧本必须同时有剧本和镜头表，可以分段，一律用 DOCX。例外：写初步剧本的段（流水线新加的段都是）只有人写的初步剧本，镜头表在 `流水线.json` 里；初步剧本只是初稿，成片照它二次创作，可以和它不一样，不回头改它。
 - 剧本定稿以后才许出资产图：没定稿的段，不出人物、场景、道具图。用「流水线」写的项目，以 `定稿的剧本\流水线.json` 里这一场的「剧本定稿」为准；写初步剧本的段以分镜「定下来」为准（这一场的「定稿」）；拿不准先问用户。
 
+## 分工（2026-12-05 用户定）
+
+- 出图找 Codex（`codex-chat`、`chatgpt-mode-image`）。
+- 文字活（提示词、解说词等）找 Antigravity 的 Gemini（`antigravity-chat`，`--cwd` 指到项目文件夹）：用 Gemini 4 Neon、推理深度 Extra High（`--model gemini-4-neon-xhigh`）；整理格式、出 PDF 这类杂活用 Gemini 4 Hydrogen Medium（`--model gemini-4-hydrogen-medium`）。
+
 ## 技能
 
 本项目封闭，只用 `.agents/skills/` 里的技能（所有 AI 共用，不另建副本），按需读取对应的 `SKILL.md`：
