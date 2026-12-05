@@ -16,7 +16,8 @@ import {
   composePromptText,
   materialEntries,
   promptMode,
-  splitByLabels
+  splitByLabels,
+  openableUrl
 } from "@/features/exam/comprehensive";
 import "./comprehensive.css";
 
@@ -73,7 +74,7 @@ function labelTitle(piece: ReturnType<typeof pieces>[number]) {
       <ExamCachedVideo :url="video.url" :label="`成片视频 · ${video.name || '未命名'}`" />
       <div class="cz-video-meta">
         <span>成片视频 · {{ video.name || "未命名" }}</span>
-        <a class="cz-link" :href="video.url" target="_blank" rel="noopener">在浏览器打开</a>
+        <a class="cz-link" :href="openableUrl(video.url)" target="_blank" rel="noopener">在浏览器打开</a>
       </div>
     </div>
     <p v-else-if="!empty" class="cz-answer-empty">没传成片视频</p>
@@ -84,7 +85,7 @@ function labelTitle(piece: ReturnType<typeof pieces>[number]) {
         <figure v-for="item in mine" :key="item.url" class="cz-answer-mine-item">
           <a
             v-if="item.kind === 'image'"
-            :href="item.url"
+            :href="openableUrl(item.url)"
             target="_blank"
             rel="noopener"
             :title="item.name || item.label"

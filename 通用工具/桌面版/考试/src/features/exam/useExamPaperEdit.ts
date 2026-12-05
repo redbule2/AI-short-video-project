@@ -13,15 +13,16 @@ import {
   revertExamPaper,
   saveExamQuestions,
   updateExamPaperMeta,
+  requestExamStemMediaTicket,
   uploadExamStemImage,
   uploadExamStemMediaChunk
 } from "@/api/exam";
 import {
   MaxMaterials,
   checkMediaFile,
-  hasAnswerKey,
-  uploadInChunks
+  hasAnswerKey
 } from "@/features/exam/comprehensive";
+import { uploadMedia } from "@/features/exam/mediaUpload";
 import { message } from "@/utils/message";
 
 /** 出题工作台的本地可编辑题目形态。 */
@@ -498,7 +499,7 @@ export function useExamPaperEdit() {
   );
 
   /**
-   * 选好文件先在本机核种类和大小,再一块 2MB 顺序传(断网的块自动重试两回);
+   * 选好文件先在本机核种类和大小,再直传阿里云网盘(后台没配网盘才一块 2MB 传服务器,mediaUpload.ts);
    * 传完加到素材末尾(编号按种类各自从 1 数,挪顺序编号跟着变)。上传中保存、发布都等它。
    */
   async function uploadMaterial(question: EditableQuestion, file: File) {
@@ -515,8 +516,9 @@ export function useExamPaperEdit() {
     materialUpload.value = { name: file.name, sent: 0, total: file.size };
     stemUploadingCount.value += 1;
     try {
-      const result = await uploadInChunks(
+      const result = await uploadMedia(
         file,
+        (name, size) => requestExamStemMediaTicket(paperId.value, name, size),
         (chunk, part) => uploadExamStemMediaChunk(paperId.value, chunk, part),
         error => error instanceof ExamApiError,
         (sent, total) => {

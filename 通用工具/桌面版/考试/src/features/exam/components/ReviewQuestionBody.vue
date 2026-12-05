@@ -9,7 +9,7 @@ import ComprehensiveAnswerView from "@/features/exam/components/ComprehensiveAns
 import ComprehensiveMaterials from "@/features/exam/components/ComprehensiveMaterials.vue";
 import ExamCopyAnswerButton from "@/features/exam/components/ExamCopyAnswerButton.vue";
 import ExamQuestionGroupIntro from "@/features/exam/components/ExamQuestionGroupIntro.vue";
-import { hasAnswerKey } from "@/features/exam/comprehensive";
+import { hasAnswerKey, openableUrl } from "@/features/exam/comprehensive";
 
 /**
  * 复盘题目正文(题干/配图/选项标注/作答对照/解析/AI与人工批语)。
@@ -76,7 +76,7 @@ function optionState(key: string) {
       <a
         v-for="image in item.stemImages"
         :key="image.url"
-        :href="image.url"
+        :href="openableUrl(image.url)"
         target="_blank"
         rel="noopener"
       >
@@ -142,7 +142,7 @@ function optionState(key: string) {
           <a
             v-for="file in item.myAnswer.files"
             :key="file.url"
-            :href="file.url"
+            :href="openableUrl(file.url)"
             target="_blank"
             rel="noopener"
             class="review-practical-file"

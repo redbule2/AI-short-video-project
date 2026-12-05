@@ -1030,6 +1030,40 @@ export async function uploadExamAnswerMediaChunk(
   return sendMediaChunk(`/api/exam/sheets/${sheetId}/media`, chunk, part);
 }
 
+/**
+ * 实战综合题的上传通行证(12-04):后台配了阿里云网盘就给 direct=true,页面拿 fields 直接表单传到 host
+ * (不经过服务器,服务器出口只有约 5 兆),传完的地址就是 url;direct=false=后台没配网盘,照旧分块传服务器。
+ * 通行证只认这一个名字、这么大,一小时作废。
+ */
+export type ExamMediaTicket =
+  | { direct: false }
+  | {
+      direct: true;
+      host: string;
+      fields: Record<string, string>;
+      url: string;
+      name: string;
+      kind: MediaKind;
+      size: number;
+    };
+
+async function requestMediaTicket(path: string, name: string, size: number) {
+  const response = await http.request<ApiResponse<ExamMediaTicket>>("post", path, {
+    data: { name, size }
+  });
+  return unwrap(response);
+}
+
+/** 题目素材的上传通行证(owner,仅草稿卷)。触发=出题时选好一个文件,1 次请求(直传没成重来时再要一张)。 */
+export async function requestExamStemMediaTicket(paperId: string, name: string, size: number) {
+  return requestMediaTicket(`/api/exam/papers/${paperId}/media/ticket`, name, size);
+}
+
+/** 成片、考生自己素材的上传通行证(仅答题中且没暂停)。触发同上。 */
+export async function requestExamAnswerMediaTicket(sheetId: string, name: string, size: number) {
+  return requestMediaTicket(`/api/exam/sheets/${sheetId}/media/ticket`, name, size);
+}
+
 /** 实操题答案图片上传(仅答题中;png/jpg/webp ≤10MB)。触发=用户逐张选择,每张 1 次请求。 */
 export async function uploadExamAnswerImage(sheetId: string, file: File) {
   const form = new FormData();

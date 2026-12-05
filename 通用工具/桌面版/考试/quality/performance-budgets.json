@@ -191,6 +191,8 @@
     "frontend.exam.mediaUpload.chunkBytesMax": 2097152,
     "frontend.exam.mediaUpload.retriesPerChunkMax": 2,
     "frontend.exam.mediaUpload.peakConcurrencyMax": 1,
+    "frontend.exam.mediaUpload.direct.requestsPerFile": 2,
+    "frontend.exam.mediaUpload.direct.retriesMax": 2,
     "frontend.exam.review.enter": 1,
     "frontend.exam.review.ownerEnter": 1,
     "frontend.exam.manualGrading.firstEnter": 2,
@@ -1381,6 +1383,12 @@
     ],
     "frontend.exam.mediaUpload.peakConcurrencyMax": [
       "考试/src/features/exam/comprehensive.test.ts"
+    ],
+    "frontend.exam.mediaUpload.direct.requestsPerFile": [
+      "考试/src/features/exam/mediaUpload.test.ts"
+    ],
+    "frontend.exam.mediaUpload.direct.retriesMax": [
+      "考试/src/features/exam/mediaUpload.test.ts"
     ]
   }
 }

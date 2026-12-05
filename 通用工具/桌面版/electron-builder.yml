@@ -39,8 +39,8 @@ nsis:
 publish:
   provider: generic
   # 直接连服务器的 IP、不加密（2026-11-26 用户定，和 main.js 的 API 一个道理）：所以升级包都签名，软件验过才装（lib/updater.js）
-  # 服务器上是 /home/video8deploy/public/desktop-updates/liushuixian/win（网站根目录里的 desktop-updates 链到 public 下面），发版：pack.mjs publish
-  url: http://43.143.83.166/desktop-updates/liushuixian/win
+  # 12-04 起放阿里云网盘（服务器出口只有约 5 兆）；服务器上照样摆一份给 0.1.10 及以前的软件问（scripts/feed.cjs），发版：pack.mjs publish
+  url: https://aivideo-tutorial-077438.oss-cn-hangzhou.aliyuncs.com/desktop-updates/liushuixian/win
   # 写进 app-update.yml：有它 electron-updater 才验下好的升级包（怎么验在 lib/updater.js：验我们自己的签名，不是 Windows 证书，exe 本身不签）
   publisherName:
     - AI短视频流水线

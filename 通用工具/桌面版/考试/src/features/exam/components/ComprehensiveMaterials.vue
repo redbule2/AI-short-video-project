@@ -5,7 +5,7 @@
 import { computed } from "vue";
 import { copyTextToClipboard } from "@pureadmin/utils";
 import type { ExamAnswerFile } from "@/api/exam";
-import { materialLabels } from "@/features/exam/comprehensive";
+import { materialLabels, openableUrl } from "@/features/exam/comprehensive";
 import { message } from "@/utils/message";
 import "./comprehensive.css";
 
@@ -79,7 +79,7 @@ function copyLabel(label: string) {
             {{ item.label }}
           </button>
           <span class="cz-material-name">{{ item.name || item.label }}</span>
-          <a class="cz-link" :href="item.url" target="_blank" rel="noopener"
+          <a class="cz-link" :href="openableUrl(item.url)" target="_blank" rel="noopener"
             >在浏览器打开</a
           >
         </div>
@@ -105,11 +105,11 @@ function copyLabel(label: string) {
             >
               {{ item.label }}
             </button>
-            <a class="cz-link" :href="item.url" target="_blank" rel="noopener"
+            <a class="cz-link" :href="openableUrl(item.url)" target="_blank" rel="noopener"
               >看大图</a
             >
           </div>
-          <a :href="item.url" target="_blank" rel="noopener" :title="item.name || item.label">
+          <a :href="openableUrl(item.url)" target="_blank" rel="noopener" :title="item.name || item.label">
             <img :src="item.url" :alt="item.name || item.label" loading="lazy" />
           </a>
         </figure>
