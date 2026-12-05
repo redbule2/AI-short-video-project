@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>视频提示词格式</title>
+<style>
+  @page {
+    size: A4;
+    margin: 0;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body {
+    font-family: 'Microsoft YaHei', 'Noto Sans SC', 'Source Han Sans SC', sans-serif;
+    background: #F1F5F9;
+    color: #24292F;
+    font-size: 10.5pt;
+    line-height: 1.6;
+  }
+
+  .page {
+    width: 210mm;
+    height: 297mm;
+    padding: 13mm;
+    margin: 12px auto;
+    background: #FCFCFA;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 3.2mm;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+    overflow: hidden;
+  }
+
+  @media print {
+    body {
+      background: #FFFFFF;
+    }
+    .page {
+      margin: 0;
+      box-shadow: none;
+    }
+  }
+
+  /* 标题区 */
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding-bottom: 3.2mm;
+    border-bottom: 1.5px solid #E2E8F0;
+  }
+
+  .header-left h1 {
+    font-size: 22pt;
+    font-weight: 700;
+    color: #1E293B;
+    line-height: 1.25;
+    letter-spacing: 0.5pt;
+  }
+
+  .header-left .subtitle {
+    margin-top: 1.2mm;
+    font-size: 10.5pt;
+    color: #475569;
+    line-height: 1.5;
+  }
+
+  .header-date {
+    font-size: 10.5pt;
+    color: #64748B;
+    background: #F1F5F9;
+    border: 1px solid #E2E8F0;
+    border-radius: 4px;
+    padding: 0.6mm 2.4mm;
+    white-space: nowrap;
+    margin-top: 1mm;
+  }
+
+  /* 区块通用结构 */
+  .sections {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    justify-content: space-between;
+    gap: 2.8mm;
+  }
+
+  .block {
+    display: flex;
+    align-items: flex-start;
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-left: 3.5px solid var(--accent, #3B82F6);
+    border-radius: 6px;
+    padding: 2.8mm 4mm;
+  }
+
+  .block-label {
+    width: 30mm;
+    flex-shrink: 0;
+    padding-right: 3mm;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1.2mm;
+  }
+
+  .block-title {
+    font-size: 12.5pt;
+    font-weight: 700;
+    color: var(--accent-text, #1E3A8A);
+    background: var(--accent-bg, #EFF6FF);
+    padding: 0.4mm 2.2mm;
+    border-radius: 4px;
+    line-height: 1.4;
+    display: inline-block;
+  }
+
+  .optional-tag {
+    font-size: 9.5pt;
+    color: #475569;
+    background: #F1F5F9;
+    border: 1px solid #CBD5E1;
+    border-radius: 4px;
+    padding: 0.2mm 1.8mm;
+    line-height: 1.4;
+  }
+
+  .block-body {
+    flex: 1;
+    min-width: 0;
+    color: #24292F;
+  }
+
+  /* 代码样子标签 */
+  .code-tag {
+    display: inline-block;
+    font-family: 'Microsoft YaHei', 'Noto Sans SC', 'Source Han Sans SC', sans-serif;
+    font-size: 10pt;
+    line-height: 1.35;
+    color: #1E293B;
+    background: #F1F5F9;
+    border: 1px solid #CBD5E1;
+    border-radius: 4px;
+    padding: 0.2mm 1.8mm;
+    margin: 0 0.6mm;
+    vertical-align: baseline;
+  }
+
+  .code-tag:first-child {
+    margin-left: 0;
+  }
+
+  /* 6 种柔和强调色 */
+  .c-blue {
+    --accent: #3B82F6;
+    --accent-bg: #EFF6FF;
+    --accent-text: #1D4ED8;
+  }
+
+  .c-green {
+    --accent: #10B981;
+    --accent-bg: #ECFDF5;
+    --accent-text: #047857;
+  }
+
+  .c-amber {
+    --accent: #D97706;
+    --accent-bg: #FFFBEB;
+    --accent-text: #B45309;
+  }
+
+  .c-purple {
+    --accent: #8B5CF6;
+    --accent-bg: #F5F3FF;
+    --accent-text: #6D28D9;
+  }
+
+  .c-indigo {
+    --accent: #4F46E5;
+    --accent-bg: #EEF2FF;
+    --accent-text: #3730A3;
+  }
+
+  .c-rose {
+    --accent: #E11D48;
+    --accent-bg: #FFF1F2;
+    --accent-text: #BE123C;
+  }
+
+  /* 块 2 素材 */
+  .cards-row {
+    display: flex;
+    gap: 3mm;
+    margin-bottom: 2mm;
+  }
+
+  .mini-card {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 5px;
+    padding: 2.2mm 3mm;
+  }
+
+  .mini-card:first-child {
+    flex: 0.8;
+  }
+
+  .mini-card:last-child {
+    flex: 1.25;
+  }
+
+  .mini-card-title {
+    font-size: 10.5pt;
+    font-weight: 700;
+    color: #047857;
+    margin-bottom: 1.2mm;
+  }
+
+  .mini-card-text {
+    font-size: 10.5pt;
+    line-height: 1.55;
+  }
+
+  .tag-group {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 1mm;
+    margin-bottom: 1.2mm;
+  }
+
+  .tag-group .code-tag {
+    margin: 0;
+    font-size: 9pt;
+    padding: 0.15mm 1mm;
+    white-space: nowrap;
+  }
+
+  .common-rule {
+    font-size: 10.5pt;
+    color: #334155;
+    padding-top: 1.4mm;
+    border-top: 1px dashed #E2E8F0;
+  }
+
+  /* 块 3 基础设定 */
+  .setting-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.8mm;
+    margin-bottom: 1.4mm;
+  }
+
+  .setting-tags .code-tag {
+    margin: 0;
+  }
+
+  /* 块 5 事件脚本（核心大块） */
+  .block-script {
+    padding: 3.2mm 4mm;
+    border-color: #C7D2FE;
+    box-shadow: 0 1px 4px rgba(79, 70, 229, 0.06);
+  }
+
+  .script-head {
+    margin-bottom: 1.8mm;
+  }
+
+  .script-table {
+    width: 100%;
+    border-collapse: collapse;
+    border: 1px solid #CBD5E1;
+    border-radius: 5px;
+    overflow: hidden;
+    margin-bottom: 2mm;
+  }
+
+  .script-table th,
+  .script-table td {
+    padding: 1.6mm 2.5mm;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid #E2E8F0;
+    font-size: 10.5pt;
+    line-height: 1.52;
+  }
+
+  .script-table th {
+    background: #EEF2FF;
+    color: #3730A3;
+    font-weight: 700;
+  }
+
+  .script-table tr:last-child td {
+    border-bottom: none;
+  }
+
+  .script-table td:first-child {
+    width: 34mm;
+    font-weight: 700;
+    color: #334155;
+    background: #F8FAFC;
+    border-right: 1px solid #E2E8F0;
+    white-space: nowrap;
+  }
+
+  .script-footer {
+    font-size: 10.5pt;
+    color: #24292F;
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 4px;
+    padding: 1.4mm 2.5mm;
+  }
+
+  /* 通用记号 */
+  .block-marks {
+    --accent: #64748B;
+    --accent-bg: #F1F5F9;
+    --accent-text: #334155;
+    background: #F8FAFC;
+  }
+
+  .marks-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.8mm;
+    margin-bottom: 1.6mm;
+  }
+
+  .marks-row .code-tag {
+    margin: 0;
+    background: #FFFFFF;
+  }
+
+  .marks-note {
+    font-size: 10.5pt;
+    color: #334155;
+  }
+</style>
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div class="header-left">
+        <h1>视频提示词格式</h1>
+        <p class="subtitle">从上到下六块，每块一句要求；事件脚本一镜五栏，最后一行写声音包括。</p>
+      </div>
+      <div class="header-date">2026-12-05</div>
+    </header>
+
+    <main class="sections">
+      <!-- 块 1 -->
+      <section class="block c-blue">
+        <div class="block-label">
+          <span class="block-title">生成目标</span>
+        </div>
+        <div class="block-body">
+          讲清因果链：谁做了什么、为什么、最后怎样，前因后果说清楚。
+        </div>
+      </section>
+
+      <!-- 块 2 -->
+      <section class="block c-green">
+        <div class="block-label">
+          <span class="block-title">素材</span>
+        </div>
+        <div class="block-body">
+          <div class="cards-row">
+            <div class="mini-card">
+              <div class="mini-card-title">写法一 · 素材五份以内</div>
+              <div class="mini-card-text">
+                <span class="code-tag">【参考素材职责】</span> 一份一句：只写这份素材管什么、不要什么。
+              </div>
+            </div>
+            <div class="mini-card">
+              <div class="mini-card-title">写法二 · 素材多于五份</div>
+              <div class="tag-group">
+                <span class="code-tag">【人物】</span>
+                <span class="code-tag">【道具】</span>
+                <span class="code-tag">【场景】</span>
+                <span class="code-tag">【动作与声音】</span>
+              </div>
+              <div class="mini-card-text">分组写；首帧、尾帧那句放【场景】最前。</div>
+            </div>
+          </div>
+          <div class="common-rule">人物只写看得见的五官、发型、服装；场景只采用空间、布局和光线。</div>
+        </div>
+      </section>
+
+      <!-- 块 3 -->
+      <section class="block c-amber">
+        <div class="block-label">
+          <span class="block-title">基础设定</span>
+        </div>
+        <div class="block-body">
+          <div class="setting-tags">
+            <span>三行：</span>
+            <span class="code-tag">影像风格：</span>
+            <span class="code-tag">摄影：</span>
+            <span class="code-tag">光色基调：</span>
+          </div>
+          <div>风格名打头，写成看得见的样子。光色基调只管整条的底色，句末写时间和主光。</div>
+        </div>
+      </section>
+
+      <!-- 块 4 -->
+      <section class="block c-purple">
+        <div class="block-label">
+          <span class="block-title">主体与关系</span>
+          <span class="optional-tag">用得上才写</span>
+        </div>
+        <div class="block-body">
+          几个人、各是谁；开场谁在哪、朝着谁；道具几个、归谁。重点可以再说一遍。
+        </div>
+      </section>
+
+      <!-- 块 5 -->
+      <section class="block c-indigo block-script">
+        <div class="block-label">
+          <span class="block-title">事件脚本</span>
+        </div>
+        <div class="block-body">
+          <div class="script-head">
+            <span class="code-tag">镜头N：</span>独占一行，下面一栏一行：
+          </div>
+          <table class="script-table">
+            <thead>
+              <tr>
+                <th>栏</th>
+                <th>要求</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>机位/景别/角度</td>
+                <td>从哪拍、朝哪拍、多大景别；如何运镜。</td>
+              </tr>
+              <tr>
+                <td>构图</td>
+                <td>开头一两句定好前后构图（前景、主体、后景）或左右构图（左右或左中右），写清镜头指向谁、人一开始面朝哪边、看哪，以及关键道具在哪！</td>
+              </tr>
+              <tr>
+                <td>灯光</td>
+                <td>按需填写：写清楚本镜头的光影明暗关系；用不着就不写。</td>
+              </tr>
+              <tr>
+                <td>动作</td>
+                <td>写清楚演员怎么演，台词用什么语气说，表情怎么表演，说清楚这场戏的前因后果，周围环境怎么变化，镜头运镜也在这里的文字中二次用到！</td>
+              </tr>
+              <tr>
+                <td>音效</td>
+                <td>这一镜要听清的<span class="code-tag">&lt;声音&gt;</span>；没有就不写这一栏。</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="script-footer">
+            所有镜头写完，最后一行：<span class="code-tag">声音包括……</span>写一直在响的声音，写明无背景音乐。
+          </div>
+        </div>
+      </section>
+
+      <!-- 块 6 -->
+      <section class="block c-rose">
+        <div class="block-label">
+          <span class="block-title">保持一致</span>
+        </div>
+        <div class="block-body">
+          <span class="code-tag">保持……稳定。</span>只写最怕错的两三样。
+        </div>
+      </section>
+
+      <!-- 最底下 通用记号 -->
+      <section class="block block-marks">
+        <div class="block-label">
+          <span class="block-title">通用记号</span>
+        </div>
+        <div class="block-body">
+          <div class="marks-row">
+            <span class="code-tag">{台词}</span>
+            <span class="code-tag">&lt;音效&gt;</span>
+            <span class="code-tag">(音乐)</span>
+            <span class="code-tag">【字幕】</span>
+            <span class="code-tag">〖难点〗写稿页显红</span>
+          </div>
+          <div class="marks-note">人和道具写称谓；不写时长、画幅；不写画面里没有的东西。</div>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

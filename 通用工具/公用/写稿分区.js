@@ -7,7 +7,8 @@
    ③ 拆镜头：人写的一大段（自由模式写的），点「交给 AI 写完」时 AI 拆成一镜一镜、扩写，两种一起写（公用/写稿写完.js，本机服务「写完提示词」）。
    11-21 他定分区为主、合并备选：新稿一律先用分区；拨成合并的记进「镜头写法」，这一条以后照合并。老稿没记，照镜头写成的样子认。
    11-27 白模那种稿每一镜开头写几秒到几秒、参考哪张（「镜头1：0-2秒。」）：各栏上面摆一个「秒数」框，存回去还接在「镜头N：」后面。
-   11-30 他定分区改三栏：机位/景别/角度、画面、音效（台词写进画面）。新的一镜都是三栏；老分区（有小节的）照旧摆老的栏，不替人改成三栏。
+   11-30 他定分区改三栏：机位/景别/角度、画面、音效（台词写进画面）。老分区（有小节的）照旧摆老的栏，不替人改。
+   12-05 他定改五栏：机位/景别/角度、构图、灯光、动作、音效（台词写进动作）。新的一镜都是五栏；三栏的稿照旧摆三栏，不替人改。
    本机服务那边在 .agents/skills/annotate-live/shot-styles.js。用的是写稿页的东西（DOC、SIDE、save、tellAI……），只在画、点、任务走完时用。
    写稿页过了 1500 行，新功能放这里，页面只挂几处（最后 window.Zone 那一行）
    ============================================================ */
@@ -16,7 +17,10 @@
   const Z = () => PromptDraft.Zoned;
   const STYLES = ['合并', '分区'], other = s => s === '合并' ? '分区' : '合并';
   const PH = {   // 空着的栏里的灰字：该写什么
-    '机位/景别/角度': '从哪儿拍、朝哪拍、多大景别；镜头动就接着写怎么动',
+    '机位/景别/角度': '从哪儿拍、朝哪拍、多大景别；如何运镜',
+    '构图': '开头一两句定好前后构图（前景、主体、后景）或左右构图（左右或左中右），写清镜头指向谁、人一开始面朝哪边、看哪，以及关键道具在哪！',
+    '灯光': '按需填写：写清楚本镜头的光影明暗关系；用不着就空着',
+    '动作': '写清楚演员怎么演、台词用什么语气说、表情怎么表演；说清楚前因后果、周围环境怎么变化；运镜在这里再写一次；台词写明说话人和 {原话}，不说话自然闭口',
     '画面': '先定前后或左右构图（镜头指向谁、人朝哪看哪、道具在哪），再写镜头内看得见的动作；台词在开口处写明说话人和 {原话}，不说话自然闭口',
     '本镜调用': '这一镜用到的人物、道具、场景，写称谓',
     '画面构图': '开头这一刻谁在画面哪儿',
@@ -40,7 +44,7 @@
   const busy = () => !!liveOf();
   const watching = () => busy() || Date.now() < S.grace;   // 任务在做、刚做完那一会儿：存盘撞上了它写文件，合上接着存
   const zonedUi = () => isPe() && S.style === '分区';
-  const fieldOf = l => { const f = Core.splitLabel(String(l).trim()); return f && [...Z().THREE, ...Z().HEAD, ...Z().SUB, ...Z().TAIL].includes(f.label) ? { k: f.label, v: f.value.trim() } : null; };
+  const fieldOf = l => { const f = Core.splitLabel(String(l).trim()); return f && [...Z().FLAT, ...Z().HEAD, ...Z().SUB, ...Z().TAIL].includes(f.label) ? { k: f.label, v: f.value.trim() } : null; };
 
   /* ---------- 用哪种写法 ---------- */
   const shotsStyle = shots => { const ls = (shots || []).filter(s => s && s.lines && s.lines.length); return !ls.length ? '' : ls.some(s => Z().isZoned(s.lines)) ? '分区' : '合并'; };
@@ -52,9 +56,10 @@
     S.picked = rec || !seen;
   }
   /* ---------- 镜头卡：分区的一栏一个小框 ---------- */
-  const blank = () => ({ three: true, head: {}, subs: [], tail: {} });   // 新的一镜：三栏，都空着（11-30 起）
+  const blank = () => ({ flat: true, cols: Z().FIVE, head: {}, subs: [], tail: {} });   // 新的一镜：五栏，都空着（12-05 起）
+  const ROWS = { 画面: 3, 动作: 3, 构图: 2, 灯光: 2 };   // 框一开始几行高
   function fieldEl(k, v) {
-    const wr = writer('shot', k === '画面' ? 3 : 1, PH[k] || '', v || ''), ta = $('.wr-ta', wr);
+    const wr = writer('shot', ROWS[k] || 1, PH[k] || '', v || ''), ta = $('.wr-ta', wr);
     ta.dataset.field = k; ta.setAttribute('aria-label', k);
     return h('div', { class: 'zf', 'data-k': k }, h('span', { class: 'zk' }, k), wr);
   }
@@ -79,9 +84,9 @@
   function zoneEl(z) {
     const zone = h('div', { class: 'zone' });
     if (z.lead || bmkDoc()) zone.append(leadEl(z.lead, zone));
-    if (z.three) {   // 三栏：没有小节、收尾两栏
-      zone.dataset.three = '1';
-      zone.append(h('div', { class: 'zhead' }, ...Z().THREE.map(k => fieldEl(k, z.head[k]))));
+    if (z.flat) {   // 五栏、三栏：没有小节、收尾两栏
+      zone.dataset.flat = '1';
+      zone.append(h('div', { class: 'zhead' }, ...(z.cols || Z().FIVE).map(k => fieldEl(k, z.head[k]))));
       zone.addEventListener('paste', e => onPaste(e, zone));
       return zone;
     }
@@ -143,7 +148,7 @@
   const cleanV = v => String(v || '').split(/\n+/).map(s => s.trim()).filter(Boolean).join('\n');
   const boxVals = box => Object.fromEntries($$(':scope > .zf', box).map(r => [r.dataset.k, cleanV($('.wr-ta', r).value)]));
   const leadVal = zone => { const ta = $(':scope > .zlead .wr-ta', zone); return ta ? cleanV(ta.value).replace(/\n/g, '') : ''; };   // 秒数只占一行
-  const zoneOf = zone => zone.dataset.three ? { three: true, lead: leadVal(zone), head: boxVals($('.zhead', zone)), subs: [], tail: {} }
+  const zoneOf = zone => zone.dataset.flat ? { flat: true, lead: leadVal(zone), head: boxVals($('.zhead', zone)), subs: [], tail: {} }
     : { lead: leadVal(zone), head: boxVals($('.zhead', zone)), subs: $$('.zsub', zone).map(b => ({ name: b.dataset.name || '', f: boxVals(b) })), tail: boxVals($('.zend', zone)) };
   const zoneIn = el => $('.zmine > .zone', el);
   /* 一镜的正文，一行一项（collect 用）：分区的照栏拼回一栏一行；一栏都没写就是空的一镜 */
@@ -157,7 +162,7 @@
   function peekOf(el) {   // 收起来时、左边目录里露的那一句
     const zone = zoneIn(el);
     if (!zone) return textOf(el);
-    const z = zoneOf(zone), act = z.three ? z.head['画面'] : z.subs.map(s => s.f['动作/表情']).find(Boolean);
+    const z = zoneOf(zone), act = z.flat ? z.head['动作'] || z.head['画面'] : z.subs.map(s => s.f['动作/表情']).find(Boolean);
     return [z.head['机位/景别/角度'], act].filter(Boolean).join('　') || linesOf(el).join(' ');
   }
   const boxFor = (el, n) => { const all = $$('.zmine .wr-ta', el), has = s => s && all.find(t => t.value.includes(s)); return has(n.find) || has(n.to) || all[0] || $('.wr-ta', el) || null; };   // 批注说的那一句在哪个框（照改过的认改成的字，撤回才找得着）

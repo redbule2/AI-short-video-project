@@ -831,9 +831,15 @@ async function run() {
       await openEditor(peSource);
       assert(evalIn('Zone.style()') === '分区', '新稿没先用分区');
       evalIn('insertShot()');
-      assert(cardAt(0).querySelector('.zone').dataset.three === '1' && !cardAt(0).querySelector('.zadd') && [...cardAt(0).querySelectorAll('.zf')].map(r => r.dataset.k).join('、') === '机位/景别/角度、画面、音效', '新加的一镜不是三栏（11-30）');
-      typeIn(zbox(0, '机位/景别/角度'), '中景，老李抬头。'); typeIn(zbox(0, '画面'), '老李放下报纸，问：{谁啊？}'); await saveNow();
-      assert(textAt(pePath).includes('镜头1：\n机位/景别/角度：中景，老李抬头。\n画面：老李放下报纸，问：{谁啊？}\n') && peSide().镜头写法 === '分区', '新稿没照三栏写、或者没记下写法');
+      assert(cardAt(0).querySelector('.zone').dataset.flat === '1' && !cardAt(0).querySelector('.zadd') && [...cardAt(0).querySelectorAll('.zf')].map(r => r.dataset.k).join('、') === '机位/景别/角度、构图、灯光、动作、音效', '新加的一镜不是五栏（12-05）');
+      typeIn(zbox(0, '机位/景别/角度'), '中景，老李抬头。'); typeIn(zbox(0, '灯光'), '台灯从画面左边照亮老李半边脸。'); typeIn(zbox(0, '动作'), '老李放下报纸，问：{谁啊？}'); await saveNow();
+      assert(textAt(pePath).includes('镜头1：\n机位/景别/角度：中景，老李抬头。\n灯光：台灯从画面左边照亮老李半边脸。\n动作：老李放下报纸，问：{谁啊？}\n') && peSide().镜头写法 === '分区', '新稿没照五栏写、或者没记下写法');
+      reset();
+      put(pePath, '【生成目标】\n门外来人。\n\n【事件脚本】\n镜头1：\n机位/景别/角度：中景。\n画面：老李抬头。\n音效：<敲门声>。\n');
+      await openEditor(peSource);
+      assert([...cardAt(0).querySelectorAll('.zf')].map(r => r.dataset.k).join('、') === '机位/景别/角度、画面、音效', '三栏的稿没照三栏摆（12-05）');
+      typeIn(zbox(0, '画面'), '老李抬头，问：{谁啊？}'); await saveNow();
+      assert(textAt(pePath).includes('镜头1：\n机位/景别/角度：中景。\n画面：老李抬头，问：{谁啊？}\n音效：<敲门声>。\n') && !textAt(pePath).includes('构图：'), '三栏的稿存的时候被改成了五栏');
     });
     $('#summary').textContent = '全部通过：' + completed + ' 项浏览器回归；真实项目写入 0 次，AI 请求 0 次。';
   } catch (error) {

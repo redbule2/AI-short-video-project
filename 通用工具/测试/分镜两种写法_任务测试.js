@@ -92,12 +92,16 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     await s.K.写完提示词.prep(j);
     const book = await s.K.写完提示词.book(j);
     assert.ok(book.includes('## 人写的事件脚本（要拆成分镜的就是它）\n' + PARA + '\n'));
-    assert.ok(book.includes('【合并】\n镜头1：……') && book.includes('【分区】\n镜头1：\n机位/景别/角度：……\n画面：……\n音效：……\n') && book.includes('【标题】'));
-    assert.ok(book.includes('在说话人开口那一刻') && !book.includes('小节一\n动作/表情：……'), '分区照三栏写（11-30）');
+    assert.ok(book.includes('【合并】\n镜头1：……') && book.includes('【分区】\n镜头1：\n机位/景别/角度：……\n构图：……\n灯光：……\n动作：……\n音效：……\n') && book.includes('【标题】'));
+    assert.ok(book.includes('在动作里说话人开口那一刻') && !book.includes('小节一\n动作/表情：……'), '分区照五栏写（12-05）');
     const threeColumnRule = book.split('分区：「镜头N：」')[1].split('合并：')[0];
-    assert.match(threeColumnRule, /画面先定构图：开头一两句定好前后构图（前景、主体、后景）或左右构图（左右或左中右），写清镜头指向谁、人一开始面朝哪边、看哪.*前景不能挡动作.*接住上一镜留下的动作、视线、道具或未变状态/);
-    assert.match(threeColumnRule, /再写动作：只写镜头内看得见的动作和变化，画外的不写.*看、转、走的方向要和前面定的朝向对得上.*只写核心变化/);
-    assert.match(threeColumnRule, /台词与口型：有台词时，在说话人开口那一刻写明是谁说、用 \{原话\} 放入原词.*自然闭口/);
+    assert.match(threeColumnRule, /下面五栏，一栏一行：机位\/景别\/角度、构图、灯光、动作、音效。/);
+    assert.match(threeColumnRule, /机位\/景别\/角度写从哪儿拍、朝哪拍、多大景别，以及如何运镜；/);
+    assert.ok(threeColumnRule.includes('以及关键道具在哪！按画面实际写') && !threeColumnRule.includes('不动不写'));
+    assert.match(threeColumnRule, /构图：开头一两句定好前后构图（前景、主体、后景）或左右构图（左右或左中右），写清镜头指向谁、人一开始面朝哪边、看哪.*前景不能挡动作.*接住上一镜留下的动作、视线、道具或未变状态/);
+    assert.match(threeColumnRule, /灯光：按需填写，这一镜的光影要专门交代时才写，写清楚本镜头的光影明暗关系.*照【基础设定】的影像风格和光色基调.*不把光色基调那句再抄一遍；用不着就不写这一栏。/);
+    assert.match(threeColumnRule, /动作：写清楚演员怎么演、表情怎么表演，说清楚这场戏的前因后果、周围环境怎么变化；镜头运镜也在这里的文字中二次用到.*画外的不写.*看、转、走的方向要和构图定的朝向对得上.*只写核心变化/);
+    assert.match(threeColumnRule, /台词与口型：有台词时，在动作里说话人开口那一刻写明是谁说、用什么语气说，用 \{原话\} 放入原词.*自然闭口/);
     assert.ok(book.includes('【生成目标】\n……') && book.includes('【秒数】') && book.includes('不写 @图片N') && book.includes('## 写戏规矩'));
     assert.ok(!book.includes('【判断】'), '头一回写不先判断');
     assert.equal(j.拆, true); assert.equal(j.已写, false); assert.match(j.底, /^[0-9a-f]{8}$/);
@@ -227,7 +231,7 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     assert.match(r.结果, /（镜头1）/);
     const t = setup(handRaw.replace(PARA, '镜头1：甲拿书。\r\n镜头2：乙接书。'), { 写法: '分镜', 镜头信息: [] }), k = job();
     const formatBook = await t.K.另写一种.book(k);
-    assert.ok(formatBook.includes('画面先定构图：') && formatBook.includes('只写镜头内看得见的动作和变化') && formatBook.includes('不加不减事情'));
+    assert.ok(formatBook.includes('构图：开头一两句') && formatBook.includes('灯光：按需填写') && formatBook.includes('写清楚演员怎么演') && formatBook.includes('用什么语气说') && formatBook.includes('不加不减事情'));
     await t.K.另写一种.apply(k, '【分区】\n镜头1：\n' + Z1.join('\n') + '\n\n镜头2：\n' + Z2.join('\n'));
     assert.equal(t.side().镜头写法, undefined); assert.deepEqual(t.side().镜头信息.map(m => m.另一种), [Z1, Z2]);
   });
@@ -255,7 +259,7 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     await s.K.写提示词.apply({ ...job(), assets: [] }, '【提示词】\n' + aiPrompt + '\n【素材登记】\n[]\n【秒数】\n镜头1：2\n镜头2：3\n' + three);
     const out = s.raw(), doc = PromptDraft.parse(out);
     assert.ok(out.includes('【事件脚本】\n镜头1：\n机位/景别/角度：中景。\n画面：甲走过去，把书递给乙。\n音效：<脚步声>。\n\n镜头2：\n'));
-    assert.deepEqual(doc.shots.map(x => !!(Z.of(x.lines) || {}).three), [true, true]);
+    assert.deepEqual(doc.shots.map(x => !!(Z.of(x.lines) || {}).flat), [true, true]);
     assert.equal(s.side().镜头写法, '分区');
   });
 

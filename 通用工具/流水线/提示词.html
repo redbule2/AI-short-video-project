@@ -39,6 +39,7 @@
 <script src="../公用/历史记录.js"></script>
 <script src="历史记录.js"></script>
 <script src="审片弹窗.js"></script>
+<script src="格式预览.js"></script>
 <script src="镜头表浮窗.js"></script>
 <script src="换号出片.js"></script>
 <script src="出片写法.js"></script>
@@ -111,6 +112,7 @@
      当晚又定：前几版出过、最新这一版没出的也灰掉。弹窗里摆这一条几版出的样片、能换着看，进去以后换不到别的提示词；复制批注、这条不要了也在弹窗里。
    2026-11-26 他定（删 11-12 时点了五回删除，每回一版顶上来，看着像没删）：不管几版都摆出来，一版一行，不再藏在最新一版后面；删哪一版只少那一行。
      最新那一版照旧能改、出片；前几版那一行（oldRowOf）只有 进去看、看任务书、审片（只摆这一版的片先开）、⋯ 里的删除。
+   2026-12-05 他要：顶上加「格式预览」，弹出视频提示词格式图（流水线/格式预览.js；图和 PDF 跟安装包走，装好存在工作文件夹）。
    共用的东西（读写流水线.json、顶栏、步骤条、AI 任务）在 流水线.js。
    ============================================================ */
 'use strict';
@@ -1305,6 +1307,7 @@ function render() {
         : list.length ? '一条提示词出一条视频。确认满意后点「批准出片」。'
           : PROMPT_BTN ? '还没有提示词。点「写提示词」，勾这一条拍哪几个镜头；写几条，这段戏就分几条（一条一般十五秒，Seedance 2.5 最长三十秒）。' : '还没有提示词。写提示词的入口先收起来了：稿子放进「提示词 / ' + segName(seg) + '」（名字是镜头号，像「1-5.txt」「4-9.txt」），这里自动出现。'),
       h('span', { class: 'sp' }),
+      FormatPeek.btn(),   // 格式预览：弹出视频提示词格式图（12-05）
       stale.length > 1 ? h('button', { class: 'btn sm', title: '都看过了，都还对得上', onclick: () => { for (const e of stale) keptOf(s)['提示词/' + e.name] = nowText(); touch(); rerender(); } }, '都沿用') : null,
       PROMPT_BTN ? h('button', { class: 'btn sm' + (list.length ? '' : ' ink'), onclick: () => newPrompt(s) }, icon('plus'), list.length ? '再写一条提示词' : '写提示词') : null),
     writing.length ? h('div', { class: 'wf-jobs' }, writing.map(j => h('div', null, jobLine(j), h('span', { class: 'fn-note' }, j.标题)))) : null,

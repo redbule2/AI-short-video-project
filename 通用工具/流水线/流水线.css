@@ -854,3 +854,8 @@ span.adm-th.none { cursor: default; }
 :where(.wf:has(#wf-steps)) :is(.sw-t, .sw-b).zz { background: light-dark(var(--tag-zz), rgb(from var(--tag-zz-ink) r g b / .18)); }
 :where(.wf:has(#wf-steps)) :is(.sw-t, .sw-b).fy { background: light-dark(var(--tag-fy), rgb(from var(--tag-fy-ink) r g b / .18)); }
 :where(.wf:has(#wf-steps)) :is(.sw-t, .sw-b).sw { background: light-dark(var(--tag-sw), rgb(from var(--tag-sw-ink) r g b / .18)); }
+
+/* 格式预览（2026-12-05，流水线/格式预览.js）：弹窗里摆一页 A4 的格式图，整页在弹窗里滚 */
+.dlg.fmt { width: min(900px, 100%); height: 88vh; }
+.dlg.fmt > .dlg-body { padding: 0; }
+.fmt-peek { display: block; flex: none; width: 100%; height: calc(297mm + 24px); border: 0; }

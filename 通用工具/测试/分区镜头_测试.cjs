@@ -1,6 +1,6 @@
 'use strict';
 /* 分区写法的镜头（2026-11-20）：写稿状态.js 的 Zoned —— 认得出、读成栏、写回来一字不差、贴进来能拆；pe 稿里改了分区的一镜，「镜头N：」照旧独占一行。
-   11-30 起新写的是三栏（机位/景别/角度、画面、音效），老分区照旧认：两样都测 */
+   11-30 起新写的是三栏（机位/景别/角度、画面、音效），12-05 起是五栏（机位/景别/角度、构图、灯光、动作、音效）；三栏、老分区照旧认：几样都测 */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { parse, serialize, Zoned } = require('../公用/写稿状态.js');
@@ -212,10 +212,10 @@ const THREE = ['机位/景别/角度：机器跟@图片2 一个方向，侧脸�
   '音效：<怒吼在山谷里来回撞的回声>。'];
 
 test('三栏：认得出、读成三栏、写回来一字不差', () => {
-  assert.deepEqual(Zoned.THREE, ['机位/景别/角度', '画面', '音效']);
   assert.equal(Zoned.isZoned(THREE), true);
   const z = Zoned.of(THREE);
-  assert.ok(z && z.three);
+  assert.ok(z && z.flat);
+  assert.deepEqual(z.cols, ['机位/景别/角度', '画面', '音效'], '写了画面的摆三栏');
   assert.equal(z.head['画面'], THREE[1].slice(3));
   assert.deepEqual(z.subs, []);
   assert.deepEqual(Zoned.lines(z), THREE);
@@ -225,7 +225,7 @@ test('三栏：机位、音效可以不写；一镜几刀，画面一刀一行',
   const ls = ['画面：仰拍蓝天，绿袍老者翻着跟头扑下来，喝一声{呀}。', '硬切车旁全景：童翠山蹬地跃起。'];
   assert.equal(Zoned.isZoned(ls), true);
   const z = Zoned.of(ls);
-  assert.ok(z && z.three);
+  assert.ok(z && z.flat);
   assert.equal(z.head['画面'], '仰拍蓝天，绿袍老者翻着跟头扑下来，喝一声{呀}。\n硬切车旁全景：童翠山蹬地跃起。');
   assert.deepEqual(Zoned.lines(z), ls);
   assert.deepEqual(Zoned.lines({ ...z, head: { ...z.head, '音效': '' } }), ls, '空栏不写');
@@ -237,13 +237,13 @@ test('三栏：不是标准样子的给 null；有老分区的栏照老分区认
   assert.equal(Zoned.of([...THREE, '画面：又写一段']), null, '同一栏写了两回');
   assert.equal(Zoned.of(['说明一句', ...THREE]), null, '第一栏前面还有字');
   assert.equal(Zoned.of([THREE[0], '本镜调用：鲁黑虎。', THREE[1]]), null, '老栏里夹着画面：不是标准样子');
-  assert.equal(Zoned.of(SHOT).three, undefined, '老分区照旧');
-  assert.equal(Zoned.of(SHOT.slice(0, 5)).three, undefined, '只有开头几栏的老分区照旧');
+  assert.equal(Zoned.of(SHOT).flat, undefined, '老分区照旧');
+  assert.equal(Zoned.of(SHOT.slice(0, 5)).flat, undefined, '只有开头几栏的老分区照旧');
 });
 
 test('三栏：贴进来的整段照样拆，秒数照旧单独一格', () => {
   const z = Zoned.of(['镜头1：0-2秒。', ...THREE], true);
-  assert.ok(z && z.three);
+  assert.ok(z && z.flat);
   assert.equal(z.lead, '0-2秒。');
   assert.deepEqual(Zoned.lines(z), ['0-2秒。', ...THREE]);
   assert.equal(Zoned.of(['画面：只一栏'], true), null, '只认得一栏：照常贴');
@@ -259,7 +259,69 @@ test('pe 稿里的三栏镜头：没改原样写回；改了一栏、新加一�
   const out = serialize(d);
   assert.ok(out.includes(EOL + '镜头2：' + EOL + THREE[0] + EOL + '画面：鲁黑虎一巴掌拍在脑门上，骂：{娘的！}' + EOL));
   assert.ok(out.includes(EOL + '镜头3：' + EOL + THREE[0] + EOL));
-  assert.deepEqual(parse(out).shots.map(s => !!(Zoned.of(s.lines) || {}).three), [true, true, true]);
+  assert.deepEqual(parse(out).shots.map(s => !!(Zoned.of(s.lines) || {}).flat), [true, true, true]);
+});
+
+/* 五栏（2026-12-05 他定）：机位/景别/角度、构图、灯光、动作、音效；台词写进动作；灯光按需写（当晚从每镜都写改过来） */
+const FIVE = ['机位/景别/角度：机器跟@图片2 一个方向，侧脸中近景；听到吼声那一下短促往前推。',
+  '构图：前景是红旗一角，鲁黑虎在画面右三分之一，脸朝左看着红旗。',
+  '灯光：太阳从画面左后方斜照，勾亮鲁黑虎的肩背和半边脸，脸的另一半落在阴影里。',
+  '动作：鲁黑虎双手攥着红旗看出了神。林昭在画外暴怒地吼：{鲁黑虎——！}鲁黑虎整个人一僵。',
+  '音效：<怒吼在山谷里来回撞的回声>。'];
+
+test('五栏：认得出、读成五栏、写回来一字不差', () => {
+  assert.deepEqual(Zoned.FIVE, ['机位/景别/角度', '构图', '灯光', '动作', '音效']);
+  assert.equal(Zoned.isZoned(FIVE), true);
+  const z = Zoned.of(FIVE);
+  assert.ok(z && z.flat);
+  assert.deepEqual(z.cols, Zoned.FIVE);
+  assert.equal(z.head['灯光'], FIVE[2].slice(3));
+  assert.deepEqual(z.subs, []);
+  assert.deepEqual(Zoned.lines(z), FIVE);
+});
+
+test('五栏：机位、灯光、音效可以不写，头一栏是构图、灯光、动作都认；只写了机位、音效的摆五栏', () => {
+  for (const ls of [FIVE.slice(1, 4), FIVE.slice(2, 4), [FIVE[3], '硬切车旁全景：童翠山蹬地跃起。'], [FIVE[0], FIVE[1], FIVE[3], FIVE[4]]]) {
+    assert.equal(Zoned.isZoned(ls), true, ls[0]);
+    const z = Zoned.of(ls);
+    assert.ok(z && z.flat && z.cols.join() === Zoned.FIVE.join(), ls[0]);
+    assert.deepEqual(Zoned.lines(z), ls);
+  }
+  assert.deepEqual(Zoned.of([FIVE[0], FIVE[4]]).cols, Zoned.FIVE, '新稿没写画面就是五栏');
+  assert.equal(Zoned.isZoned(['动作里，鲁黑虎一僵。']), false, '一镜一段的不算');
+  assert.equal(Zoned.isZoned(['音效：<回声>。']), false, '只有音效一栏的不算');
+});
+
+test('五栏：不是标准样子的给 null；三栏、五栏的栏都写了的一样不丢', () => {
+  assert.equal(Zoned.of([FIVE[0], FIVE[3], FIVE[1]]), null, '栏的先后换了');
+  assert.equal(Zoned.of([...FIVE.slice(0, 4), '灯光：又写一段']), null, '同一栏写了两回');
+  assert.equal(Zoned.of([FIVE[0], '本镜调用：鲁黑虎。', FIVE[1]]), null, '老栏里夹着构图：不是标准样子');
+  const mix = [FIVE[0], FIVE[1], THREE[1], FIVE[4]];
+  const z = Zoned.of(mix);
+  assert.ok(z && z.flat);
+  assert.deepEqual(z.cols, ['机位/景别/角度', '构图', '画面', '音效'], '写了的栏都摆上');
+  assert.deepEqual(Zoned.lines(z), mix);
+});
+
+test('五栏：贴进来的整段照样拆，秒数照旧单独一格', () => {
+  const z = Zoned.of(['镜头1：0-2秒。', ...FIVE], true);
+  assert.ok(z && z.flat);
+  assert.equal(z.lead, '0-2秒。');
+  assert.deepEqual(Zoned.lines(z), ['0-2秒。', ...FIVE]);
+  assert.equal(Zoned.of(['动作：只一栏'], true), null, '只认得一栏：照常贴');
+});
+
+test('pe 稿里的五栏镜头：没改原样写回；改了一栏、新加一镜，「镜头N：」都独占一行', () => {
+  const D5 = doc(['镜头1：', ...FIVE, '', '镜头2：', ...THREE, '']);
+  const d = parse(D5);
+  assert.deepEqual(d.shots[0].lines, FIVE);
+  assert.equal(serialize(d), D5);
+  d.shots[0].lines = [FIVE[0], '灯光：逆光，鲁黑虎只剩一圈亮边。', FIVE[3]];
+  d.shots.push({ no: '3', title: '', lines: [...FIVE] });
+  const out = serialize(d);
+  assert.ok(out.includes(EOL + '镜头1：' + EOL + FIVE[0] + EOL + '灯光：逆光，鲁黑虎只剩一圈亮边。' + EOL));
+  assert.ok(out.includes(EOL + '镜头3：' + EOL + FIVE[0] + EOL));
+  assert.deepEqual(parse(out).shots.map(s => (Zoned.of(s.lines) || {}).cols.length), [5, 3, 5]);
 });
 
 test('白模那种稿改了一栏再存：白模的秒数校对照旧过', () => {

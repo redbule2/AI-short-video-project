@@ -5,7 +5,7 @@ description: 场景空间锁：根据场景参考图、原片帧或已定分镜�
 
 # 场景空间锁（GEO 底稿 → 场景段）
 
-v6.8（2026-11-30）。改动与各节去向见 `references/changelog.md`；**改本 skill 之前先读 `references/maintenance.md`。**
+v6.9（2026-12-05）。改动与各节去向见 `references/changelog.md`；**改本 skill 之前先读 `references/maintenance.md`。**
 
 视频模型每次生成都失忆。不锁的东西它每次重新发明——墙会挪、门会换边、桌子变形、机位跳到轴的另一侧、过肩镜里同一个人被画两次。
 
