@@ -5,6 +5,7 @@
    2026-11-21 他定：分区为主，合并留着备选。新稿一律先放分区；哪一条拨成了合并，写稿资料的「镜头写法」记着，这一条以后照合并（styleFor）。
    2026-11-30 他定分区改三栏：机位/景别/角度、画面、音效，台词写进画面里说话的那一刻。
    2026-12-05 他定改五栏：机位/景别/角度、构图、灯光、动作、音效，台词写进动作里说话的那一刻；灯光原定每镜都写，当晚改成按需写（拍电影不是每个镜头都打光）；动作栏当晚也改：写怎么演、台词语气、表情、前因后果、环境变化，运镜在动作里再写一次；随后又改：动作先说前因后果、写明什么时候开始运镜、情绪和氛围感一定讲到位（演员靠它调动情绪，灯光照它配合着打），灯光协助表达氛围感。AI 新写的分区都照五栏；三栏、老分区的稿照旧认（公用/写稿状态.js 的 Zoned）。
+   2026-12-05 晚他定：五栏都要言简意赅，语句通顺，通俗易懂，但情绪描述不能少，情绪、氛围词照写（该写愤怒就写愤怒）；机位 30 字、构图 200 字以内（Zoned.LIMIT），AI 交稿时数，超了打回去（lenOk）。
    这里有一个任务：另写一种（「照分区重写合并」那类按钮）；还有别处用的几样：写提示词（AI 先写）、交给 AI 写完（pe-finish.js：
    人写的一大段拆成镜头、扩写，两种一起写）、按批注改提示词（两种一起改）。jobs.js 过了 1500 行，只挂几处钩子
    ============================================================ */
@@ -22,13 +23,28 @@ module.exports = function (d) {
   const relOf = j => ['提示词', segDir(j.段), str(j.名)];
   const noOf = n => String(Number(n) || n);
   const need = () => { if (!Z) throw fail('读不了 公用/写稿状态.js'); };
+  const lim = k => Z.LIMIT[k] + ' 字以内';
   const how = to => to === '合并' ? '一镜一行「镜头N：……」，一段话写完这一镜。'
-    : '「镜头N：」独占一行，下面五栏，一栏一行：' + Z.FIVE.join('、') + '。机位/景别/角度写从哪儿拍、朝哪拍、多大景别，以及如何运镜；'
-      + '构图：开头一两句定好前后构图（前景、主体、后景）或左右构图（左右或左中右），写清镜头指向谁、人一开始面朝哪边、看哪，以及关键道具在哪！按画面实际写，有哪部分写哪部分，前景不能挡动作，不硬凑位置、不重复旧外貌。连续镜头接住上一镜留下的动作、视线、道具或未变状态。'
+    : '「镜头N：」独占一行，下面五栏，一栏一行：' + Z.FIVE.join('、') + '。五栏都要言简意赅，语句通顺，通俗易懂，但情绪描述不能少：情绪、氛围词照写，该写愤怒就写愤怒，该写紧张就写紧张。机位、构图有字数上限（标点也算），交稿时会数。'
+      + '机位/景别/角度写从哪儿拍、朝哪拍、多大景别，以及如何运镜，' + lim('机位/景别/角度') + '；'
+      + '构图：开头一两句定好前后构图（前景、主体、后景）或左右构图（左右或左中右），写清镜头指向谁、人一开始面朝哪边、看哪，以及关键道具在哪！按画面实际写，有哪部分写哪部分，前景不能挡动作，不硬凑位置、不重复旧外貌。连续镜头接住上一镜留下的动作、视线、道具或未变状态。构图一栏 ' + lim('构图') + '。'
       + '灯光：按需填写，协助表达氛围感（照动作栏写的情绪和氛围配合着打），这一镜的光影要专门交代时才写，写清楚本镜头的光影明暗关系：从这个机位看，光从画面哪边来、照亮谁的哪半边、哪亮哪暗。照【基础设定】的影像风格和光色基调，时间、主光方向和光色基调、场景图对得上，不把光色基调那句再抄一遍；用不着就不写这一栏。'
-      + '动作：说清楚这场戏的前因后果，写清楚演员怎么演、表情怎么表演、周围环境怎么变化；什么时候开始运镜也写在这里：机位栏写的运镜，在动作里写明从哪一刻开始，两处对得上。一定要把情绪和氛围感讲到位：情绪或氛围落在触发它的事、人看得见的表现和周围环境的变化上，这样演员才知道怎么调动自己的情绪，灯光栏也照它配合着打光。只写镜头内看得见、听得见的，画外的不写；照真人的样子演，不演过头。看、转、走的方向要和构图定的朝向对得上。只写核心变化，简单动作顺着写，不拆碎步骤。'
+      + '动作：说清楚这场戏的前因后果，写清楚演员怎么演、表情怎么表演、周围环境怎么变化；什么时候开始运镜也写在这里：机位栏写的运镜，在动作里写明从哪一刻开始，两处对得上。一定要把情绪和氛围感讲到位：先写出情绪、氛围词，再写触发它的事、人看得见的表现和周围环境的变化，这样演员才知道怎么调动自己的情绪，灯光栏也照它配合着打光。只写镜头内看得见、听得见的（情绪、氛围词照写），画外的不写；照真人的样子演，不演过头。看、转、走的方向要和构图定的朝向对得上。只写核心变化，简单动作顺着写，不拆碎步骤。'
       + '台词与口型：有台词时，在动作里说话人开口那一刻写明是谁说、用什么语气说，用 {原话} 放入原词，不改写不编词。多人在场写明未说话者自然闭口，无对白镜头必要时写明自然闭口；'
       + '音效只写这一镜要听清的声音，没有就不写这一栏，一直在响的声音只写进最后一行「声音包括」。不写「无」，不加别的栏（画面、本镜调用、进入状态、小节、退出状态、切点都不要）。';
+  /* 机位、构图的字数（2026-12-05 他定，上限在 写稿状态.js 的 Zoned.LIMIT）：AI 交稿时数，超了打回去删短。空白、〖〗不算，标点算。
+     what：几镜（{ no, lines }）或整份稿；before：改以前的稿——按批注改只数这一回新写的行，原来就有的不逼着改 */
+  const countOf = t => [...String(t || '').replace(/[\s〖〗]/g, '')].length;
+  function lenOk(what, before) {
+    if (!Z) return;
+    const shots = Array.isArray(what) ? what : PromptDraft.parse(unbom(String(what || ''))).shots;
+    const old = new Set(String(before || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean)), bad = [];
+    for (const s of shots) for (const l of s.lines) {
+      const m = /^\s*(机位\/景别\/角度|构图)\s*[：:]\s*(.*)$/.exec(String(l)), max = m && Z.LIMIT[m[1]], n = max ? countOf(m[2]) : 0;
+      if (n > max && !old.has(String(l).trim())) bad.push('镜头' + noOf(s.no) + '的' + m[1] + ' ' + n + ' 字（限 ' + max + ' 字）');
+    }
+    if (bad.length) throw fail('AI 没按要的格式回：' + bad.join('；') + '。删短再交');
+  }
   const NAME_RULE = '人物、道具只写称谓（照这一条素材里的叫法），不写 @图片N；场景图、首帧、关键帧这类才写 @图片N，编号照素材里已经挂好的。台词原文写在 {} 里，音效写在 <> 里。';
   const EG = {
     合并: ['镜头1：……', '镜头2：……'],
@@ -127,6 +143,7 @@ module.exports = function (d) {
       if (!shots.length) throw fail('AI 没按要的格式回（要【' + to + '】）');
       const bad = shots.find(s => !s.lines.length || Z.isZoned(s.lines) !== wantZ);
       if (bad) throw fail('AI 写的镜头' + bad.no + '没照' + to + '写法写');
+      if (wantZ) lenOk(shots);   // 机位、构图超字数的打回去（12-05）
       const rel = relOf(j), txt = vpPath(j), sp = sidePath(j), done = [];
       await withFileLocks([txt, sp], async () => {
         const { doc } = await readNow(j), side = await sideOf(j);
@@ -160,6 +177,7 @@ module.exports = function (d) {
     const zoned = shotsIn(got && got.分区), merged = PromptDraft.parse(prompt).shots.map(s => ({ no: noOf(s.no), lines: s.lines }));
     if (!zoned.length) return { text: prompt, side: null, say: '' };
     if (pairOk(merged, zoned)) return { text: prompt, side: null, say: '；分区那份和提示词对不上，只放了合并的' };
+    lenOk(zoned);   // 机位、构图超字数的打回去（12-05）
     let had = {};
     try { if (await exists(sidePath(j))) had = await sideOf(j); } catch (e) { had = {}; }
     const style = styleFor(had), chosen = style === '分区' ? zoned : merged, alt = style === '分区' ? merged : zoned;
@@ -174,16 +192,18 @@ module.exports = function (d) {
   }
 
   /* ---------- 按批注改提示词：存着另一种写法的，任务书里摆出来，改到哪一镜另一种跟着改 ---------- */
-  async function fixPart(j, vpText) {   // 给任务书的几行（没存另一种的给 []）
+  async function fixPart(j, vpText) {   // 给任务书的几行：原文是五栏的摆出五栏写法（12-05 补：以前只看得到原文的样子），存着另一种的摆出另一种；都没有给 []
     if (!Z || !isPeText(vpText)) return [];
+    const doc = PromptDraft.parse(vpText), five = doc.shots.some(s => Z.isZoned(s.lines) && !s.lines.some(l => /^\s*(画面|小节)/.test(String(l))));
+    const head = five ? ['', '## 分区写法（原文的分镜就是这种：改到的镜头照它写，没改到的一字不动）', how('分区')] : [];
     let side = {};
-    try { side = await sideOf(j); } catch (e) { return []; }
-    const doc = PromptDraft.parse(vpText), meta = Array.isArray(side.镜头信息) ? side.镜头信息 : [];
+    try { side = await sideOf(j); } catch (e) { return head; }
+    const meta = Array.isArray(side.镜头信息) ? side.镜头信息 : [];
     const alts = doc.shots.map(s => { const m = meta.find(x => x && String(x.no) === String(s.no)); return m && Array.isArray(m.另一种) && m.另一种.length ? { no: noOf(s.no), lines: m.另一种 } : null; }).filter(Boolean);
-    if (!alts.length) return [];
+    if (!alts.length) return head;
     const from = styleOf(side, doc), to = otherOf(from);
     j.另一种 = to;
-    return ['', '## 另一种写法（存在写稿资料里，出片用的是上面原文里的' + from + '写法）',
+    return [...head, '', '## 另一种写法（存在写稿资料里，出片用的是上面原文里的' + from + '写法）',
       '这一条的分镜还另存着一份' + to + '写法（' + how(to) + '）。批注改到哪一镜，另一种里同一镜也照着改，意思一样、写法照' + to + '。回复最后另起一块【另一种】，只写改到的那几镜（「镜头N：」开头的整镜）；没改到镜头就不写这一块。',
       ...alts.flatMap(a => Z.shotLines(a.no, a.lines))];
   }
@@ -204,5 +224,5 @@ module.exports = function (d) {
     return done.length ? '；另一种（' + j.另一种 + '）也跟着改了镜头' + done.join('、') : '';
   }
 
-  return { KINDS: { 另写一种 }, STYLES, how, egOf, NAME_RULE, styleFor, takeBlocks, shotsIn, titlesIn, pairOk, withShots, metaOf, needOf, writeRule, writeMore, writeEg, forNew, putSide, fixPart, fixApply };
+  return { KINDS: { 另写一种 }, STYLES, how, lenOk, egOf, NAME_RULE, styleFor, takeBlocks, shotsIn, titlesIn, pairOk, withShots, metaOf, needOf, writeRule, writeMore, writeEg, forNew, putSide, fixPart, fixApply };
 };

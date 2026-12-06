@@ -96,7 +96,10 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     assert.ok(book.includes('在动作里说话人开口那一刻') && !book.includes('小节一\n动作/表情：……'), '分区照五栏写（12-05）');
     const threeColumnRule = book.split('分区：「镜头N：」')[1].split('合并：')[0];
     assert.match(threeColumnRule, /下面五栏，一栏一行：机位\/景别\/角度、构图、灯光、动作、音效。/);
-    assert.match(threeColumnRule, /机位\/景别\/角度写从哪儿拍、朝哪拍、多大景别，以及如何运镜；/);
+    assert.match(threeColumnRule, /机位\/景别\/角度写从哪儿拍、朝哪拍、多大景别，以及如何运镜，30 字以内；/);
+    assert.match(threeColumnRule, /五栏都要言简意赅，语句通顺，通俗易懂，但情绪描述不能少：情绪、氛围词照写，该写愤怒就写愤怒，该写紧张就写紧张。机位、构图有字数上限（标点也算），交稿时会数。/);
+    assert.ok(threeColumnRule.includes('接住上一镜留下的动作、视线、道具或未变状态。构图一栏 200 字以内。'));
+    assert.match(threeColumnRule, /一定要把情绪和氛围感讲到位：先写出情绪、氛围词，再写触发它的事、人看得见的表现和周围环境的变化.*只写镜头内看得见、听得见的（情绪、氛围词照写），画外的不写/);
     assert.ok(threeColumnRule.includes('以及关键道具在哪！按画面实际写') && !threeColumnRule.includes('不动不写'));
     assert.match(threeColumnRule, /构图：开头一两句定好前后构图（前景、主体、后景）或左右构图（左右或左中右），写清镜头指向谁、人一开始面朝哪边、看哪.*前景不能挡动作.*接住上一镜留下的动作、视线、道具或未变状态/);
     assert.match(threeColumnRule, /灯光：按需填写，协助表达氛围感（照动作栏写的情绪和氛围配合着打），这一镜的光影要专门交代时才写，写清楚本镜头的光影明暗关系.*照【基础设定】的影像风格和光色基调.*不把光色基调那句再抄一遍；用不着就不写这一栏。/);
@@ -330,6 +333,68 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     await u.K.按批注改提示词.apply(w, JSON.stringify([{ 原文: '切点：甲转身时切。', 第几处: 1, 改成: '切点：别处切。' }]));
     assert.ok(u.raw().includes('切点：别处切。'));
     assert.equal(u.hist('.txt').filter(p => path.basename(p).startsWith('1-2__') && u.files.get(p).toString() === now).length, 1);   // 和历史记录里最新那一份一样：不再留
+  });
+
+  /* 12-05 晚他定：机位 30 字、构图 200 字以内（Zoned.LIMIT），AI 交稿时数，超了打回去；五栏言简意赅，但情绪、氛围词照写 */
+  const LIM = Z.LIMIT, cam = n => '机位/景别/角度：' + '中'.repeat(n - 1) + '。', pic = n => '构图：' + '甲'.repeat(n - 1) + '。';
+  const F1 = [cam(30), pic(200), '动作：甲很紧张，走到桌边拿起书，转身。', '音效：<脚步声>。'];
+  const F2 = ['机位/景别/角度：近景，过肩。', '构图：甲在左，乙在右，书在两人中间。', '动作：乙愤怒地一把抓过书，说{谢谢。}'];
+  await check('字数（12-05）：机位 30 字、构图 200 字以内，压线的收；交给 AI 写完、写提示词、另写一种超了都打回去，不写进去；空白和〖〗不算', async () => {
+    assert.deepEqual(LIM, { '机位/景别/角度': 30, '构图': 200 });
+    const s = setupFree(), j = job();
+    await s.K.写完提示词.book(j);
+    await s.K.写完提示词.apply(j, fullReply([F1, F2]));
+    assert.deepEqual(PromptDraft.parse(s.raw()).shots.map(x => x.lines), [F1, F2]);
+    const t = setupFree(), k = job();
+    await t.K.写完提示词.book(k);
+    await assert.rejects(t.K.写完提示词.apply(k, fullReply([[cam(31), ...F1.slice(1)], [F2[0], pic(201), F2[2]]])), /AI 没按要的格式回：镜头1的机位\/景别\/角度 31 字（限 30 字）；镜头2的构图 201 字（限 200 字）。删短再交/);
+    assert.equal(t.raw(), freeRaw); assert.equal(t.hist('.txt').length, 0);
+    const u = setup(null, null), zoned = z => ['【分区】', '镜头1：', ...z, '', '镜头2：', ...F2, '【标题】', '镜头1：递书', '镜头2：接书'].join('\n');
+    const write = z => u.K.写提示词.apply({ ...job(), assets: [] }, '【提示词】\n' + aiPrompt + '\n【素材登记】\n[]\n【秒数】\n镜头1：2\n镜头2：3\n' + zoned(z));
+    await assert.rejects(write([F1[0], pic(201), F1[2]]), /镜头1的构图 201 字（限 200 字）/);
+    assert.equal(u.files.has(promptPath), false);
+    await write(['机位/景别/角度：〖' + '中'.repeat(29) + '〗 。', pic(200), F1[2]]);
+    assert.ok(u.raw().includes('机位/景别/角度：〖' + '中'.repeat(29) + '〗 。'));
+    const v = setup(handRaw.replace(PARA, '镜头1：甲拿书。\r\n镜头2：乙接书。'), { 写法: '分镜', 镜头信息: [] }), w = job();
+    await v.K.另写一种.book(w);
+    await assert.rejects(v.K.另写一种.apply(w, '【分区】\n镜头1：\n' + [cam(31), ...F1.slice(1)].join('\n') + '\n\n镜头2：\n' + F2.join('\n')), /镜头1的机位\/景别\/角度 31 字（限 30 字）/);
+    assert.deepEqual(v.side().镜头信息, []);
+    await v.K.另写一种.apply(w, '【分区】\n镜头1：\n' + F1.join('\n') + '\n\n镜头2：\n' + F2.join('\n'));
+    assert.deepEqual(v.side().镜头信息.map(m => m.另一种), [F1, F2]);
+  });
+
+  await check('按批注改（12-05）：原文是五栏的，任务书摆出五栏写法和字数；这一回新写的机位、构图超了打回去，原来就超的不逼着改；三栏的不摆', async () => {
+    const s = setupFree(), j0 = job();
+    await s.K.写完提示词.book(j0);
+    await s.K.写完提示词.apply(j0, fullReply([F1, F2]));
+    const long = pic(260);
+    s.put(promptPath, s.raw().replace(F1[1], long));   // 以前写的，构图早就超了
+    const j = { ...job(), rel: ['提示词', '第1段', '1-2_批注.md'] };
+    s.put(at('提示词', '第1段', '1-2_批注.md'), '# 批注\n\n## 原文\n' + F1[2] + '\n批注：再紧张一点\n');
+    const book = await s.K.按批注改提示词.book(j);
+    assert.ok(book.includes('## 分区写法（原文的分镜就是这种：改到的镜头照它写，没改到的一字不动）'));
+    assert.ok(book.includes('构图一栏 200 字以内') && book.includes('该写愤怒就写愤怒，该写紧张就写紧张'));
+    await s.K.按批注改提示词.apply(j, JSON.stringify([{ 原文: F1[2], 第几处: 1, 改成: '动作：甲紧张得手发抖，走到桌边拿起书，转身。' }]));
+    assert.ok(s.raw().includes('动作：甲紧张得手发抖') && s.raw().includes(long), '原来就超的构图照留');
+    const before = s.raw();
+    await assert.rejects(s.K.按批注改提示词.apply(j, JSON.stringify([{ 原文: F2[0], 第几处: 1, 改成: cam(35) }])), /镜头2的机位\/景别\/角度 35 字（限 30 字）/);
+    assert.equal(s.raw(), before);
+    const t = setupFree(), k0 = job();
+    await t.K.写完提示词.book(k0);
+    await t.K.写完提示词.apply(k0, fullReply([['机位/景别/角度：中景。', '画面：甲拿书。'], ['机位/景别/角度：近景。', '画面：乙接书。']]));
+    t.put(at('提示词', '第1段', '1-2_批注.md'), '# 批注\n');
+    assert.ok(!(await t.K.按批注改提示词.book({ ...job(), rel: ['提示词', '第1段', '1-2_批注.md'] })).includes('## 分区写法（原文'));
+  });
+
+  await check('五栏字数和写法（12-05）：格式图、写稿页灰字、sd25-pe 地图里的数照 Zoned.LIMIT，都写着言简意赅、情绪词照写', async () => {
+    const c = LIM['机位/景别/角度'] + ' 字以内', g = LIM['构图'] + ' 字以内';
+    const sheet = fs.readFileSync(path.resolve(__dirname, '../流水线/视频提示词格式.html'), 'utf8');
+    assert.ok(sheet.includes('如何运镜。' + c + '。') && sheet.includes('以及关键道具在哪！' + g + '。'));
+    assert.ok(sheet.includes('五栏都要言简意赅，语句通顺，通俗易懂，但情绪描述不能少：该写愤怒就写愤怒，该写紧张就写紧张。'));
+    const ph = fs.readFileSync(path.resolve(__dirname, '../公用/写稿分区.js'), 'utf8');
+    assert.ok(ph.includes('如何运镜（' + c + '）') && ph.includes('以及关键道具在哪！（' + g + '）') && ph.includes('言简意赅，语句通顺，通俗易懂，但情绪和氛围感一定要讲到位，情绪、氛围词不能少（该写愤怒就写愤怒）'));
+    const map = fs.readFileSync(path.resolve(__dirname, '../../.agents/skills/annotate-live/sd25-pe地图.md'), 'utf8');
+    assert.ok(map.includes('五栏，都要言简意赅，语句通顺，通俗易懂，5岁小孩也能看懂，但情绪描述不能少') && map.includes('如何运镜，' + c + '；') && map.includes('接住上镜状态），' + g + '；') && map.includes('情绪氛围词照写（该写愤怒就写愤怒'));
   });
 
   console.log(tested + ' 项回归检查通过；真实项目数据未读写。');

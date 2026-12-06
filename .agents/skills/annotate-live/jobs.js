@@ -1657,6 +1657,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         const out = (bom ? BOMCH : '') + lines.filter(l => l !== null).join(eol), add = await newRefs(j, raw, out, reg);   // 新挂的图登记不全就不改（11-18）
         const notep = j.rel ? pj(j.项目, ...j.rel) : '';
         dutyOk(out, raw, notep && await exists(notep) ? unbom(await fsp.readFile(notep, 'utf8')) : '');   // 这一回新补进素材句的戏不收（11-26）：打回去放进该在的那一块
+        Styles.lenOk(out, raw);   // 这一回新写的机位、构图超字数的打回去（12-05），原来就有的不算
         if (Tai.kindOf(raw)) Tai.mustOk(out, raw);   // 台词写法（11-30）：改坏了格式的打回去，原来就有的毛病不算
         const f = await filmedOf(j), was = f && f.出过片 ? j.名 : '';   // 出过片的（11-22 他定）：原稿不动，先另存成下一版，改的是新的这一版
         if ((was || opt.must) && sameText(out, raw)) throw fail(opt.must || '改出来和原稿一字不差：出过片的要改出新的一版，原样照抄不算（11-23 他定），这回没另存');

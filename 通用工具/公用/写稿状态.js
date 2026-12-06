@@ -243,6 +243,7 @@
   const ZONE_FIVE = ['机位/景别/角度', '构图', '灯光', '动作', '音效'];
   const ZONE_THREE = ['机位/景别/角度', '画面', '音效'];
   const ZONE_FLAT = ['机位/景别/角度', '构图', '灯光', '动作', '画面', '音效'];   // 不分小节的栏，写回去照这个先后
+  const ZONE_LIMIT = Object.freeze({ '机位/景别/角度': 30, '构图': 200 });   // 字数上限（2026-12-05 他定）：AI 交稿时数，空白不算，标点算
   const ZONE_ALL = [...new Set([...ZONE_HEAD, ...ZONE_SUB, ...ZONE_TAIL, ...ZONE_FLAT])];
   const OLD_ONLY = ZONE_ALL.filter(k => !ZONE_FLAT.includes(k));
   const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
@@ -339,7 +340,7 @@
     for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 0x01000193) >>> 0; }
     return x.toString(16).padStart(8, '0');
   }
-  const ZONED = Object.freeze({ FIVE: ZONE_FIVE, FLAT: ZONE_FLAT, HEAD: ZONE_HEAD, SUB: ZONE_SUB, TAIL: ZONE_TAIL, isZoned, isLead: l => tagLine(String(l || '').trim()), of: zonedOf, lines: zonedLines, subName, shotLines: peShotLines, key: linesKey });
+  const ZONED = Object.freeze({ FIVE: ZONE_FIVE, FLAT: ZONE_FLAT, LIMIT: ZONE_LIMIT, HEAD: ZONE_HEAD, SUB: ZONE_SUB, TAIL: ZONE_TAIL, isZoned, isLead: l => tagLine(String(l || '').trim()), of: zonedOf, lines: zonedLines, subName, shotLines: peShotLines, key: linesKey });
 
   function changed(doc, key, source) {
     const now = contentOf(doc);

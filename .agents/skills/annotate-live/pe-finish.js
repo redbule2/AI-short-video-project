@@ -145,6 +145,7 @@ module.exports = function makeFinish(d) {
         merged = Styles.shotsIn(got.合并 == null ? null : got.合并); zoned = Styles.shotsIn(got.分区 == null ? null : got.分区);
         const bad = Styles.pairOk(merged, zoned);
         if (bad) throw fail('AI 没按要的格式回：' + bad);
+        Styles.lenOk(zoned);   // 机位、构图超字数的打回去（12-05）
         titles = Styles.titlesIn(got.标题);
       }
       const empty = new Set(Array.isArray(j.空) ? j.空 : []);
