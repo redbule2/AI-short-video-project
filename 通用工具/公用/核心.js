@@ -788,9 +788,9 @@ const PROMPT_SKELETON = `【生成目标】
 光色基调：〔主色和明暗〕；〔这场的时间、主光从哪来〕。
 
 【主体与关系】
+〔场景：照场景描述写方向、锚点、这一条拍得到的场地〕。
 〔画面中共有几个人、各是谁；没有图的写长相和衣着；说话的人写声线〕。
 〔开场时谁在哪、朝着谁、隔多远〕。〔道具几个、归谁〕。
-〔场景空间：照项目 GEO 的场景段〕。
 
 【事件脚本】
 镜头1：〔景别、机位〕，〔谁要什么，所以做什么；台词 {}、音效 <> 写在发生处；听的人怎么反应〕。
@@ -1117,8 +1117,8 @@ function setNoImg(s, k, name, on) {   // 改了回 true；一样都不剩就把�
   if (Object.keys(m).length) s.不出图 = m; else delete s.不出图;
   return true;
 }
-/* 不要 GEO（2026-11-17 他要：只用一次、没有严格站位的场景用不着 GEO）。记在这一场的「不要GEO」：[地方名]（场景图写图名，只用文字写的写冒号前的地方名）。
-   写出图提示词不写 GEO 底稿，出了图不核 GEO，写视频提示词不用 GEO。只用文字写、不出图的场景也算不要 */
+/* 不写场景描述的场景（2026-11-17 他要：只用一次、没有严格站位的场景用不着；那时叫「不要 GEO」，名字和记的字段照旧）。记在这一场的「不要GEO」：[地方名]（场景图写图名，只用文字写的写冒号前的地方名）。
+   写出图提示词不写场景描述，出了图不核，写视频提示词不带。只用文字写、不出图的场景也算不要 */
 const noGeo = (s, stem) => typeof stem === 'string' && !!stem.trim() && (strList(s && s.不要GEO).includes(stem.trim()) || noImg(s, '场景', stem));
 function setNoGeo(s, stem, on) {   // 改了回 true；一个不剩就把「不要GEO」去掉
   const n = typeof stem === 'string' ? stem.trim() : '';
@@ -1128,6 +1128,15 @@ function setNoGeo(s, stem, on) {   // 改了回 true；一个不剩就把「不�
   if (next.length) s.不要GEO = next; else delete s.不要GEO;
   return true;
 }
+/* 场景描述（2026-12-05 他定：废除 scene-geo，场景照 scene-desc 写——定方向、定锚点、点名后面要用到的场地）。
+   一个场景一份、各段共用：提示词/全局资产/场景/图名_场景描述.md；写视频提示词时 AI 看图现写的那一份放 提示词/第N段/场景描述.md。
+   老的 GEO 底稿（图名_GEO底稿.md、GEO底稿.md、战场GEO底稿.md）照认：新的没有、老的还在，就用老的；AI 重写时老的收进历史记录，写成新名字。
+   带 Geo、GEO 的名字（noGeo、不要GEO、核GEO）是老叫法，说的都是场景描述 */
+const SCENE_DOC = '_场景描述.md', SCENE_DOC_OLD = '_GEO底稿.md', SCENE_DOC_SEG = '场景描述.md';
+const sceneDocOld = name => /GEO底稿[^/]*\.md$/i.test(String(name || ''));   // 是不是老的 GEO 底稿
+const isSceneDoc = name => /(?:^|_)场景描述\.md$/i.test(String(name || '')) || sceneDocOld(name);   // 文件名是不是场景描述（新的、老的都算）
+const sceneDocStem = name => { const m = /^(.+)_(?:场景描述|GEO底稿)\.md$/i.exec(String(name || '')); return m ? m[1] : ''; };   // 图名_场景描述.md → 图名；别的样子回 ''
+const sceneDocAt = (dir, stem, has) => { const a = dir + '/' + stem + SCENE_DOC, b = dir + '/' + stem + SCENE_DOC_OLD; return !has(a) && has(b) ? b : a; };   // 这个场景的描述现在是哪个文件；has(路径)：在不在
 /* 视频提示词（2026-11-16 他定）：名字就是这一条拍的镜头表镜头号，1-5.txt、4-9.txt；只拍一个镜头 3.txt；勾的不连着 1-3、5.txt。
    审片以后照修改方案另存的 _改1、_改2 也算。老稿照旧认：视频提示词.txt 第 1 条、视频提示词_02.txt 第 2 条，名字前面带别的（镜头1-5_视频提示词.txt）。
    以前的补片稿（4-6_补1.txt、视频提示词_改2_补1.txt）11-18 起也是正片提示词（他定，不再剪进样片）：名字照旧，各算单独的一条，改了另存 4-6_补1_改1.txt。
@@ -1250,7 +1259,7 @@ const Core = {
   parsePrompt, serializePrompt, splitWithEol, joinLines, wrapPara, isBlank, edgeRange, ensureTrailingBlank, promptTemplate, promptSectionKey, promptShotTitle, renumberPromptShots, newPromptShot, PROMPT_SKELETON,
   lintPrompt, lintScript, lintShots, decodeText, hasBom, encodeText, cloneDoc,
   units, redline, diffChars, notesToMd, parseNotes,
-  nameOk, sceneStem, NO_IMG_KINDS, noImgList, noImg, setNoImg, noGeo, setNoGeo, SHOT_CODE, RE_VP, vpVer, vpBase, vpVerName, vpNo, vpCode, vpLabel, vpTok, vpFams, vpSort, RE_TASK, vpTask, taskVp, RE_CLIP, clipOld, clipTake, clipName, vpNow, vpWas, vpRenamed,
+  nameOk, sceneStem, NO_IMG_KINDS, noImgList, noImg, setNoImg, noGeo, setNoGeo, SCENE_DOC, SCENE_DOC_OLD, SCENE_DOC_SEG, isSceneDoc, sceneDocOld, sceneDocStem, sceneDocAt, SHOT_CODE, RE_VP, vpVer, vpBase, vpVerName, vpNo, vpCode, vpLabel, vpTok, vpFams, vpSort, RE_TASK, vpTask, taskVp, RE_CLIP, clipOld, clipTake, clipName, vpNow, vpWas, vpRenamed,
 };
 Core.scriptFinal = scriptFinal; Core.PF_FILE = PF_FILE; Core.PF_OLD = PF_OLD; Core.PF_FILES = PF_FILES; Core.isPfFile = isPfFile; Core.pfFileIn = pfFileIn; Core.isPF = isPF; Core.pfAll = pfAll; Core.pfState = pfState;
 if (typeof module !== 'undefined' && module.exports) module.exports = Core;

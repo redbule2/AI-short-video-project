@@ -6,7 +6,7 @@
      照批注改的（按批注改、提炼按批注改、按批注改字、按批注改提示词）：批注不在了（别处照它改完，收进历史记录了）
      写提示词：要写的那一条已经有了
      写字：每一样要写的字、只核图的那张图，任务开始以后都改过了（只改了几样的照旧等）
-     照图核 GEO：底稿或图，任务开始以后改过了
+     照图核场景描述（任务叫「核GEO」）：场景描述或图，任务开始以后改过了
    别的任务（与AI沟通剧本、出图、出片……）不看。
    看到以后再等两分钟：AI 有时先改了文件才写回复，两分钟里回复到了照常收。改动在两分钟以前的（服务重开以后接着等的），不用再等。
    测试：通用工具/测试/在别处做完_测试.cjs
@@ -44,8 +44,8 @@ module.exports = function makeElsewhere({ fsp, pj, vpPath, wait = 120e3 }) {
       return { why: parts.join('、') + ' ' + hm(at) + ' 在别处改过了', at };
     }
     if (j.事 === '核GEO') {
-      const f = j.files || {}, geo = Array.isArray(f.geo) ? await mtime(pj(j.项目, ...f.geo)) : -1, img = Array.isArray(f.img) ? await mtime(pj(j.项目, ...f.img)) : -1, t = Math.max(geo, img);
-      return t > base ? { why: j.名 + '的' + (geo >= img ? 'GEO 底稿' : '图') + ' ' + hm(t) + ' 在别处改过了', at: t } : null;
+      const f = j.files || {}, geo = Math.max(Array.isArray(f.geo) ? await mtime(pj(j.项目, ...f.geo)) : -1, Array.isArray(f.geoOld) ? await mtime(pj(j.项目, ...f.geoOld)) : -1), img = Array.isArray(f.img) ? await mtime(pj(j.项目, ...f.img)) : -1, t = Math.max(geo, img);
+      return t > base ? { why: j.名 + '的' + (geo >= img ? '场景描述' : '图') + ' ' + hm(t) + ' 在别处改过了', at: t } : null;
     }
     return null;
   }

@@ -34,7 +34,7 @@ module.exports = function makeFinish(d) {
       p.keep ? '【保持一致】\n' + p.keep : '', p.look ? '【声音】\n' + p.look : ''].filter(Boolean).join('\n') || '（还空着）';
   }
   /* AI 回的几块：行首的【块名】到下一个块名之前。素材里的【参考素材职责】【人物】这些不是块名，留在素材里 */
-  const NAMES = ['判断', 'GEO底稿', '标题', '合并', '分区', '事件脚本', '生成目标', '素材', '基础设定', '主体与关系', '保持一致', '声音', '素材登记', '秒数'];   // 事件脚本：台词写法照它写好的那一段（11-30）
+  const NAMES = ['判断', '场景描述', '标题', '合并', '分区', '事件脚本', '生成目标', '素材', '基础设定', '主体与关系', '保持一致', '声音', '素材登记', '秒数'];   // 事件脚本：台词写法照它写好的那一段（11-30）
   const HEAD_RE = new RegExp('^[ \\t]*【(' + NAMES.join('|') + ')】', 'gm');
   function blocksOf(text) {
     const t = String(text || '').replace(/\r\n?/g, '\n'), hits = [], got = {};
@@ -109,7 +109,7 @@ module.exports = function makeFinish(d) {
       if (vo.length) add(voiceRule(vo));
       if (Secs && !tai) add(Secs.ASK);   // 台词写法不让 AI 估秒数（11-30）
       add('回复照这个样子，块名照抄、各占一行，不写的块回「无」：');
-      const eg = [...(j.已写 ? ['【判断】', '对得上（或：要改）', '一句话说为什么'] : []), ...(gp.make ? ['【GEO底稿】', '（照 scene-geo 第五节模板写的底稿）'] : []),
+      const eg = [...(j.已写 ? ['【判断】', '对得上（或：要改）', '一句话说为什么'] : []), ...(gp.make ? ['【场景描述】', '（照 scene-desc「写出来的样子」写，一张场景图一份）'] : []),
         ...(split ? (tai ? ['【事件脚本】', '节奏：', '……', '镜头原则：', '1. ……（十条照抄）', '轴线：……', Taici.HEAD[tai], '01 谁（怎么' + (tai === '唱歌' ? '唱' : '说') + '）：{原话}']
           : ['【标题】', '镜头1：……', '【分区】', ...Styles.egOf('分区'), '【合并】', ...Styles.egOf('合并')]) : []),
         '【生成目标】', '……', '【素材】', '（素材那几段，带段名：写法一从【参考素材职责】起，写法二从【人物】起）', '【基础设定】', '影像风格：……', '摄影：……', '光色基调：……',
@@ -135,8 +135,8 @@ module.exports = function makeFinish(d) {
     async apply(j, text) {
       const got = blocksOf(text), blk = n => linesOf(got[n]);
       const judge = blk('判断'), same = !!j.已写 && /^对得上/.test(judge[0] || ''), why = oneLine(judge.slice(1).join(' ')).slice(0, 120);   // 写过的先判断：对得上就一个字不动
-      const geoAt = j.geoMake && got.GEO底稿 != null ? await saveGeo(j, got.GEO底稿) : '';
-      const geoSay = geoAt ? '；AI 看图新建了一份 GEO 底稿，等你审' : '';
+      const geoAt = j.geoMake && got.场景描述 != null ? await saveGeo(j, got.场景描述) : '';
+      const geoSay = geoAt ? '；AI 看图新写了一份场景描述，等你审' : '';
       let merged = [], zoned = [], titles = {}, taiLines = null;
       if (j.拆 && j.台词) {   // 台词写法（11-30）：AI 照台词写法写好的事件脚本（「声音包括」那一行在【声音】里）
         taiLines = linesOf(got.事件脚本).filter(l => !PromptDraft.isLook(l) && !PE_HEAD_SET.has(l.replace(/\s+/g, '')));

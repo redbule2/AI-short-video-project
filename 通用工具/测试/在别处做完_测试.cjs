@@ -78,16 +78,18 @@ const hm = t => { const d = new Date(t); return String(d.getHours()).padStart(2,
     assert.equal(await w.G.check({ ...j, items: [] }, T0 + 60 * MIN), '', '还没备好材料');
   });
 
-  await check('写提示词：那一条在别处写好了才收；照图核 GEO：底稿或图开始以后改过了才收', async () => {
-    const w = world({ '提示词/全局资产/场景/破庙_GEO底稿.md': T0 - MIN, '资产/场景/破庙.png': T0 - MIN });
+  await check('写提示词：那一条在别处写好了才收；照图核场景描述（核GEO）：描述或图开始以后改过了才收，老的 GEO 底稿改了也算', async () => {
+    const w = world({ '提示词/全局资产/场景/破庙_场景描述.md': T0 - MIN, '提示词/全局资产/场景/破庙_GEO底稿.md': T0 - MIN, '资产/场景/破庙.png': T0 - MIN });
     const vp = { 事: '写提示词', 项目: '甲', 段: '1-1', 名: '1-5.txt', 开始: T0 };
     assert.equal(await w.G.check(vp, T0 + 60 * MIN), '');
     w.set('提示词/第1-1段/1-5.txt', T0 + 10 * MIN);
     assert.equal(await w.G.check(vp, T0 + 60 * MIN), '1-5.txt 在别处写好了');
-    const geo = { 事: '核GEO', 项目: '甲', 段: '1-1', 名: '破庙', 开始: T0, files: { geo: parts('提示词/全局资产/场景/破庙_GEO底稿.md'), img: parts('资产/场景/破庙.png') } };
+    const geo = { 事: '核GEO', 项目: '甲', 段: '1-1', 名: '破庙', 开始: T0, files: { geo: parts('提示词/全局资产/场景/破庙_场景描述.md'), geoOld: parts('提示词/全局资产/场景/破庙_GEO底稿.md'), img: parts('资产/场景/破庙.png') } };
     assert.equal(await w.G.check(geo, T0 + 60 * MIN), '');
-    w.set('提示词/全局资产/场景/破庙_GEO底稿.md', T0 + 5 * MIN);
-    assert.equal(await w.G.check(geo, T0 + 60 * MIN), '破庙的GEO 底稿 ' + hm(T0 + 5 * MIN) + ' 在别处改过了');
+    w.set('提示词/全局资产/场景/破庙_GEO底稿.md', T0 + 5 * MIN);   // 老的 GEO 底稿在别处改了
+    assert.equal(await w.G.check(geo, T0 + 60 * MIN), '破庙的场景描述 ' + hm(T0 + 5 * MIN) + ' 在别处改过了');
+    const w2 = world({ '提示词/全局资产/场景/破庙_场景描述.md': T0 + 3 * MIN, '资产/场景/破庙.png': T0 - MIN });   // 没有老底稿的：看新名字那一份
+    assert.equal(await w2.G.check(geo, T0 + 60 * MIN), '破庙的场景描述 ' + hm(T0 + 3 * MIN) + ' 在别处改过了');
     w.set('资产/场景/破庙.png', T0 + 6 * MIN);
     assert.equal(await w.G.check({ ...geo, 别处: null }, T0 + 60 * MIN), '破庙的图 ' + hm(T0 + 6 * MIN) + ' 在别处改过了');
   });

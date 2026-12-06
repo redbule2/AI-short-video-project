@@ -107,15 +107,15 @@ function sceneSection() {
   const strip = h('div', { class: 'fs-as' }), aiBox = h('div');
   const paintAi = () => {
     const t = aiText('场景'), wait = aiWaiting('场景'), geo = F.ai.data && F.ai.data.场景.底稿;
-    aiBox.replaceChildren(...(t ? [h('div', { class: 'fl-aibox' }, h('div', { class: 'fl-aibox-h' }, 'AI 照 GEO 写的场景', h('span', { class: 'sp' }),
-      geo ? h('button', { class: 'fl-link', type: 'button', title: 'GEO 底稿只给人审，不进提示词：' + geo, onclick: () => showText(at([F.name, ...geo.split('/')])) }, '看 GEO 底稿') : null,
+    aiBox.replaceChildren(...(t ? [h('div', { class: 'fl-aibox' }, h('div', { class: 'fl-aibox-h' }, 'AI 写的场景', h('span', { class: 'sp' }),
+      geo ? h('button', { class: 'fl-link', type: 'button', title: '场景描述：' + geo, onclick: () => showText(at([F.name, ...geo.split('/')])) }, '看场景描述') : null,
       h('button', { class: 'btn sm', type: 'button', title: '把上面你写的那段换成这一版；换之前的留一版在历史记录', onclick: async () => {
         await flush();
         if (F.text) FS.write(at([F.name, '历史记录', '定稿的剧本', '流水线__' + stampNow() + '.json']), C.encodeText(F.text)).catch(() => {});
         setScene(t); ta.value = t; fit(ta); setFold('场景', false); touch(); rerender();
       } }, '采用'),
       h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { sayNo('场景', '', t); paintAi(); } }, '不要')), h('p', null, t))] : []),
-      ...(wait ? [h('p', { class: 'fn-note', style: 'margin-top:8px' }, wait + (t ? ' 又交给 AI 了，新的写好会换掉上面这一版。' : ' 交给 AI 了：它照 GEO 先出底稿，再写成场景段，写好这里出现。'))] : []));
+      ...(wait ? [h('p', { class: 'fn-note', style: 'margin-top:8px' }, wait + (t ? ' 又交给 AI 了，新的写好会换掉上面这一版。' : ' 交给 AI 了，写好这里出现。'))] : []));
   };
   const paint = () => {
     paintAi();
@@ -131,7 +131,7 @@ function sceneSection() {
   REPAINT.场景图 = paint;
   paint();
   const box = h('div', null, ta);
-  return h('section', { class: 'fl-sec fl-syn' }, secHead('三', '场　景', '全片的，一行写一处地方，只写粗的；空间布局（GEO）剧本定稿后在资产那一步写', folder('场景', box, () => d.场景, () => ta.focus())), box, aiBox, strip);
+  return h('section', { class: 'fl-sec fl-syn' }, secHead('三', '场　景', '全片的，一行写一处地方，只写粗的；场景描述（方向、锚点、要用的场地）剧本定稿后在资产那一步写', folder('场景', box, () => d.场景, () => ta.focus())), box, aiBox, strip);
 }
 
 async function pickSceneImgs() {

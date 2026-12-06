@@ -915,7 +915,7 @@ function blockEl(b, sec, ai) {
   const ed = h('div', { class: 'ed', contenteditable: 'true', spellcheck: 'false', 'data-ph': '写在这里…' });
   fill(ed, b.t);
   return h('div', { class: 'blk' + (ai ? ' ai' : '') + (nt ? ' nt' : ''), 'data-sec': sec, 'data-lab': b.lab || null }, b.lab ? h('span', { class: 'lab' }, b.lab + '：') : null,
-    b.geo ? h('span', { class: 'geo', title: AiLine.GEO_TIP }, 'GEO') : null, ed,
+    b.geo ? h('span', { class: 'geo', title: AiLine.GEO_TIP }, '场景') : null, ed,
     nt ? h('button', { class: 'hn-b', type: 'button', tabindex: '-1', contenteditable: 'false', title: AiLine.BTN_TIP, 'aria-label': '批注' }) : null);
 }
 
@@ -1702,7 +1702,7 @@ function flowWho() {
   row('场景', typeof FLOW_ALL.场景 === 'string' ? FLOW_ALL.场景 : typeof FLOW.场景 === 'string' ? FLOW.场景 : '');
   return out;
 }
-/* 剧本这一页：这一场的剧本放最前面，写的时候对着看；流水线里写的表达和段落、旧流程的镜头表、AI 写的现行稿、场景 GEO 底稿收在下面，点开才看 */
+/* 剧本这一页：这一场的剧本放最前面，写的时候对着看；流水线里写的表达和段落、旧流程的镜头表、AI 写的现行稿、场景描述（老的 GEO 底稿也算）收在下面，点开才看 */
 const CMP_OPEN = new Map();   // 点开过的折叠块，换页签再回来还开着
 const scriptLines = ps => ps.map((t, i) => {
   const m = /^(场景|人物|梗概)[：:]\s*([\s\S]*)$/.exec(t);
@@ -1740,12 +1740,12 @@ async function paintScript() {
   }
   try {
     for (const gdir of [[HOME, PJ, '提示词', SEGDIR], [HOME, PJ, '提示词', '全局资产', '场景']]) {
-      const f = (await FS.list(gdir)).find(x => /GEO.*底稿.*\.md$/i.test(x.name));
+      const docs = (await FS.list(gdir)).filter(x => Core.isSceneDoc(x.name)), f = docs.find(x => !Core.sceneDocOld(x.name)) || docs[0];   // 场景描述；老的 GEO 底稿照认，有新的先摆新的
       if (!f) continue;
-      fold('场景 GEO 底稿', f.name + '　只给人看，不进提示词', (await FS.text([...gdir, f.name])).text, false, 'long');
+      fold('场景描述', f.name, (await FS.text([...gdir, f.name])).text, false, 'long');
       break;
     }
-  } catch (e) { /* 没有 GEO 底稿 */ }
+  } catch (e) { /* 没有场景描述 */ }
   pane.replaceChildren(...out);
 }
 function usage(a) {
@@ -1926,7 +1926,7 @@ sheet.addEventListener('input', e => {
   if (ed) {
     if (!ed.textContent && ed.firstChild) ed.replaceChildren();   // 删光以后浏览器留下的空行
     const ai = ed.closest('.blk.ai'); if (ai) ai.classList.add('mine');   // AI 写的这一行你改过了
-    if (ai && $('.geo', ai) && !ai.dataset.geoSaid) { ai.dataset.geoSaid = '1'; toast(AiLine.GEO_SAY); }   // 照 GEO 放的：头一回改提醒一句
+    if (ai && $('.geo', ai) && !ai.dataset.geoSaid) { ai.dataset.geoSaid = '1'; toast(AiLine.GEO_SAY); }   // 老稿里照场景底稿放的：头一回改提醒一句
   }
   if (freeLike()) $('#freeCount').textContent = $('#freeText').value.length + ' 字';
   touch(); paintMarks(); checkAt();

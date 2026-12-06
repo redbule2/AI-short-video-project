@@ -40,7 +40,6 @@
   function targetOf(j) {
     const s = segOf(j), 事 = str(j.事);
     if (事 === '补细') return { page: '设定', s: '', hash: Array.isArray(j.人物) && j.人物.length ? '人物' : '道具' };
-    if (事 === '场景GEO') return { page: '设定', s: '', hash: '场景' };
     if (事 === '推荐风格') return s ? { page: '剧本', s, hash: '' } : { page: '设定', s: '', hash: '风格' };   // 一段另选的风格：那一段页面顶上的风格小牌子
     const page = PAGE_OF[事];
     return page && s ? { page, s, hash: '' } : { page: '总览', s: '', hash: '' };   // 认不出的、没说第几段的：回这个项目的首页

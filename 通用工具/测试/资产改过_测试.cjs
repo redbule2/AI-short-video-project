@@ -6,10 +6,10 @@ const { test } = require('node:test');
 const A = require('../公用/资产改过.js');
 const Core = require('../公用/核心.js');
 
-const times = { '提示词/全局资产/道具/竹棍_提示词.txt': 5000, '资产/人物和道具/洪七公.png': 3000, '资产/场景/破庙.png': 1000, '提示词/全局资产/场景/破庙_GEO底稿.md': 7000, '资产/关键帧/第1段/镜头1_首帧.png': 9000 };
+const times = { '提示词/全局资产/道具/竹棍_提示词.txt': 5000, '资产/人物和道具/洪七公.png': 3000, '资产/场景/破庙.png': 1000, '提示词/全局资产/场景/破庙_场景描述.md': 7000, '资产/关键帧/第1段/镜头1_首帧.png': 9000 };
 const time = f => times[f] || 0;
 
-test('资产格子：只用文字的看文字描写，有图的看图，场景图另看 GEO 底稿；关键帧、AI 另外列的不算', () => {
+test('资产格子：只用文字的看文字描写，有图的看图，场景图另看场景描述（记号还叫 GEO底稿）；关键帧、AI 另外列的不算', () => {
   const items = [
     { 类别: '道具', 名称: '竹棍', own: true, 只字: true },
     { 类别: '人物', 名称: '洪七公', own: true, at: '资产/人物和道具/洪七公.png' },
@@ -20,7 +20,7 @@ test('资产格子：只用文字的看文字描写，有图的看图，场景�
   ];
   const look = it => it.名称 === '竹棍' ? { cat: '道具', name: '竹棍', txtOnly: true, txt: '提示词/全局资产/道具/竹棍_提示词.txt', hasTxt: true }
     : it.名称 === '砂锅' ? { cat: '道具', name: '砂锅', txtOnly: true, txt: '提示词/全局资产/道具/砂锅_提示词.txt', hasTxt: false }
-      : it.名称 === '破庙' ? { cat: '场景', name: '破庙', txtOnly: false, geo: '提示词/全局资产/场景/破庙_GEO底稿.md', hasGeo: true } : null;
+      : it.名称 === '破庙' ? { cat: '场景', name: '破庙', txtOnly: false, geo: '提示词/全局资产/场景/破庙_场景描述.md', hasGeo: true } : null;
   const got = A.editsOf(items, look, time).map(p => p.类别 + '/' + p.名称 + '/' + p.改了 + '/' + p.时间);
   assert.deepEqual(got, ['道具/竹棍/文字描写/5000', '人物/洪七公/图/3000', '场景/破庙/图/1000', '场景/破庙/GEO底稿/7000']);
   assert.deepEqual(A.editsOf(null, look, time), []);
@@ -44,7 +44,7 @@ test('since 以后改的：差不到一秒不算，同一样只留最后一回�
 
 test('一句话说改了哪几样；多了只列前几个', () => {
   const ls = [{ 类别: '道具', 名称: '竹棍', 改了: '文字描写' }, { 类别: '人物', 名称: '洪七公', 改了: '文字描写' }, { 类别: '场景', 名称: '破庙', 改了: 'GEO底稿' }, { 类别: '', 名称: '', 改了: '出场' }];
-  assert.equal(A.say(ls), '竹棍、洪七公的文字描写；破庙的 GEO 底稿；换了出场的');
+  assert.equal(A.say(ls), '竹棍、洪七公的文字描写；破庙的场景描述；换了出场的');
   const many = Array.from({ length: 9 }, (_, i) => ({ 类别: '道具', 名称: '物' + i, 改了: '文字描写' }));
   assert.equal(A.say(many, 3), '物0、物1、物2等 9 样的文字描写');
   assert.equal(A.say([]), '');
@@ -57,7 +57,7 @@ test('照新资产改的批注：MARK 开头，一样一段（缩进，底稿里
   assert.ok(md.startsWith('# 批注｜第1段 提示词 1-7\n\n文件：项目/测试/提示词/第1段/1-7.txt'));
   assert.ok(md.includes('## 整体\n批注：' + A.MARK));
   assert.ok(md.includes('1. 道具「竹棍」的文字描写（现在的）：\n  一根四尺来长的青竹棍。'));
-  assert.ok(md.includes('2. 场景「破庙」的 GEO 底稿（现在的）：\n  ## 1｜空间\n  门朝南'));
+  assert.ok(md.includes('2. 场景「破庙」的场景描述（现在的）：\n  ## 1｜空间\n  门朝南'));
   assert.ok(!md.includes('洪七公') && !md.includes('童大圣'));   // 页面没给「字」（图在哪、新描写）的不写
   assert.ok(!md.includes('换过的图') && !md.includes('换了出场的') && !md.includes('挂图照 sd25-pe'));   // 没有这几种，就不说怎么对
   assert.ok(md.includes('都对得上，就回一个空列表 []') && md.includes('已经挂的 @图片、@视频、@音频，编号和文件不动'));

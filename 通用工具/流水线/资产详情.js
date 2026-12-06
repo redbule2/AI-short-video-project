@@ -5,7 +5,7 @@
      顶上：哪一样、第几段，第几 / 共几样，‹ › 换一样（键盘 ← →），关键帧有「删除」，× 关掉（Esc、点暗处也行）；
      「眼下」：走到哪一步（五个小点：AI 写字 → 你批字 → AI 出图 → 你看图 → 确认可用），眼下该做的那一件；
      左边是图，不跟着滚：现在的图、AI 核图说了什么，点图看大图、写批注（盖在弹窗上面）；出了新图，旧图、新图并排，各自下面一个钮「用旧图」「用新图」；
-     右边是字，自己滚：要撑住什么戏、AI 替你定的、参考图、GEO 底稿（场景）、出图提示词、批注；最下面折着 AI 做过的事、以前的字；
+     右边是字，自己滚：要撑住什么戏、AI 替你定的、参考图、场景描述（场景）、出图提示词、批注；最下面折着 AI 做过的事、以前的字；
      底边：存没存、键盘怎么按；右边是这一步要按的那一个（深色，只摆这一处）和「下一样要你看的」。
    关键帧（11-16 他要的：镜头当主角）：标题是「镜头11 · 开头」和这一镜写的什么；下面一排是这一镜开头、中间、结尾的几张，点哪张看哪张，
      旁边是这一张的「当现用」「解绑」；没绑的那一排给「绑到哪一镜」。上一张、下一张照镜头表排。
@@ -201,7 +201,7 @@ async function adReload(w) {
   Object.assign(AD, { base: b, mt, dirty: false, outside: false });
   adRepaint();
 }
-/* 存上改了的：字、GEO 底稿改之前的那一版收进历史记录（putText）；批注是过程文件，直接盖。
+/* 存上改了的：字、场景描述改之前的那一版收进历史记录（putText）；批注是过程文件，直接盖。
    quiet：存上了不另外提示；'ask'：存不上也不弹提示（关弹窗时问一句，adClose） */
 async function adSave(s, w, quiet) {
   if (!AD.base || !AD.els) return true;
@@ -210,7 +210,7 @@ async function adSave(s, w, quiet) {
   const fail = m => { AD.saveErr = m; if (quiet !== 'ask') toast(m, 'err'); adPaintActs(); return false; };
   if (!ch.body && !ch.geo && !ch.note) { AD.dirty = false; AD.saveErr = ''; adPaintActs(); return true; }
   if (ch.body && !v.body) return fail((w.txtOnly ? '文字描写' : '出图提示词') + '空着，没存。不要这一样：关掉弹窗，点那一格的 ×');
-  if (ch.geo && !v.geo) return fail('GEO 底稿空着，没存');
+  if (ch.geo && !v.geo) return fail('场景描述空着，没存');
   try {
     if (ch.body) await putText(w.txt, adText(w, b.head, v.body), stamp);
     if (ch.geo) await putText(w.geo, v.geo + '\n', stamp);
@@ -300,7 +300,7 @@ async function adUseCand(s, it, w) {
 }
 async function adNoCand(s, w) { if (await dropCand(w)) await pageRepaint(); }
 async function adUseScene(s, it, w) { useSceneImg(s, it.文字, w.img); await flush(); pageNow(); toast('这一段改用「' + w.stem + '」这张图了'); }
-/* 照图核 GEO（11-14 他要的）：图你满意了，让 AI 先判断 GEO 底稿和图对不对得上，对不上才照图改（改之前的那一版收进历史记录）。
+/* 照图核场景描述（11-14 他要的，那时叫照图核 GEO）：图你满意了，让 AI 先判断场景描述和图对不对得上，对不上才照图改（改之前的那一版收进历史记录）。
    确认可用时自动核过一回；这里是你想再核一遍的时候点（比如自己改过底稿）。框里改了没存的先存上，AI 照存上的那一版核 */
 async function adGeoCheck(s, w) {
   if (!(await adSave(s, w, true))) return;
@@ -379,7 +379,7 @@ async function adShowRun(dir, title) {
       h('div', { class: 'ad-files' }, names.length ? names.map(n => h('button', { class: 'btn sm', type: 'button', onclick: () => { close(); showText(at([F.name, ...dir.split('/'), n])); } }, RUN_LAB[n] || n)) : h('p', { class: 'fn-note' }, '这一回的记录不在了'))],
     [h('button', { class: 'btn ink', 'data-focus': '', onclick: () => close() }, '好了')]));
 }
-/* 以前的字、GEO 底稿：历史记录里同一处、名字后面带 __时间 的 */
+/* 以前的字、场景描述（老的 GEO 底稿也算）：历史记录里同一处、名字后面带 __时间 的 */
 async function adHist(w) {
   const key = w.txt + '@' + adStamp(w);
   if (AD.histKey === key) return;
@@ -388,7 +388,7 @@ async function adHist(w) {
   let ents = [];
   try { ents = await FS.list(at([F.name, '历史记录', ...dir])); } catch (e) { ents = []; }
   if (AD.histKey !== key) return;   // 读的时候换了一样、关掉了
-  const reT = new RegExp('^' + escRe(w.stem) + '_提示词__(\\d{8})-(\\d{6})(?:_\\d+)?\\.txt$'), reG = new RegExp('^' + escRe(w.stem) + '_GEO底稿__(\\d{8})-(\\d{6})(?:_\\d+)?\\.md$');
+  const reT = new RegExp('^' + escRe(w.stem) + '_提示词__(\\d{8})-(\\d{6})(?:_\\d+)?\\.txt$'), reG = new RegExp('^' + escRe(w.stem) + '_(?:场景描述|GEO底稿)__(\\d{8})-(\\d{6})(?:_\\d+)?\\.md$');
   const files = ents.filter(e => e.kind === 'file').map(e => e.name), sort = a => a.filter(Boolean).sort((x, y) => (y.t + y.tx).localeCompare(x.t + x.tx)).slice(0, 8);
   AD.hist = { dir: ['历史记录', ...dir], txt: sort(files.map(n => one(n, reT))), geo: w.geo ? sort(files.map(n => one(n, reG))) : [] };
   adRepaint();
@@ -497,7 +497,7 @@ function adShotEls(s, w, sh) {
 }
 function adNowEls(s, it, w, jobs) {
   const txtScene = !!(it && it.文字 && w.hasImg);
-  let t = { none: '还没写字（字就是出图提示词）。点「让 ' + chName() + ' 写出图提示词」，AI 读定稿的剧本，写清它要撑住什么戏，再写出图提示词' + (w.geo ? '（场景先写 GEO 底稿）' : '') + '。也可以自己写字，点「存」。',
+  let t = { none: '还没写字（字就是出图提示词）。点「让 ' + chName() + ' 写出图提示词」，AI 读定稿的剧本，写清它要撑住什么戏，再写出图提示词' + (w.geo ? '（场景先写场景描述）' : '') + '。也可以自己写字，点「存」。',
     'ai-word': 'AI 在写字，写好了自动换上。',
     word: '字写好了，等你批。看一遍「要撑住」「AI 替你定的」和出图提示词：行就点「在 Codex 里出图」；不行就写批注，点「交给 AI 改」，或者自己改了点「存」。',
     'ai-img': '在 Codex 里出图：到那个对话里看图，要改就在那里说，满意了说「定稿」，这里自动换上、算确认可用。',
@@ -516,8 +516,8 @@ function adNowEls(s, it, w, jobs) {
     + (w.hasTxt ? '点「重画成人物卡」：开一个 Codex 新对话，照这张图的长相、穿着出；字没写成人物卡的，Codex 先改，告诉你改了哪几句。' : '还没有出图提示词：先点「让 ' + chName() + ' 写成人物卡」，字定了再出。')
     + '成群的路人：关掉弹窗，卡上名字右边点「只要全身」。';
   if (w.step === 'img' && checkBad(w.checkImg)) t += 'AI 核图说有问题，看图下面它怎么说。';
-  if (w.step === 'ok' && !txtScene && w.cat === '场景' && w.hasGeo) t += '图和 GEO 底稿对不上，点图下面「照图核 GEO」：AI 先判断要不要改，对不上才改。';
-  if (w.geoBack) t += 'AI 照图核了 GEO，说要拿回去批图：' + w.geoBack;
+  if (w.step === 'ok' && !txtScene && w.cat === '场景' && w.hasGeo) t += '图和场景描述对不上，点图下面「照图核场景描述」：AI 先判断要不要改，对不上才改。';
+  if (w.geoBack) t += 'AI 照图核了场景描述，说要拿回去批图：' + w.geoBack;
   const hj = jobs.find(j => j.交给 && j.状态 === '在做'), cx = !!hj && (hj.事 === '出图' || hj.事 === '改图');   // 在等交给 AI 的回复：给我提示词、Claude 桌面版、DeepSeek 窗口、自动发进去的 Codex 对话
   if (hj) t = { self: cx ? '没自动发进 Codex：点下面「交给 AI 的话」，复制，贴进 Codex 的新对话发出去。在那个对话里聊，满意了说「定稿」，这里自动换上。' : '等你把任务交给 AI：点下面「交给 AI 的话」，复制，贴进你自己开的对话。它做完，这里自动接着做。',
     codex: hj.交给.等 === '发送' ? '在往 Codex 里发：开一个新对话，把出图的话发进去。' : '在 Codex 里聊着：点下面「去 Codex 看」切过去。要改就在那个对话里说，满意了说「定稿」，这里自动换上、算确认可用。',
@@ -552,12 +552,12 @@ function adEls(w) {
   if (AD.els && AD.els.for === w.img) return AD.els;
   const mark = () => { AD.dirty = adChanged(); adPaintActs(); };
   const ta = h('textarea', { class: 'fl-ta ad-ta', spellcheck: 'false', placeholder: '出图提示词：画面里有什么、什么样、光从哪来。' });
-  const gta = w.geo ? h('textarea', { class: 'fl-ta ad-ta geo', spellcheck: 'false', placeholder: 'GEO 底稿：空间里有什么、各在哪、从哪看得见什么、人往哪走。' }) : null;
+  const gta = w.geo ? h('textarea', { class: 'fl-ta ad-ta geo', spellcheck: 'false', placeholder: '方向：在场景图的画面里，远处是＿，近处是＿，左边是＿，右边是＿。\n锚点：＿，在＿。\n要用的场地：＿，在＿；＿，在＿。' }) : null;
   const nta = h('textarea', { class: 'fl-ta sm', spellcheck: 'false' });
   for (const x of [ta, gta, nta]) if (x) x.addEventListener('input', mark);
   const sub = h('div', { class: 'ad-sub' }), info = h('div', { class: 'ad-info' }), ban = h('div'), labTa = h('div', { class: 'ad-lab' }), labNote = h('div', { class: 'ad-lab' }), acts = h('div', { class: 'ad-acts' });
   const col = h('div', null, h('h4', { class: 'ad-h' }, '字', h('small', null, w.txt)), sub, info, ban,
-    gta ? [h('div', { class: 'ad-lab' }, h('b', null, 'GEO 底稿'), h('span', null, '场景的空间：什么在哪、从哪看得见什么、人往哪走。只给人审，出图提示词照它写')), gta] : null,
+    gta ? [h('div', { class: 'ad-lab' }, h('b', null, sceneDocOld(w.geo) ? '场景描述（老的 GEO 底稿）' : '场景描述'), h('span', null, '定方向、定锚点、点名后面要用到的场地。出图提示词、视频提示词都照它写')), gta] : null,
     labTa, ta, labNote, nta, acts);
   AD.els = { for: w.img, ta, gta, nta, sub, info, ban, labTa, labNote, acts, col };
   return AD.els;
@@ -644,7 +644,7 @@ function adImgEls(s, it, w, skip) {
     const ok = imgOk(it, w), txtScene = !!(it && it.文字), old = !!w.follow && OldImg.of(w);   // 旧了（11-23）
     out.push(fig(w.img, (old ? OldImg.tag(w) : ok ? '确认过可用' : '还没确认') + ' · 点图看大图、写批注', shellActs(s, it, w)));
     if (w.checkImg) out.push(note('AI 核图', w.checkImg, checkBad(w.checkImg)));
-    if (w.geoNote) out.push(note('照图核 GEO', w.geoNote + (w.geoBack ? '。要拿回去批图：' + w.geoBack : ''), !!w.geoBack));
+    if (w.geoNote) out.push(note('照图核场景描述', w.geoNote + (w.geoBack ? '。要拿回去批图：' + w.geoBack : ''), !!w.geoBack));
     if (w.hasImgNote) out.push(note('图上的批注', '写好了，还没交给 Codex 照着改', true));
     out.push(h('div', { class: 'ad-acts' }, ...[
       txtScene && skip !== 'scene' && !old ? h('button', { class: 'btn', type: 'button', onclick: () => adUseScene(s, it, w) }, '用上这张图') : null,
@@ -652,7 +652,7 @@ function adImgEls(s, it, w, skip) {
       skip === 'edit' || old && !w.hasImgNote ? null : h('button', { class: 'btn', type: 'button', disabled: busy, title: '先点开图、框出来写好批注，再点这里：开一个 Codex 新对话，以这张为底只改你说到的地方；在那个对话里接着聊，满意了说「定稿」就换上', onclick: () => adEditImg(s, w) }, '照批注改图'),
       txtScene || old ? null : ok ? h('button', { class: 'btn ghost', type: 'button', title: '确认的时间：' + (F.doc.可用[w.img] || '') + '。点一下取消', onclick: () => adConfirm(s, it, w, false) }, icon('check'), '确认过可用')
         : skip === 'confirm' ? null : h('button', { class: 'btn', type: 'button', disabled: busy, title: '这张图看过了、能用。确认过的图，别的段不用再确认', onclick: () => adConfirm(s, it, w, true) }, icon('check'), '确认可用'),
-      ok && !txtScene && w.cat === '场景' && w.hasGeo ? h('button', { class: 'btn', type: 'button', disabled: busy, title: '图你满意了：让 AI 先判断 GEO 底稿和图对不对得上，对不上才照图改（改之前的那一版收进历史记录）。字框里改了没存的，先存上再核', onclick: () => adGeoCheck(s, w) }, '照图核 GEO') : null].filter(Boolean)));
+      ok && !txtScene && w.cat === '场景' && w.hasGeo ? h('button', { class: 'btn', type: 'button', disabled: busy, title: '图你满意了：让 AI 先判断场景描述和图对不对得上，对不上才照图改（改之前的那一版收进历史记录）。字框里改了没存的，先存上再核', onclick: () => adGeoCheck(s, w) }, '照图核场景描述') : null].filter(Boolean)));
   } else {
     out.push(h('div', { class: 'ad-ph' }, w.drawing ? [h('i', { class: 'wt-ring' }), h('span', { class: 'wt-t' }, '在 Codex 里出图：满意了在那个对话里说「定稿」，图换到这里')] : adIsTxt() ? '还没出图：这一份还是文字描写，先让 AI 改成出图提示词' : w.hasTxt || w.step === 'word' ? '还没出图：字批好了点「在 Codex 里出图」' : '还没出图：先有字，你批过点「在 Codex 里出图」'));
     if (it && KIND[it.类别] && it.own && !w.hasTxt && !w.writing && typeof pickFor === 'function') out.push(h('p', { class: 'fn-note' }, '已经有现成的图？', h('button', { class: 'fl-link', type: 'button', title: '关掉弹窗，在右边的挑图栏里挑', onclick: () => adPick(s, it) }, '挑现成的图')));
@@ -667,7 +667,7 @@ function adLogEls(s, w) {
     all.length ? h('ol', { class: 'ad-steps' }, all.map(x => h('li', null, h('span', { class: 'ad-t' }, String(x.时间).slice(5, 16)), h('b', null, x.事), x.渠道 ? h('span', { class: 'fn-note' }, x.渠道) : null,
       x.目录 ? h('button', { class: 'fl-link', type: 'button', onclick: () => adShowRun(x.目录, x.事 + ' · ' + String(x.时间).slice(5, 16)) }, '看过程：任务书、回复') : null)))
       : h('p', { class: 'fn-note' }, !rec.length && AD.scan === null ? '在找以前的记录…' : '还没有记录：AI 写过字、出过图，这里就有一行。'),
-    H && (H.txt.length || H.geo.length) ? h('div', { class: 'ad-hist' }, h('span', { class: 'fn-note' }, '以前的版本（收在历史记录里，点一下看）：'), H.txt.map(x => chip(x, '字')), H.geo.map(x => chip(x, 'GEO'))) : null] };
+    H && (H.txt.length || H.geo.length) ? h('div', { class: 'ad-hist' }, h('span', { class: 'fn-note' }, '以前的版本（收在历史记录里，点一下看）：'), H.txt.map(x => chip(x, '字')), H.geo.map(x => chip(x, '场景描述'))) : null] };
 }
 /* 开着就跟着换：字的框子不重做（正在写的字、光标都留着），图和记录变了才重做 */
 function adRepaint() {

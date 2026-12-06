@@ -1005,7 +1005,7 @@ async function scanProject(name) {
       }
     }
   };
-  /* 提示词只收各段的视频提示词：第N段 文件夹里的 视频提示词.txt、…_视频提示词.txt。资产提示词、GEO 底稿、任务书不在这里批注 */
+  /* 提示词只收各段的视频提示词：第N段 文件夹里的 视频提示词.txt、…_视频提示词.txt。资产提示词、场景描述、任务书不在这里批注 */
   const txt = async (p, e) => {
     const dseg = segOfDirs(p);
     if (!dseg) return;
@@ -1718,7 +1718,7 @@ function renderOverview() {
   }
   wrap.append(toc);
   if (a === 'prompt') {
-    wrap.append(h('p', { class: 'toc-note' }, '这里只有各段的视频提示词（提示词 / 第N段 里的 视频提示词.txt、…_视频提示词.txt）。资产提示词、GEO 底稿、任务书不在这里批注。'));
+    wrap.append(h('p', { class: 'toc-note' }, '这里只有各段的视频提示词（提示词 / 第N段 里的 视频提示词.txt、…_视频提示词.txt）。资产提示词、场景描述、任务书不在这里批注。'));
     return wrap;
   }
 

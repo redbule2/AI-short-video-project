@@ -156,11 +156,11 @@
        弹窗里看这一镜的几张、换现用、确认、解绑、绑到哪一镜（资产详情.js）。没绑的摆在顶上「还没绑」一排，拖到哪一格就绑上；
        格子里的图拖到别的格子就改绑，拖回「还没绑」就解绑。空的格子点一下，从这一段文件夹里挑一张绑上。
    字先定，图后出（2026-11-14 他定的，流程图 文生资产_流程图.html；共用的做法在 流水线.js「文生资产」那一节）：
-     「让 AI 写出图提示词」：AI 读定稿的剧本，给这一场还没有字的写出图提示词（场景先写 GEO 底稿），已经有的图核一遍撑不撑得住。字就是出图提示词。
+     「让 AI 写出图提示词」：AI 读定稿的剧本，给这一场还没有字的写出图提示词（场景先写场景描述），已经有的图核一遍撑不撑得住。字就是出图提示词。
      只用文字写、不出图（2026-11-17 他要：只出现一次的用文字锁就行）：没图的人物、道具、场景，鼠标移到卡上，名字右边「只用文字」；
        点了这一段不算缺图，AI 也不给它写出图提示词，写视频提示词时照全片设定里的描写写。记在这一场的「不出图」（公用/核心.js 的 noImg、setNoImg），点「要出图」改回来。
-     不要 GEO（2026-11-17 他要：只用一次、没有严格站位的场景用不着 GEO）：场景卡名字右边「不要GEO」，点了只写出图提示词、不写 GEO 底稿，
-       出了图不核 GEO，写视频提示词也不用 GEO；卡上那行小字带「不写 GEO」，点「要GEO」改回来。记在这一场的「不要GEO」（公用/核心.js 的 noGeo、setNoGeo）。
+     不要场景描述（2026-11-17 他要：只用一次、没有严格站位的场景用不着；那时叫不要 GEO）：场景卡名字右边「不要描述」，点了只写出图提示词、不写场景描述，
+       出了图不核，写视频提示词也不带；卡上那行小字带「不写场景描述」，点「要描述」改回来。记在这一场的「不要GEO」（公用/核心.js 的 noGeo、setNoGeo）。
      全局、用在哪几镜、删掉（2026-11-17 他要，提炼那一步标、公用/资产归类.js）：卡上小字打头写「全局 · 镜6～9」；人物、道具、只用文字的场景卡上 × 是删掉
        （这一段不用它；别的段也没用的，全片设定里也删；AI 重新提炼不再列）。挂的图卡上的 × 照旧只是取下这张图。
      每张卡上是眼下该做的：写字 → 批字（自己改，或写批注交给 AI 改）→ 出图 → 确认可用。
@@ -229,7 +229,7 @@ function shotPop(anchor, s, it) {
 const dropIt = async (s, k, name) => { if (await Scope.dropAsk(confirmDlg, F.doc, s, k, name)) { touch(); paint(); } };
 function cardEl(s, it, voice) {
   const w = wordOf(s, it), k = kindOf(it.类别), stop = ev => ev.stopPropagation(), isRow = !!KIND[it.类别], txt = !!it.只字;
-  const geoKey = k === '场景' && it.own && !txt ? (it.文字 ? sceneStem(it.文字) : it.类别 === '场景图' ? baseOf(it.文件) : '') : '', offGeo = !!geoKey && noGeo(s, geoKey);   // 不要 GEO 的场景（11-17）
+  const geoKey = k === '场景' && it.own && !txt ? (it.文字 ? sceneStem(it.文字) : it.类别 === '场景图' ? baseOf(it.文件) : '') : '', offGeo = !!geoKey && noGeo(s, geoKey);   // 不写场景描述的场景（11-17，不要GEO）
   const img = !!it.at && IMG_RE.test(it.at), ok = img && okOf(it), again = img && !ok && !!F.doc.可用[it.at], cand = !!w && w.step === 'cand';
   const old = !!w && OldImg.of(w), tag = old ? OldImg.tag(w) : '';   // 旧了（11-23，资产旧图.js）：描写改了、镜头改了、字改了
   const fe = isRow && it.类别 === '人物' && it.own && !txt && typeof FaceCard === 'object' ? entryOf('人物', it.名称) : null, only = !!fe && FaceCard.bodyOnly(fe);   // 人物卡（11-26）：只要全身的成群路人
@@ -239,7 +239,7 @@ function cardEl(s, it, voice) {
   const sc = scopeTx(s, it), canSc = !!sc && Scope.marked(s);   // 用在哪几镜：标过了的能点开改
   const tx = [face ? '缺脸部特写' : '', only ? '只要全身' : '', tag, txt ? ['只用文字', w ? wordTx(w) : ''].filter(Boolean).join(' · ') : it.文字 ? (w ? (w.hasImg ? (tag ? '' : '图出好了') : wordTx(w)) : '只用文字写，不用图')
     : !img ? [it.own ? '' : 'AI 列的', w ? chipTx(it, w) : it.状态 || '还没有图'].filter(Boolean).join(' · ')
-      : [cand || ok || tag ? '' : again ? '图改过、描写改过，再看一眼' : '还没确认', w ? chipTx(it, w) : ''].filter(Boolean).join(' · '), offGeo ? '不写 GEO' : ''].filter(Boolean).join(' · ');
+      : [cand || ok || tag ? '' : again ? '图改过、描写改过，再看一眼' : '还没确认', w ? chipTx(it, w) : ''].filter(Boolean).join(' · '), offGeo ? '不写场景描述' : ''].filter(Boolean).join(' · ');
   const good = ok && !(w && (checkBad(w.checkImg) || w.geoBack || cand)) && !old;
   const mk = (label, title, fn) => h('button', { class: 'fl-asset-ok go', type: 'button', title, onkeydown: stop, onclick: ev => { stop(ev); fn(); } }, label);
   /* 眼下该按的：挑现成的图（没图的）、写字批字看新图（wordPills）、确认可用 */
@@ -265,8 +265,8 @@ function cardEl(s, it, voice) {
       title: txt ? '改回来：这一样要出图，「让 AI 写出图提示词」算上它' : '这一段不出这张图：写视频提示词时照全片设定里的描写用文字写；不算缺图，AI 也不给它写出图提示词',
       onclick: ev => { stop(ev); setNoImg(s, lockKey[0], lockKey[1], !txt); touch(); paint(); } }, txt ? '要出图' : '只用文字') : null;
   const geo = geoKey ? h('button', { class: 'ac-swap', type: 'button', style: lock ? 'margin-left:0' : null, onkeydown: stop,
-      title: offGeo ? '改回来：要写 GEO 底稿，锁住谁站哪、朝哪看、往哪走' : '这一场没有严格站位：只写出图提示词，不写 GEO 底稿；出了图不核 GEO，写视频提示词也不用 GEO',
-      onclick: ev => { stop(ev); setNoGeo(s, geoKey, !offGeo); touch(); paint(); } }, offGeo ? '要GEO' : '不要GEO') : null;
+      title: offGeo ? '改回来：要写场景描述（定方向、定锚点、点名要用的场地）' : '这个场景用不着场景描述（只用一次、没有严格站位）：只写出图提示词；出了图不核，写视频提示词也不带',
+      onclick: ev => { stop(ev); setNoGeo(s, geoKey, !offGeo); touch(); paint(); } }, offGeo ? '要描述' : '不要描述') : null;
   const swap = isRow && it.own && img && !KIND[it.类别].multi ? h('button', { class: 'ac-swap', type: 'button', title: '另挑一张现成的图挂给「' + it.名称 + '」', onkeydown: stop, onclick: ev => { stop(ev); pickFor(s, it); } }, '换图') : null;
   const body = fe ? h('button', { class: 'ac-swap', type: 'button', style: swap || lock ? 'margin-left:0' : null, onkeydown: stop,   // 人物卡（11-26）：成群的路人只要全身
       title: only ? '改回来：出人物卡（' + FaceCard.SHORT + '）' : '成群出现的路人（一个样子代表一群人）：照旧出竖幅全身，不出脸部特写，免得一群人长一张脸',
@@ -338,7 +338,7 @@ function sugCards(s, k) {
 }
 const ADD_NOTE = { 人物: '人物表里的、全片的人物图、这一段文件夹的图、新加一个', 场景: '文字写的、全片的场景图、这一段的空镜、新加一个', 道具: '道具表里的、全片的道具图、这一段文件夹的图、新加一个（特效也算这里）' };
 const NOIMG_HINT = '只出现一次、不用图的，鼠标移到卡上，点名字右边「只用文字」：点卡写它的文字描写（自己写或让 AI 写），写视频提示词照它写。';
-const HINT = { 人物: '点卡弹出来：看字、批字、出图。' + NOIMG_HINT + '音色在人物卡底下；剧本里有旁白，多一张旁白卡，只挂音色。', 场景: '点卡弹出来。场景可以不挑图：AI 照剧本写 GEO 底稿和出图提示词，要图再出。没有严格站位的，点名字右边「不要GEO」。' + NOIMG_HINT, 道具: '点卡弹出来。一个道具几种样子，一种一张图：最后一张「＋ 加一种样子」。' + NOIMG_HINT };
+const HINT = { 人物: '点卡弹出来：看字、批字、出图。' + NOIMG_HINT + '音色在人物卡底下；剧本里有旁白，多一张旁白卡，只挂音色。', 场景: '点卡弹出来。场景可以不挑图：AI 照剧本写场景描述和出图提示词，要图再出。用不着场景描述的，点名字右边「不要描述」。' + NOIMG_HINT, 道具: '点卡弹出来。一个道具几种样子，一种一张图：最后一张「＋ 加一种样子」。' + NOIMG_HINT };
 /* 人物、场景、道具一页：一样一张卡，剧本里提到的虚线卡，最后「＋ 加」 */
 function kindBody(s, k, list) {
   const mine = list.filter(it => it.类别 !== '关键帧' && kindOf(it.类别) === k);
@@ -462,7 +462,7 @@ function headEls(s) {
     cand ? h('button', { class: 'as-warn', type: 'button', title: '出了新图：和旧图并排比，挑「用旧图」或「用新图」。点一下打开头一张', onclick: () => openFirst(s, w => w.step === 'cand') }, '新图 ' + cand + ' 张等你看') : null,
     olds.length ? h('button', { class: 'as-warn', type: 'button', title: '这几样照的描写、用到它的镜头改了，或者图出好以后字又改过。点一下打开头一样：原来和现在并排，「重画」或者「旧图还能用」', onclick: () => openFirst(s, w => OldImg.of(w)) }, (oldTags.length === 1 ? oldTags[0] : '前面改过') + ' ' + olds.length + ' 样') : null,
     bad ? h('button', { class: 'as-warn', type: 'button', title: 'AI 对着定稿的剧本核图，说这几张撑不住戏（确认过的也算）。点一下打开头一张看它说什么：不对就改字重出，或者照批注改图', onclick: () => openFirst(s, w => w.hasImg && checkBad(w.checkImg)) }, 'AI 说有问题 ' + bad + ' 张') : null,
-    geo ? h('button', { class: 'as-warn', type: 'button', title: 'AI 照确认过的场景图核 GEO 底稿，有对不上、会影响走位或视线的：点一下打开头一张看', onclick: () => openFirst(s, w => !!w.geoBack) }, 'GEO 对不上 ' + geo + ' 张') : null];
+    geo ? h('button', { class: 'as-warn', type: 'button', title: 'AI 照确认过的场景图核场景描述，有对不上、会影响走位或视线的：点一下打开头一张看', onclick: () => openFirst(s, w => !!w.geoBack) }, '场景描述对不上 ' + geo + ' 张') : null];
   const left = st.st === 'ok' ? [h('span', { class: 'fs-state ok', title: '图重出了、描写改了，那一张要再确认' }, icon('check'), '这一段的图都确认可用了')]
     : !cast ? [h('span', { class: 'as-warn' }, '还没加出场的人物、场景、道具：点下面一页最后的「＋ 加」')]
       : [has.length ? h('button', { class: 'as-prog', type: 'button', title: okN < has.length ? '点一下跳到还没确认的那一张。确认过的图，别的段不用再确认' : '有图的都确认过了',
@@ -471,7 +471,7 @@ function headEls(s) {
         lacking.length ? h('button', { class: 'as-warn', type: 'button', title: '还没有图：' + lacking.map(x => x.名称).join('、') + '。点一下跳过去；卡上「挑现成的图」，或者「写出图提示词」让 AI 写；只出现一次、不用图的点名字右边「只用文字」', onclick: () => goTo(s, lacksImg) }, '缺图 ' + lacking.length + ' 样') : null,
         st.tx === '待核对' ? h('span', { class: 'as-warn', title: '看一遍这些图还合不合适：合适就点右边「还能用，确认」，不合适的点 × 删掉重出' }, '待核对：' + st.why) : null];
   const sty = styleName(s) ? null : h('button', { class: 'as-warn', type: 'button', title: '出资产图照拍摄风格写画面质感、颜色和光。不定也能出。点一下挑', onclick: () => styleDlg(s) }, '还没定拍摄风格');   // 只提醒，不拦着（11-14）
-  const ai = !batch && ws.some(w => !w.txtOnly || w.step === 'none') ? h('button', { class: 'btn sm' + (none ? '' : ' ghost'), type: 'button', title: 'AI 读定稿的剧本：给这一段还没写的人物、道具、场景写出图提示词（场景先写 GEO 底稿），已经有的图核一遍撑不撑得住；只用文字写、不出图的写文字描写（写好了的不重写）。写好了点那一样弹出来看；字定了点「出图」才出图', onclick: async () => { if (await askWords(s)) paint(); } },
+  const ai = !batch && ws.some(w => !w.txtOnly || w.step === 'none') ? h('button', { class: 'btn sm' + (none ? '' : ' ghost'), type: 'button', title: 'AI 读定稿的剧本：给这一段还没写的人物、道具、场景写出图提示词（场景先写场景描述），已经有的图核一遍撑不撑得住；只用文字写、不出图的写文字描写（写好了的不重写）。写好了点那一样弹出来看；字定了点「出图」才出图', onclick: async () => { if (await askWords(s)) paint(); } },
     noneI && noneT ? '让 AI 写字（出图提示词 ' + noneI + ' 样、文字描写 ' + noneT + ' 样）' : noneT ? '让 AI 写文字描写（' + noneT + ' 样）' : noneI ? '让 AI 写出图提示词（' + noneI + ' 样）' : '让 AI 照剧本再核一遍') : null;   // 要给提示词自己交的：顶栏「AI 用」选「给我提示词」
   /* 这一步要按的那一个（深色），旁边「去写提示词」（提示词不等资产，什么时候写你自己定） */
   const next = ink => h('button', { class: 'btn sm' + (ink ? ' ink' : ' ghost'), type: 'button', title: '提示词那一步不等资产：什么时候写你自己定，没图的写的时候用文字锁', onclick: () => go('提示词', { s: s.段 }) }, ink ? '下一步：提示词 →' : '去写提示词 →');

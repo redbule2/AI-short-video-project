@@ -313,6 +313,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
     const a = from ? t.indexOf(from) : 0, z = to ? t.indexOf(to, a + 1) : -1;
     return (a < 0 ? t : t.slice(a, z > a ? z : undefined)).trim();
   }
+  const sceneSkill = () => skill('scene-desc', '# 场景描述');   // scene-desc 的正文：很短，用得上时整份贴进任务书（开头那几行是给应用看的，不贴）
   /* AI 的回答里掐出正文：去掉代码块的围栏，从认得出的那一行开始 */
   function body(text, startRe) {
     const lines = text.replace(/\r\n/g, '\n').split('\n').filter(l => !/^\s*```/.test(l));
@@ -453,34 +454,6 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         return { 结果: '补好了 ' + n + ' 样，到全片设定里点开看，合适再采用', 产出: ['定稿的剧本/' + AI_FILE] };
       },
     },
-    场景GEO: {
-      title: () => '场景照 GEO 扩写', key: j => 'all',
-      async book(j) {
-        const flow = await readFlow(j.项目);
-        if (!str(flow.场景).trim() && !(flow.场景图 || []).length) throw fail('场景那一格还空着');
-        const imgs = await imgsAt(j.项目, flow.场景图);   // 引用的场景图：让 AI 看着图建底稿（GEO 要照生成好的参考图核）
-        j.images = imgs;
-        return ['# 任务：照 scene-geo 的办法，把全片的场景写清楚', '', '今天 ' + today() + '。这是一个 AI 短视频项目。下面是人写的全片场景（比较粗），请照 scene-geo 技能的办法：先出 GEO 底稿（只给人审，核清楚空间关系），再翻成场景段（简短的中文句子，一处地方一段）。',
-          '', '## 要求', '1. 人写了的地方不能丢，也别加梗概里没有的地方。' + (imgs.length ? '引用的场景图已经让你看过了：底稿照图核，图上有什么、各在哪、从哪往哪看，都以图为准；图和人写的对不上的地方，在底稿里单列出来。' : ''), '2. 回复只有两块，照这个样子：', '【GEO底稿】', '（底稿正文）', '【场景段】', '（场景段正文，一处地方一段）',
-          '', '## 全片的设定', settingText(flow), '', '引用的场景图：' + ((flow.场景图 || []).map(f => path.basename(String(f))).join('、') || '（没有）'), '', '## scene-geo 技能', await skill('scene-geo'), TAIL].join('\n');
-      },
-      async apply(j, text) {
-        const t = text.replace(/\r\n/g, '\n'), a = t.indexOf('【GEO底稿】'), z = t.indexOf('【场景段】');
-        if (a < 0 || z < a) throw fail('AI 没按要的格式回（要【GEO底稿】和【场景段】两块）');
-        const geo = t.slice(a + 7, z).trim(), seg = body(t.slice(z + 5));
-        if (!seg) throw fail('AI 没写出场景段');
-        const flow = await readFlow(j.项目), first = (flow.场景图 || [])[0];
-        const rel = ['提示词', '全局资产', '场景', (first ? stemOf(first) : '全片场景') + '_GEO底稿.md'];
-        await archive(j.项目, rel);
-        await writeFile(pj(j.项目, ...rel), geo + '\n');
-        const p = pj(j.项目, '定稿的剧本', AI_FILE);
-        let cur = {};
-        try { cur = JSON.parse(unbom(await fsp.readFile(p, 'utf8'))); } catch (e) { cur = {}; }
-        cur.场景 = { 描写: seg, 底稿: rel.join('/'), 时间: nowText() };
-        await writeFile(p, JSON.stringify(cur, null, 2) + '\n');
-        return { 结果: '场景写好了，到全片设定的「场景」里看，合适再采用', 产出: [rel.join('/'), '定稿的剧本/' + AI_FILE] };
-      },
-    },
     按批注改: {
       title: j => '按批注改 · ' + path.basename(str(j.批注)).replace(/_批注\.md$/, ''), key: j => str(j.批注),
       async prep(j) {
@@ -592,19 +565,36 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
     } catch (e) { /* 还没有清单：不记 */ }
   }
   /* ---------- 文生资产（2026-11-14 他定的流程，讨论记录 通用工具/流水线/文生资产_讨论.md）：字先定，图后出。
-     这一场剧本定稿以后：写字（AI 读定稿的剧本：每样写清要撑住什么、核旧图撑不撑得住，没图的写出图提示词，场景先做 GEO）
+     这一场剧本定稿以后：写字（AI 读定稿的剧本：每样写清要撑住什么、核旧图撑不撑得住，没图的写出图提示词，场景先写场景描述）
      → 人批字（自己改，或写批注交给 AI 改）→ 人点「在 Codex 里出图」（资产页「出图」一次勾几样）→ 一样开一个 Codex 对话，人在里面聊，说「定稿」就换上、算确认可用（11-23，codex-draw.js）
-     → 人批图（照批注改图，也是开一个 Codex 对话）→ 场景图确认以后照图再核一遍 GEO。
+     → 人批图（照批注改图，也是开一个 Codex 对话）→ 场景图确认以后照图再核一遍场景描述。
      关键帧也走这一套：在提示词那一步做，字和图放在这一段的文件夹里 ---------- */
   const WORD_CATS = ['人物', '道具', '场景', '关键帧'];
   const imgsOf = e => (!e ? [] : Array.isArray(e.资产) ? e.资产 : e.资产 ? [e.资产] : []).map(g => String(g).replace(/\\/g, '/'));
   const stateOfImg = (name, file) => { const b = stemOf(file); return b === name ? '' : b.startsWith(name + '_') ? b.slice(name.length + 1) : b; };
   const oneLine = t => str(t).replace(/\s+/g, ' ').trim();
   const mtimeOf = async p => { try { return Math.floor((await fsp.stat(p)).mtimeMs); } catch (e) { return 0; } };   // 核图记下核的是哪一张（图的修改时间）：页面照它分清说的是原图还是候选
-  /* 一样东西的几个文件：字（出图提示词）、GEO 底稿（场景）、字的批注、图、候选图、图的批注（看大图时写的） */
+  /* 场景描述（12-05 他定：废除 scene-geo，场景照 scene-desc 写）：名字、新老怎么认在 公用/核心.js。
+     读：先新名字，没有再看老的 GEO 底稿；存：老的和原来那份都收进历史记录，写成新名字 */
+  const { SCENE_DOC, SCENE_DOC_OLD, SCENE_DOC_SEG } = Core || {};
+  async function readSceneDoc(name, f) {   // f：{ geo, geoOld }。回 { text, old }（old：读到的是老的 GEO 底稿）
+    for (const [parts, old] of [[f.geo, false], [f.geoOld, true]]) {
+      if (!Array.isArray(parts) || !(await exists(pj(name, ...parts)))) continue;
+      const text = unbom(await fsp.readFile(pj(name, ...parts), 'utf8')).trim();
+      if (text) return { text, old };
+    }
+    return { text: '', old: false };
+  }
+  async function putSceneDoc(name, f, text, stamp) {
+    if (Array.isArray(f.geoOld)) await archive(name, f.geoOld, stamp);
+    await archive(name, f.geo, stamp);
+    await writeFile(pj(name, ...f.geo), text + '\n');
+    return f.geo.join('/');
+  }
+  /* 一样东西的几个文件：字（出图提示词）、场景描述（场景；geoOld 是老的 GEO 底稿）、字的批注、图、候选图、图的批注（看大图时写的） */
   function wordFiles(cat, stem, seg, img) {
     const p = cat === '关键帧' ? ['提示词', segDir(seg)] : ['提示词', '全局资产', cat], a = cat === '关键帧' ? AP.segParts(seg) : AP.catParts(cat);
-    return { txt: [...p, stem + '_提示词.txt'], note: [...p, stem + '_提示词_批注.md'], geo: cat === '场景' ? [...p, stem + '_GEO底稿.md'] : null,
+    return { txt: [...p, stem + '_提示词.txt'], note: [...p, stem + '_提示词_批注.md'], geo: cat === '场景' ? [...p, stem + SCENE_DOC] : null, geoOld: cat === '场景' ? [...p, stem + SCENE_DOC_OLD] : null,
       img: img || [...a, stem + '.png'], cand: [...a, stem + '_候选.png'], imgNote: [...a, stem + '_批注.md'], shots: [...a, stem + '_批注截图'] };
   }
   /* 页面给的那张图（已经挂着的，名字不一定是「叫法.png」，比如 童爸爸_三十出头.png）：要在这一类的文件夹里 */
@@ -659,9 +649,10 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
       const mt = 有图 ? Math.floor((await fsp.stat(imgP)).mtimeMs) : 0;
       const 旧 = 有图 && !!Src && (!!Src.imgStale(flow, f.img.join('/'), x.类别, x.名称, mt) || Src.wordEdited(flow, f.img.join('/'), timeOf((flow.可用 || {})[f.img.join('/')]), 有字 ? await mtimeOf(pj(j.项目, ...f.txt)) : 0, mt));   // 照的描写、镜头变了，图出好以后字又改过（11-23；图比字新的不算，11-26）：不算确认过
       const 确认 = 有图 && !旧 && timeOf((flow.可用 || {})[f.img.join('/')]) + 999 >= Math.max(mt, x.描写改 || 0);
-      const 写 = !!x.只 || (!有字 && !有图), 不写GEO = x.类别 === '场景' && core('noGeo')(s, x.stem);   // 不要 GEO 的场景（11-17）：只写出图提示词
+      const 写 = !!x.只 || (!有字 && !有图), 不写GEO = x.类别 === '场景' && core('noGeo')(s, x.stem);   // 不写场景描述的场景（11-17，不要GEO）：只写出图提示词
+      const sd = 写 && !不写GEO ? await readSceneDoc(j.项目, f) : { text: '' };
       if (x.只字 && !写) return;   // 只用文字的已经有文字描写：没图可核，不用再写
-      out.push({ 参考: [], 要求: '', ...x, f, 图: f.img.join('/'), 有图, 有字, 确认, ...(旧 ? { 旧 } : {}), 写, 不写GEO, 旧字: 写 ? await read(f.txt) : '', 旧GEO: 写 && !不写GEO ? await read(f.geo) : '' });
+      out.push({ 参考: [], 要求: '', ...x, f, 图: f.img.join('/'), 有图, 有字, 确认, ...(旧 ? { 旧 } : {}), 写, 不写GEO, 旧字: 写 ? await read(f.txt) : '', 旧GEO: sd.text, ...(sd.old ? { 老底稿: true } : {}) });
     };
     const entry = (k, n) => (Array.isArray(flow[k]) ? flow[k] : []).find(e => e && e.名 === n) || null;
     const body = (k, e) => k === '人物' && FaceCard && FaceCard.bodyOnly(e) ? { 只全身: true } : {};   // 成群的路人只要全身（11-26，公用/人物卡.js）
@@ -701,7 +692,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
     }
     return lines.join('\n') || '（没有别的段用到这几样）';
   }
-  /* 写字的回复：一样一节，【类别｜名称】或【类别｜名称｜状态】开头，里面「要撑住：」「核图：」「GEO底稿：」「出图提示词：」 */
+  /* 写字的回复：一样一节，【类别｜名称】或【类别｜名称｜状态】开头，里面「要撑住：」「核图：」「场景描述：」「出图提示词：」（老任务书要的「GEO底稿：」照认） */
   function wordSecs(text) {
     const t = text.replace(/\r\n/g, '\n').replace(/^\s*```.*$/gm, ''), re = /^[ \t]*【(人物|道具|场景|关键帧)｜([^｜】\n]+)(?:｜([^】\n]+))?】[ \t]*$/gm;
     const heads = [...t.matchAll(re)];
@@ -709,7 +700,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
       const part = t.slice(m.index + m[0].length, i + 1 < heads.length ? heads[i + 1].index : t.length), v = {};
       let cur = null;
       for (const l of part.split('\n')) {
-        const k = /^\s*(要撑住|核图|替人定的|GEO底稿|出图提示词|文字描写)[：:]\s*(.*)$/.exec(l);   // 文字描写：只用文字写的那几样（11-17）
+        const k = /^\s*(要撑住|核图|替人定的|场景描述|GEO底稿|出图提示词|文字描写)[：:]\s*(.*)$/.exec(l);   // 文字描写：只用文字写的那几样（11-17）
         if (k) { cur = k[1]; v[cur] = k[2] ? [k[2]] : []; } else if (cur) v[cur].push(l);
       }
       for (const k of Object.keys(v)) v[k] = v[k].join('\n').trim();
@@ -746,18 +737,18 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         j.items = items;
         if (Src) for (const x of items) if (x.写 && !x.只字) x.照 = Src.nowOf(flow, x.类别, x.名称);   // 字照的是这会儿的哪一句（11-23）：写好了记下
         j.images = [...items.filter(x => x.有图).map(x => pj(j.项目, ...x.图.split('/'))), ...items.flatMap(x => x.参考.map(g => pj(j.项目, ...g.split('/'))))];
-        const geoW = items.some(x => x.写 && x.类别 === '场景' && !x.不写GEO), noGeoW = items.some(x => x.写 && x.不写GEO && !x.只字);   // 有没有要写 GEO 底稿的场景、有没有不写的（只用文字的本来就不写）
+        const geoW = items.some(x => x.写 && x.类别 === '场景' && !x.不写GEO), noGeoW = items.some(x => x.写 && x.不写GEO && !x.只字);   // 有没有要写场景描述的场景、有没有不写的（只用文字的本来就不写）
         let kfRatio = '横幅 16:9';   // 关键帧照这个项目出片的画面比例画（11-30 起能出竖屏：出片设置里的「比例」）；人物、道具、场景是参考图，照旧
         try { const st = JSON.parse(unbom(await fsp.readFile(pj(j.项目, '资产', '出片设置.json'), 'utf8'))); if (str(st.比例) === '9:16') kfRatio = '竖幅 9:16'; } catch (e) { /* 没有出片设置：横屏 */ }
         const RULE = { 人物: FaceCard ? FaceCard.RULE : '人物：定妆照，画面里只有这一个人，正面全身站立，头到脚完整入画，竖幅 2:3，纯中灰色摄影棚背景；分「长相」「姿势」「穿着」「质感」几小段写；长相普通，不是明星脸，不是任何真人的肖像。',
           道具: '道具：画面里只有这一件道具，完整入画，四周留一点空，横幅 16:9，干净的中灰色背景或它平常所在的简单环境；写清结构、材质、颜色、新旧；有状态的画那个状态。',
-          场景: '场景：空镜，横幅 16:9，不出现有名有姓的人物；写清是什么时候、在哪、有什么、各在哪、光从哪来。' + (geoW ? '先照 scene-geo 写 GEO 底稿（只给人审：什么在哪、从哪看得见什么、人往哪走），出图提示词照底稿写，两边对得上。' + (noGeoW ? '标了「不写 GEO 底稿」的不写底稿，直接写出图提示词。' : '') : ''),
+          场景: '场景：空镜，横幅 16:9，不出现有名有姓的人物；写清是什么时候、在哪、有什么、各在哪、光从哪来。' + (geoW ? '先照 scene-desc 写场景描述（方向、锚点、要用的场地三行，只写空镜；有图的指着图定方向，还没图的先定方向），出图提示词照它写：画面里远处、近处、左边、右边各是什么，锚点和点了名的场地各在哪，两边对得上。' + (noGeoW ? '标了「不写场景描述」的不写，直接写出图提示词。' : '') : ''),
           关键帧: '关键帧：这一条视频里某一刻的画面（要求里写着是哪一刻），' + kfRatio + '；人物、道具、场景的样子照给的参考图，正文里用「图1」「图2」……指它们，长相衣着不再用字描一遍；写清这一刻谁在哪、在做什么、朝哪、镜头从哪拍、光从哪来；画动着的那一刻，别画成摆拍。' };
         const cats = [...new Set(items.filter(x => x.写 && !x.只字).map(x => x.类别))], tcats = [...new Set(items.filter(x => x.写 && x.只字).map(x => x.类别))];   // tcats：只用文字、写文字描写的（11-17）
         const tag = x => '【' + x.类别 + '｜' + x.名称 + (x.状态名 ? '｜' + x.状态名 : '') + '】';
         const line = x => '- ' + tag(x) + [x.描写 ? '描写：' + x.描写 : '', x.只字 ? '' : x.有图 ? '有图：' + x.图 + '（' + (x.确认 ? '人确认过可用' : x.旧 ? '这张图照的是原来的描写、镜头，还没重画' : '人还没确认') + '）' : '还没有图',
-          x.写 ? (x.只字 ? '只用文字，不出图：要写文字描写' : '要写字' + (x.不写GEO ? '（不写 GEO 底稿：没有严格站位）' : '')) + (x.旧字 ? '（原来的字在最后，照要求改）' : '') : '不用写字', x.只全身 ? '只要全身（成群的路人：照旧出定妆照，不出人物卡）' : '', x.提示词 ? '是「' + x.提示词 + '」这一条视频里的一刻（这一条的提示词在下面）' : '', x.要求 ? '要求：' + x.要求 : '', x.参考.length ? '参考图：' + x.参考.map((g, i) => '图' + (i + 1) + '＝' + g).join('、') : ''].filter(Boolean).join('；');
-        const olds = items.filter(x => x.写 && (x.旧字 || x.旧GEO)).map(x => '### ' + tag(x) + '\n' + (x.旧GEO ? '原来的 GEO 底稿：\n' + x.旧GEO + '\n\n' : '') + (x.旧字 ? '原来的字：\n' + x.旧字 : ''));
+          x.写 ? (x.只字 ? '只用文字，不出图：要写文字描写' : '要写字' + (x.不写GEO ? '（不写场景描述）' : '')) + (x.旧字 ? '（原来的字在最后，照要求改）' : '') : '不用写字', x.只全身 ? '只要全身（成群的路人：照旧出定妆照，不出人物卡）' : '', x.提示词 ? '是「' + x.提示词 + '」这一条视频里的一刻（这一条的提示词在下面）' : '', x.要求 ? '要求：' + x.要求 : '', x.参考.length ? '参考图：' + x.参考.map((g, i) => '图' + (i + 1) + '＝' + g).join('、') : ''].filter(Boolean).join('；');
+        const olds = items.filter(x => x.写 && (x.旧字 || x.旧GEO)).map(x => '### ' + tag(x) + '\n' + (x.旧GEO ? (x.老底稿 ? '原来的 GEO 底稿（老格式，已经不用：只取里面的方向、固定的东西、各场地在哪，照 scene-desc 重写成场景描述）：\n' : '原来的场景描述：\n') + x.旧GEO + '\n\n' : '') + (x.旧字 ? '原来的字：\n' + x.旧字 : ''));
         const vps = [];   // 关键帧对着的那几条视频提示词：照它的分镜定这一刻
         for (const n of [...new Set(items.map(x => x.提示词).filter(Boolean))]) {
           const p = pj(j.项目, '提示词', segDir(j.段), n);
@@ -767,14 +758,14 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
           '', '## 每一样要做的',
           '1. 要撑住：这一段的戏要它做到什么（谁要看得见谁、人往哪走、东西怎么用、在哪儿、什么时候），一两句，只写剧本里有的。「别的段」里剧本定稿了的也用它，一起照顾到；没定稿的不管。',
           '2. 有图的：图已经让你看过了，核它撑不撑得住：写「核图：撑得住」，或者「核图：撑不住：缺什么、哪里不对」，一句话。人确认过的图，没有大问题就算撑得住。',
-          '3. 标了「要写字」的：写出图提示词，画面照下面「出图规矩」。原来有字的，照「要求」改，没说到的地方别动。剧本没写到的样子、布局，你出主意' + (geoW ? '（场景在底稿里标【待拍板】）' : '') + '，在「替人定的」里一处一行列出来，人会一条一条看。',
+          '3. 标了「要写字」的：写出图提示词，画面照下面「出图规矩」。原来有字的，照「要求」改，没说到的地方别动。剧本没写到的样子、布局，你出主意' + (geoW ? '（场景的方向、锚点是你定的，也列进来）' : '') + '，在「替人定的」里一处一行列出来，人会一条一条看。',
           '4. 只写画面里有的东西，不写「没有什么」。真人写实的电影剧照质感，不要 AI 明信片感；先想清楚合不合理：东西摆在哪、光从哪来。年代、地方、颜色基调和全片对得上。',
           ...(tcats.length ? ['5. ' + TxtWord.ASK] : []),
           ...(cats.length ? ['', '## 出图规矩', ...cats.map(c => RULE[c])] : []),
           ...(tcats.length ? ['', '## 文字描写规矩（只用文字的）', ...tcats.map(c => TxtWord.RULE[c])] : []),
-          '', '## 回复的格式（一样一节，标记照抄，名字一个字不改）', ...(cats.length || !tcats.length ? ['【人物｜童爸爸】', '要撑住：……', '核图：撑得住', '替人定的：', '……（剧本没写、你替人定的样子，一处一行，几个字说清；都照剧本写的就不写这一项）', '出图提示词：', '……（正文，可以几段）', '【场景｜面摊】', '要撑住：……', 'GEO底稿：', '……', '出图提示词：', '……'] : []),
+          '', '## 回复的格式（一样一节，标记照抄，名字一个字不改）', ...(cats.length || !tcats.length ? ['【人物｜童爸爸】', '要撑住：……', '核图：撑得住', '替人定的：', '……（剧本没写、你替人定的样子，一处一行，几个字说清；都照剧本写的就不写这一项）', '出图提示词：', '……（正文，可以几段）', '【场景｜面摊】', '要撑住：……', '场景描述：', '方向：……', '锚点：……', '要用的场地：……', '出图提示词：', '……'] : []),
           ...(tcats.length ? ['【道具｜竹棍】', '要撑住：……', '替人定的：', '……', '文字描写：', '……（正文，一段）'] : []),
-          '没有图的不写「核图」；不用写字的不写「替人定的」「GEO底稿」「出图提示词」；' + (tcats.length ? '只用文字的写「文字描写」，不写「出图提示词」「GEO底稿」；' : '') + (noGeoW ? '标了「不写 GEO 底稿」的场景不写「GEO底稿」这一项；' : '') + '道具有状态的，标记写成【道具｜名字｜状态】。不要开场白和总结。',
+          '没有图的不写「核图」；不用写字的不写「替人定的」「场景描述」「出图提示词」；' + (tcats.length ? '只用文字的写「文字描写」，不写「出图提示词」「场景描述」；' : '') + (noGeoW ? '标了「不写场景描述」的场景不写「场景描述」这一项；' : '') + '道具有状态的，标记写成【道具｜名字｜状态】。不要开场白和总结。',
           '', '## 要写的这几样', ...items.map(line),
           '', '## 全片的设定', settingText(flow), await lookPart(j.项目, flow, null, '图', '全片的光影总基调'),
           '', '## 这一段：第' + j.段 + '段｜' + (str(s.名).trim() || '（没起名）'), sceneText(flow, s),
@@ -782,7 +773,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
           '', '## 别的段', otherScenes(flow, s, items),
           ...(vps.length ? ['', '## 关键帧对着的视频提示词（照它的分镜定是哪一刻、画面里有什么）', ...vps] : []),
           ...(olds.length ? ['', '## 原来的字（要改的那几样）', ...olds] : []),
-          ...(geoW ? ['', '## scene-geo 技能（场景照它写 GEO 底稿）', await skill('scene-geo')] : []), TAIL].join('\n');
+          ...(geoW ? ['', '## scene-desc 技能（场景照它写场景描述）', await sceneSkill()] : []), TAIL].join('\n');
       },
       async apply(j, text) {
         const secs = wordSecs(text), stamp = stampOf(), 产出 = [], done = [], miss = [], bad = [], wrote = [];
@@ -802,8 +793,8 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
               await writeFile(pj(j.项目, ...x.f.txt), head.join('\n') + '\n' + word + '\n');
               产出.push(x.f.txt.join('/'));
               if (x.照) wrote.push([x.f.txt.join('/'), x.照]);
-              const geo = str(v.GEO底稿).trim();
-              if (x.f.geo && !x.不写GEO && geo.length > 40) { await archive(j.项目, x.f.geo, stamp); await writeFile(pj(j.项目, ...x.f.geo), geo + '\n'); 产出.push(x.f.geo.join('/')); }
+              const geo = str(v.场景描述 || v.GEO底稿).trim();
+              if (x.f.geo && !x.不写GEO && geo.length > 40) 产出.push(await putSceneDoc(j.项目, x.f, geo, stamp));
               done.push(x.名称 + (x.状态名 ? '（' + x.状态名 + '）' : ''));
             }
           }
@@ -825,30 +816,30 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         if (!okDir || !parts.every(nameOk) || !/_提示词\.txt$/.test(parts[parts.length - 1])) throw fail('这份字不在资产提示词该在的地方');
         j.字 = parts; j.名 = parts[parts.length - 1].replace(/_提示词\.txt$/, '');
         j.注 = [...parts.slice(0, -1), j.名 + '_提示词_批注.md'];
-        j.geo = parts.length === 4 && parts[2] === '场景' ? [...parts.slice(0, -1), j.名 + '_GEO底稿.md'] : null;
+        j.geo = parts.length === 4 && parts[2] === '场景' ? [...parts.slice(0, -1), j.名 + SCENE_DOC] : null; j.geoOld = j.geo ? [...parts.slice(0, -1), j.名 + SCENE_DOC_OLD] : null;
         if (!(await exists(pj(j.项目, ...j.字)))) throw fail('字不在了');
         if (!(await exists(pj(j.项目, ...j.注)))) throw fail('还没写批注');
       },
       async book(j) {
         const read = async parts => unbom(await fsp.readFile(pj(j.项目, ...parts), 'utf8')).trim();
-        const s = j.geo ? sceneOf(await readFlow(j.项目), j.段) : null, off = !!s && core('noGeo')(s, j.名);   // 这一段标了不要 GEO（11-17）：只改字
-        const word = await read(j.字), note = await read(j.注), geo = j.geo && !off && (await exists(pj(j.项目, ...j.geo))) ? await read(j.geo) : '';
+        const s = j.geo ? sceneOf(await readFlow(j.项目), j.段) : null, off = !!s && core('noGeo')(s, j.名);   // 这一段标了不写场景描述（11-17，不要GEO）：只改字
+        const word = await read(j.字), note = await read(j.注), sd = j.geo && !off ? await readSceneDoc(j.项目, j) : { text: '' }, geo = sd.text;
         j.旧字 = word; j.旧GEO = geo;
         const tx = !!TxtWord && TxtWord.isTxt(word);   // 只用文字、不出图的文字描写（11-17）
-        return ['# 任务：按批注改' + (tx ? '文字描写（只用文字写、不出图的）' : '一张图的字（出图提示词）'), '', '今天 ' + today() + '。这是一个 AI 短视频项目。下面是' + (tx ? '一样东西的文字描写（写视频提示词时照它写）' : '一张图的字') + (geo ? '和它的 GEO 底稿' : '') + '，和人写的批注。请照批注改。',
+        return ['# 任务：按批注改' + (tx ? '文字描写（只用文字写、不出图的）' : '一张图的字（出图提示词）'), '', '今天 ' + today() + '。这是一个 AI 短视频项目。下面是' + (tx ? '一样东西的文字描写（写视频提示词时照它写）' : '一张图的字') + (geo ? '和它的场景描述' + (sd.old ? '（老格式的 GEO 底稿）' : '') : '') + '，和人写的批注。请照批注改。',
           '', '## 要求', '1. 只改批注说到的地方，别的一个字都不动（开头「图1：」「用途：」「要撑住：」「提示词」这几行也照抄，批注说到的除外）。', '2. 批注把原文抄下来改过的，照抄批注，不要再润色。', '3. 批注是提要求的，照要求改这一处，改动尽量小。',
-          ...(geo ? ['4. 这是场景：批注说到空间、布局的，GEO 底稿和字一起改，两边对得上。'] : []),
-          '5. 回复照这个样子：', '【字】', '（改好的整份字，从第一行起）', ...(geo ? ['【GEO底稿】', '（改好的整份底稿；没改就原样抄）'] : []),
-          '', '## 原来的字', word, ...(geo ? ['', '## 原来的 GEO 底稿', geo] : []), '', '## 批注', note, TAIL].join('\n');
+          ...(geo ? ['4. 这是场景：批注说到方向、锚点、场地在哪的，场景描述和字一起改，两边对得上。' + (sd.old ? '场景描述现在是老格式的 GEO 底稿：要改它，就照 scene-desc 整份重写成方向、锚点、要用的场地三行，事实照原来的。' : '')] : []),
+          '5. 回复照这个样子：', '【字】', '（改好的整份字，从第一行起）', ...(geo ? ['【场景描述】', '（改好的整份场景描述；没改就原样抄）'] : []),
+          '', '## 原来的字', word, ...(geo ? ['', '## 原来的场景描述', geo] : []), '', '## 批注', note, ...(geo ? ['', '## scene-desc 技能（场景描述照它写）', await sceneSkill()] : []), TAIL].join('\n');
       },
       async apply(j, text) {
-        const t = text.replace(/\r\n/g, '\n'), a = t.indexOf('【字】'), g = t.indexOf('【GEO底稿】');
+        const t = text.replace(/\r\n/g, '\n'), a = t.indexOf('【字】'), g = t.indexOf('【场景描述】');
         if (a < 0) throw fail('AI 没按要的格式回（要【字】那一块）');
-        const word = body(t.slice(a + 3, g > a ? g : undefined)), geo = g > a ? body(t.slice(g + 7)) : '';
+        const word = body(t.slice(a + 3, g > a ? g : undefined)), geo = g > a ? body(t.slice(g + 6)) : '';
         if (word.length < 40) throw fail('AI 改出来的字太短了');
         const stamp = stampOf(), 产出 = [];
         if (word !== j.旧字) { await archive(j.项目, j.字, stamp); await writeFile(pj(j.项目, ...j.字), word + '\n'); 产出.push(j.字.join('/')); }
-        if (j.geo && j.旧GEO && geo.length > 40 && geo !== j.旧GEO) { await archive(j.项目, j.geo, stamp); await writeFile(pj(j.项目, ...j.geo), geo + '\n'); 产出.push(j.geo.join('/')); }
+        if (j.geo && j.旧GEO && geo.length > 40 && geo !== j.旧GEO) 产出.push(await putSceneDoc(j.项目, j, geo, stamp));
         await archive(j.项目, j.注, stamp);
         const need = /^要撑住[：:]\s*(.+)$/m.exec(word.split(/^提示词$/m)[0] || '');
         await logWord(j, j.字.join('/'), '按批注改字', need ? { 要撑住: oneLine(need[1]) } : null);
@@ -856,43 +847,44 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
       },
     },
     核GEO: {
-      title: j => '照图核对场景布局 · ' + j.名, need: ['段'], key: j => j.名,
+      title: j => '照图核场景描述 · ' + j.名, need: ['段'], key: j => j.名,   // 任务名「核GEO」是老叫法
       async prep(j) {
         const p = j.参数 && typeof j.参数 === 'object' ? j.参数 : {};
         j.类别 = '场景';
         const img = imgParts('场景', j.段, p.图);
         if (!img) throw fail('没说核哪一张场景图');
         j.名 = stemOf(img[img.length - 1]); j.files = wordFiles('场景', j.名, j.段, img);
-        if (!(await exists(pj(j.项目, ...j.files.geo)))) throw fail('这张场景图还没有 GEO 底稿');
+        if (!(await readSceneDoc(j.项目, j.files)).text) throw fail('这张场景图还没有场景描述');
       },
       async book(j) {
         const flow = await readFlow(j.项目), img = j.files.img.join('/');
         j.images = [pj(j.项目, ...j.files.img)];
-        j.旧GEO = unbom(await fsp.readFile(pj(j.项目, ...j.files.geo), 'utf8')).trim();
+        const sd = await readSceneDoc(j.项目, j.files);
+        j.旧GEO = sd.text;
         const users = (Array.isArray(flow.场) ? flow.场 : []).filter(x => x && (x.场景图 || []).some(g => String(g).replace(/\\/g, '/') === img));
         let script = '';
         try { script = await docText(srcPath(j.项目, sceneOf(flow, j.段), j.段)); } catch (e) { /* 读不了就不带 */ }
-        return ['# 任务：场景图确认了，照图把 GEO 底稿再核一遍', '', '今天 ' + today() + '。这是一个 AI 短视频项目。这张场景图人已经确认可用了（图已经让你看过）。GEO 底稿是出图前写的方案，现在照图核：图上有什么、各在哪、从哪往哪看，都以图为准。写提示词时，场景那一段照这份底稿翻。',
+        return ['# 任务：场景图确认了，照图把场景描述再核一遍', '', '今天 ' + today() + '。这是一个 AI 短视频项目。这张场景图人已经确认可用了（图已经让你看过）。场景描述（方向、锚点、要用的场地）是出图前写的，现在照图核：图里远处、近处、左边、右边各是什么，锚点在哪，点了名的场地各在哪，都以图为准。各段写视频提示词时，场景照这份描述写。',
           '', '## 要求（先判断要不要改，要改才改）',
-          '1. 先判断：拿底稿一条一条对图，只看空间：墙、门、窗、床、桌、灯这些固定的东西在哪、朝哪、有没有。颜色、新旧、质感、桌上摆的小东西不算；看不清、说不准的也不算对不上。',
-          '2. 都对得上：【不一样的地方】只写「对得上」，【GEO底稿】只写「不用改」，什么都不动。',
-          '3. 有对不上的才改：照 scene-geo 的办法，只改对不上的那几行，改成图上的样子，别的一个字不动（记号、标签照抄）；图上没画出来、底稿里有的，标【待拍板】，别删。',
+          '1. 先判断：拿场景描述一句一句对图，只看方向、锚点、点了名的场地在哪、有没有。颜色、新旧、质感、摆的小东西不算；看不清、说不准的也不算对不上。',
+          '2. 都对得上：【不一样的地方】只写「对得上」，【场景描述】只写「不用改」，什么都不动。',
+          '3. 有对不上的才改：照 scene-desc，只改对不上的那几句，改成图上的样子，别的一个字不动；描述里点了名、图上没画出来的场地，留着别删，在【不一样的地方】里写明。' + (sd.old ? '现在这份是老格式的 GEO 底稿：要改就照 scene-desc 整份重写成方向、锚点、要用的场地三行，事实照图。' : ''),
           '4. 看下面用到这张图的戏，判断这些对不上的地方会不会影响走位、谁看得见谁、剧情。会影响的写「要：……」，不影响写「不用」。',
-          '5. 回复只有三块，按这个顺序：', '【不一样的地方】', '（一处一行，大白话；都对得上就只写「对得上」）', '【要不要拿回去批图】', '（「不用」，或者「要：……」）', '【GEO底稿】', '（有对不上的：改好的整份底稿；都对得上：只写「不用改」）',
-          '', '## 原来的 GEO 底稿', j.旧GEO, '', '## 用到这张图的段', users.map(x => '第' + x.段 + '段：' + (oneLine(x.表达) || '（没写表达）')).join('\n') || '（只有这一段）',
-          ...(script ? ['', '## 第' + j.段 + '段定稿的剧本', script] : []), '', '## scene-geo 技能', await skill('scene-geo'), TAIL].join('\n');
+          '5. 回复只有三块，按这个顺序：', '【不一样的地方】', '（一处一行，大白话；都对得上就只写「对得上」）', '【要不要拿回去批图】', '（「不用」，或者「要：……」）', '【场景描述】', '（有对不上的：改好的整份场景描述；都对得上：只写「不用改」）',
+          '', '## 原来的场景描述' + (sd.old ? '（老格式的 GEO 底稿）' : ''), j.旧GEO, '', '## 用到这张图的段', users.map(x => '第' + x.段 + '段：' + (oneLine(x.表达) || '（没写表达）')).join('\n') || '（只有这一段）',
+          ...(script ? ['', '## 第' + j.段 + '段定稿的剧本', script] : []), '', '## scene-desc 技能', await sceneSkill(), TAIL].join('\n');
       },
-      async apply(j, text) {   // 11-14 他要的：先判断要不要改，要改才改。AI 说对得上，底稿一个字不动（以前它回的底稿只要和原来不一样就盖上去）
-        const t = text.replace(/\r\n/g, '\n'), tags = ['【不一样的地方】', '【要不要拿回去批图】', '【GEO底稿】'], pos = tags.map(x => t.indexOf(x));
-        if (pos.some(i => i < 0)) throw fail('AI 没按要的格式回（要【不一样的地方】【要不要拿回去批图】【GEO底稿】三块）');
+      async apply(j, text) {   // 11-14 他要的：先判断要不要改，要改才改。AI 说对得上，场景描述一个字不动（以前它回的只要和原来不一样就盖上去）
+        const t = text.replace(/\r\n/g, '\n'), tags = ['【不一样的地方】', '【要不要拿回去批图】', '【场景描述】'], pos = tags.map(x => t.indexOf(x));
+        if (pos.some(i => i < 0)) throw fail('AI 没按要的格式回（要【不一样的地方】【要不要拿回去批图】【场景描述】三块）');
         const part = k => { const ends = pos.filter(x => x > pos[k]); return body(t.slice(pos[k] + tags[k].length, ends.length ? Math.min(...ends) : undefined)); };
         const diff = part(0).split('\n').map(x => x.replace(/^[-·•\d.、\s]+/, '').trim()).filter(Boolean), back = oneLine(part(1)), geo = part(2);
         const 产出 = [], same = !diff.length || (diff.length === 1 && /对得上/.test(diff[0])), need = !same && /^要/.test(back);
         const fixed = !same && geo.length > 40 && !/^不用改/.test(geo) && geo !== j.旧GEO;
-        if (fixed) { await archive(j.项目, j.files.geo); await writeFile(pj(j.项目, ...j.files.geo), geo + '\n'); 产出.push(j.files.geo.join('/')); }
-        const n = diff.length, 事 = same ? '照图核 GEO：对得上，没改' : fixed ? '照图核 GEO：' + n + ' 处对不上，改了' : '照图核 GEO：' + n + ' 处对不上，底稿没改';
-        await updateList(j.项目, j.段, { 类别: '场景', 名称: j.名, 文件: j.files.img.join('/'), 核GEO: same ? '对得上' : diff.join('；').slice(0, 600) + (fixed ? '' : '（AI 没给改好的底稿，底稿没改）'), 拿回去批图: need ? back.replace(/^要[：:]?/, '').trim() || '要' : '', 核GEO时间: nowText(), _log: logOf(j, 事) });
-        return { 结果: same ? '照图核过 GEO：对得上，底稿没动' : fixed ? '照图核过 GEO：' + n + ' 处对不上，底稿照图改了（改之前的那一版收进历史记录）' + (need ? '。有影响走位、视线的，先去批图' : '') : '照图核过 GEO：' + n + ' 处对不上，可 AI 没给改好的底稿，底稿没动', 产出 };
+        if (fixed) 产出.push(await putSceneDoc(j.项目, j.files, geo));
+        const n = diff.length, 事 = same ? '照图核场景描述：对得上，没改' : fixed ? '照图核场景描述：' + n + ' 处对不上，改了' : '照图核场景描述：' + n + ' 处对不上，没改';
+        await updateList(j.项目, j.段, { 类别: '场景', 名称: j.名, 文件: j.files.img.join('/'), 核GEO: same ? '对得上' : diff.join('；').slice(0, 600) + (fixed ? '' : '（AI 没给改好的场景描述，没改）'), 拿回去批图: need ? back.replace(/^要[：:]?/, '').trim() || '要' : '', 核GEO时间: nowText(), _log: logOf(j, 事) });
+        return { 结果: same ? '照图核过场景描述：对得上，没动' : fixed ? '照图核过场景描述：' + n + ' 处对不上，照图改了（改之前的那一版收进历史记录）' + (need ? '。有影响走位、视线的，先去批图' : '') : '照图核过场景描述：' + n + ' 处对不上，可 AI 没给改好的，没动', 产出 };
       },
     },
     影响清单: {
@@ -995,7 +987,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         const pm = await pePart(j, { voice: vo.length > 0, bm: !!j.白模, frame: frames.length > 0 });
         return ['# 任务：给一段戏写 Seedance 视频提示词', '', '今天 ' + today() + '。这是一个 AI 短视频项目。下面有定稿的剧本、镜头表、全片设定、这一段能用的资产图。请照 sd25-pe 的格式写视频提示词。' + range,
           '', '## 要求', '1. 格式照下面「提示词格式」：这一条挂的素材五份以内用写法一，多于五份用写法二。' + (tai ? '【事件脚本】照最后「台词写法」写，不一镜一行；戏照「写戏规矩」写。' : '镜头由剧情需要来设计，不必和镜头表一一对应，写在【事件脚本】里，一镜一行，一镜只讲一两件事；戏照「写戏规矩」写。' + Styles.writeRule), '2. 素材职责里用 @图片1、@图片2……引用资产图，只能用下面「能用的资产图」里的，镜头里看得见的人物、道具、场景都要挂。' + (txts.length ? TxtWord.PROMPT_RULE : ''),
-          '3. 不写总时长（在生成参数里设）；要说清某一段在第几秒（比如白模只管的那几秒），写整秒「第2-4秒」。不写画面里没有的东西。' + (Secs && !tai ? Secs.ASK : ''), '4. ' + gp.rule, '5. 回复' + ['两', '三', '四', '五', '六'][(gp.make ? 1 : 0) + (Secs && !tai ? 1 : 0) + (tai ? 0 : Styles.writeMore)] + '块' + (gp.make ? '（最前面是【GEO底稿】）' : '') + '，照这个样子：', ...(gp.make ? ['【GEO底稿】', '（照 scene-geo 第五节模板写的底稿）'] : []), '【提示词】', '（整份提示词，从「【生成目标】」开始）', '【素材登记】', '[{"ref": "@图片1", "name": "叫法", "path": "资产/……png"}]', ...(Secs && !tai ? Secs.ASK_EG : []), ...(tai ? [] : Styles.writeEg()),
+          '3. 不写总时长（在生成参数里设）；要说清某一段在第几秒（比如白模只管的那几秒），写整秒「第2-4秒」。不写画面里没有的东西。' + (Secs && !tai ? Secs.ASK : ''), '4. ' + gp.rule, '5. 回复' + ['两', '三', '四', '五', '六'][(gp.make ? 1 : 0) + (Secs && !tai ? 1 : 0) + (tai ? 0 : Styles.writeMore)] + '块' + (gp.make ? '（最前面是【场景描述】）' : '') + '，照这个样子：', ...(gp.make ? ['【场景描述】', '（照 scene-desc「写出来的样子」写，一张场景图一份）'] : []), '【提示词】', '（整份提示词，从「【生成目标】」开始）', '【素材登记】', '[{"ref": "@图片1", "name": "叫法", "path": "资产/……png"}]', ...(Secs && !tai ? Secs.ASK_EG : []), ...(tai ? [] : Styles.writeEg()),
           ...(j.白模 ? ['6. 白模视频 @视频1 要挂：素材职责里照下面「这一条挂的白模视频」那一段写，【素材登记】里也登记它（{"ref": "@视频1", "name": "白模", "path": "' + j.白模 + '"}）。'] : []),
           ...(frames.length ? [(j.白模 ? '7' : '6') + '. 关键帧要挂：照下面「这一条挂的关键帧」那一段写，【素材登记】里也登记它们（name 写「关键帧」）。'] : []),
           ...(vo.length ? [(6 + (j.白模 ? 1 : 0) + (frames.length ? 1 : 0)) + '. ' + voiceRule(vo)] : []),
@@ -1017,8 +1009,8 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         await fsp.mkdir(path.dirname(vpPath(j)), { recursive: true });
         try { await fsp.writeFile(vpPath(j), buf, { flag: 'wx' }); }
         catch (e) { if (e.code === 'EEXIST') throw fail('等待 AI 时这份稿已被创建，保留现有内容；AI 答卷可在任务记录里查看'); throw e; }
-        const g0 = t.indexOf('【GEO底稿】');
-        const geoAt = g0 >= 0 && g0 < a ? await saveGeo(j, t.slice(g0 + 7, a)) : '';
+        const g0 = t.indexOf('【场景描述】');
+        const geoAt = g0 >= 0 && g0 < a ? await saveGeo(j, t.slice(g0 + 6, a)) : '';
         const list = await refsIn(j, z > a ? t.slice(z, q > z ? q : undefined) : '', j.assets || []);
         const fb = SB ? SB.bindsOf(sceneOf((await readFlow(j.项目).catch(() => null)) || {}, j.段) || {}) : {};
         for (const r of list) if (/^@图片/.test(r.ref) && fb[r.path]) r.name = SB.regName(fb[r.path]);   // 关键帧｜镜头11｜开头
@@ -1038,7 +1030,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         const secs = await putSecs(j.项目, rel, t);
         const nv = list.filter(r => /^@视频/.test(r.ref)).length, lostF = (Array.isArray(j.关键帧) ? j.关键帧 : []).filter(f => !list.some(r => r.path === f));
         const fNote = lostF.length ? '；注意：关键帧 ' + lostF.map(f => stemOf(f)).join('、') + ' AI 没登记，打开看一眼，出片前要补上' : '';
-        return { 结果: '提示词写好了，挂了 ' + (list.length - nv) + ' 张图' + (nv ? '、' + nv + ' 段白模' : '') + bmNote + fNote + (geoAt ? '；AI 看图新建了一份 GEO 底稿，等你审' : '') + secsSay(secs) + fx.say, 产出: [rel.join('/'), ...(geoAt ? [geoAt] : [])] };
+        return { 结果: '提示词写好了，挂了 ' + (list.length - nv) + ' 张图' + (nv ? '、' + nv + ' 段白模' : '') + bmNote + fNote + (geoAt ? '；AI 看图新写了一份场景描述，等你审' : '') + secsSay(secs) + fx.say, 产出: [rel.join('/'), ...(geoAt ? [geoAt] : [])] };
       },
     },
     /* 生成出片任务书：不用 AI，照固定的样子把这一条要用的东西排好（提示词、挂哪几张图、画布、参数、存到哪） */
@@ -1364,46 +1356,45 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
     return out;
   }
   const ADD_IMG = '要新挂图的（批注要你挂，或者说这一条该挂上）：素材里加一句，写法照 sd25-pe，写清图里要照的东西，装着东西的写上里面的；编号接着往后编，只挂下面「能挂的图」里的。JSON 后面另起一块【素材登记】，只写新挂的，path 照「能挂的图」里的写，像这样：';
-  /* 这一场的 GEO 底稿（照 scene-geo 建的，人审用，不进提示词）：先找这一段文件夹里的，再找 提示词/全局资产/场景 里的；
-     都没有，再看别的段里的（一张场景图几场共用时，底稿常放在头一场的文件夹里） */
+  /* 这一场的场景描述（12-05 起照 scene-desc 写；老的 GEO 底稿照认，公用/核心.js 的 isSceneDoc）：先找这一段文件夹里的，再找 提示词/全局资产/场景 里的；
+     都没有，再看别的段里的（一张场景图几场共用时，常放在头一场的文件夹里）。同一处新的、老的都在：只要新的 */
   const sceneStems = s => s ? [...new Set([...(Array.isArray(s.场景图) ? s.场景图 : []).map(g => stemOf(g)), ...(Array.isArray(s.场景文字) ? s.场景文字 : []).map(sceneStem).filter(Boolean)])] : [];   // 这一场用到的几处地方
-  async function geoOf(name, seg, s) {   // s：这一场。全局资产/场景 里「图名_GEO底稿.md」（文生资产一样一份）只要这一场用到的那几处；标了不要 GEO 的（11-17）不算
-    const all = sceneStems(s), want = all.filter(st => !core('noGeo')(s, st)), out = [], stems = s ? new Set(want) : null;
-    const take = async (rel, ok) => { try { for (const g of (await fsp.readdir(pj(name, ...rel))).sort()) if (/GEO底稿[^/]*\.md$/i.test(g) && (!ok || ok(g))) out.push({ rel: [...rel, g].join('/'), text: unbom(await fsp.readFile(pj(name, ...rel, g), 'utf8')).trim() }); } catch (e) { /* 没有这个文件夹 */ } };
+  async function geoOf(name, seg, s) {   // s：这一场。全局资产/场景 里「图名_场景描述.md」（一个场景一份）只要这一场用到的那几处；标了不写的（不要GEO，11-17）不算
+    const all = sceneStems(s), want = all.filter(st => !core('noGeo')(s, st)), out = [], stems = s ? new Set(want) : null, stemIn = core('sceneDocStem');
+    const take = async (rel, ok) => { try { for (const g of (await fsp.readdir(pj(name, ...rel))).sort()) if (core('isSceneDoc')(g) && (!ok || ok(g))) out.push({ rel: [...rel, g].join('/'), at: rel.join('/') + '/' + stemIn(g), old: core('sceneDocOld')(g), text: unbom(await fsp.readFile(pj(name, ...rel, g), 'utf8')).trim() }); } catch (e) { /* 没有这个文件夹 */ } };
     await take(['提示词', segDir(seg)]);
-    await take(['提示词', '全局资产', '场景'], g => { const m = /^(.+)_GEO底稿\.md$/i.exec(g); return !m || !stems || stems.has(m[1]); });   // 老的（战场GEO底稿.md 这类）照旧都要
+    await take(['提示词', '全局资产', '场景'], g => { const st = stemIn(g); return !st || !stems || stems.has(st); });   // 老的（战场GEO底稿.md 这类）照旧都要
     if (!out.length && (!all.length || want.length)) { try { for (const d of (await fsp.readdir(pj(name, '提示词'))).sort()) if (/^第.+段$/.test(d) && d !== segDir(seg)) await take(['提示词', d]); } catch (e) { /* 没有提示词文件夹 */ } }
-    return out.filter(x => x.text);
+    const got = out.filter(x => x.text), fresh = new Set(got.filter(x => !x.old).map(x => x.at));
+    return got.filter(x => !x.old || !fresh.has(x.at));   // 同一处新的场景描述、老的 GEO 底稿都在：只要新的
   }
-  /* 写视频提示词用得上 scene-geo 的时候（11-18 晚他定：GEO 只在要用时带、只为场景带）：只给路径和要读的几节（ref），不把整份贴进任务书。
-     有底稿：照底稿翻成场景段、写场景图那一句，读六、七两节；没底稿、看图现建：再加第五节的模板 */
-  const GEO_PARTS = ['五、GEO 底稿模板（人审用，不进提示词）', '六、翻译成场景段（喂给模型的那一段）', '七、场景参考图的写法（按 sd25-pe）'];
-  const geoRef = make => '## scene-geo（场景照它写：只读这几节，不用通读）\n' + path.join(SKILLS, 'scene-geo', 'SKILL.md') + ' 里的' + GEO_PARTS.slice(make ? 0 : 1).map(x => '「' + x + '」').join('') + '。';
-  /* 任务书里讲场景的那几句、带的材料、要不要让 AI 看图：有底稿照底稿；没有底稿、有场景图，看图建一份；两样都没有就不讲 GEO */
-  /* 场景段按条裁（11-27 他定）：这一条拍不到的地标不进这一条；有底稿、看图现建两条路都带 GEO_TRIM，没有底稿的两条路带 SCENE_SEEN。来历见 scene-geo 的 changelog v6.7 */
-  const GEO_TRIM = '场景段按条裁（第六节「按条裁」）：只留这一条各镜拍得到的地标关系，主光一句照留；拍不到的地标不点名，也不写它「在镜头身后」「不入画」；要靠它说方向的，改拿镜头或看得见的东西说；别的留下的句子不改字（底稿写着各条一字不差的，也照这条裁）。事件脚本由你写的，镜头朝哪也拿这一镜看得到的东西说（写镜头正对什么），不写镜头「背对××」。';
+  /* 写视频提示词怎么讲场景（12-05 他定：照 scene-desc；技能很短，用得上时整份贴在任务书最后）：
+     有场景描述：照它写；没有、有场景图：AI 看图先写一份（存下来给人审），再照它写；两样都没有、人定了不写的：只照剧本和全片的场景描写。
+     按条裁（11-27 他定）：这一条拍不到的场地不点名。起因：李云龙 3-4 镜头11（镜头在敌群里、背对我军阵地）把「沙袋墙、重机枪架在墙后」整句抄进了提示词 */
+  const SCENE_TRIM = '这一条各镜拍不到的场地不点名，也不写它「在镜头身后」「不入画」；镜头朝哪拍，拿这一镜看得到的东西说（写镜头正对什么），不写镜头「背对××」。';
   const SCENE_SEEN = '场景话只写这一条各镜拍得到的地方和东西；拍不到的不点名，也不写它「不入画」。';
+  const SCENE_USE = '写进【主体与关系】的开头：方向一句（「场景图」换成它的 @图片N；这一条没挂场景图的，照描述里的方向直接说哪边是什么）、锚点一句、这一条用到的场地逐个点名说在哪；人和会动的道具另起，写在后面。' + SCENE_TRIM + '各镜照这套方向写机位、朝哪拍；画面里谁在左、谁在右，每一镜照机位重算。';
   async function geoPart(j, sceneImgs, s) {
-    const all = sceneStems(s), off = all.length > 0 && all.every(st => core('noGeo')(s, st));   // 人定的不要 GEO（11-17）：这一段的场景都标了
-    if (off) return { make: false, images: [], text: '', ref: '', rule: '这一段的场景不用 GEO（人定的：没有严格站位）：场景照全片的场景描写、剧本写，挂了场景图的照图，不建 GEO 底稿，不要编图上才有的细节。' + SCENE_SEEN };
-    const geo = await geoOf(j.项目, j.段, s), imgs = await imgsAt(j.项目, (Array.isArray(sceneImgs) ? sceneImgs : []).filter(g => !s || !core('noGeo')(s, stemOf(g))));   // 标了不要 GEO 的场景图不拿来建底稿
-    const make = !geo.length && imgs.length > 0;   // 没有底稿、有场景图：让 AI 看图先建一份
+    const all = sceneStems(s), off = all.length > 0 && all.every(st => core('noGeo')(s, st));   // 人定的不写场景描述（不要GEO，11-17）：这一段的场景都标了
+    if (off) return { make: false, images: [], text: '', ref: '', rule: '这一段的场景不用场景描述（人定的）：场景照全片的场景描写、剧本写，挂了场景图的照图，不要编图上才有的细节。' + SCENE_SEEN };
+    const geo = await geoOf(j.项目, j.段, s), imgs = await imgsAt(j.项目, (Array.isArray(sceneImgs) ? sceneImgs : []).filter(g => !s || !core('noGeo')(s, stemOf(g))));   // 标了不写的场景图不拿来写描述
+    const make = !geo.length && imgs.length > 0, old = geo.some(x => x.old);   // make：没有场景描述、有场景图，让 AI 看图先写一份
     return {
       make, images: make ? imgs : [],
-      rule: geo.length ? '场景一律照 scene-geo：下面给了这一段的 GEO 底稿（照生成好的场景图核过、人审过的），场景空间、轴线、站位、物件、光，都照底稿翻成场景段（scene-geo 第六节的办法），写进【主体与关系】。' + GEO_TRIM + '底稿里的事实不许改、不许另编；底稿没写的地方不要自己添；底稿标了「逐镜状态」「待定」的照它的说明办。素材职责里场景图那一句照 scene-geo 第七节写（这张图是从哪往哪看的、只采用什么、不采用什么）。'
-        : make ? '场景一律照 scene-geo：这一段还没有 GEO 底稿。你已经看过这一段的场景图了，先照 scene-geo 第五节的模板给它建一份 GEO 底稿（空间里有什么、各在哪、从哪往哪看；只写图上看得到的和剧本点了名的，图和剧本对不上的地方单列出来），放在回复最前面的【GEO底稿】一块里，给人审，不进提示词；再照这份底稿把场景空间、轴线、站位、物件、光翻成场景段（第六节），写进【主体与关系】。' + GEO_TRIM + '素材职责里场景图那一句照第七节写。'
-          : '这一段没有场景图也没有 GEO 底稿：场景只照全片的场景描写和剧本写，不要编图上才有的细节。' + SCENE_SEEN,
-      text: geo.length ? geo.map(x => {   // 给人核对的几节（依据、来源、只给人看的）不贴：点名的工程、数据、脚本写提示词用不上（11-23）
-        const t = PeMap.geoForBook(x.text);
-        return '\n## GEO 底稿（' + x.rel + '；人审用的底稿，照它翻，不要把底稿原文搬进提示词' + (t !== x.text ? '；依据、来源这类给人核对的几节没贴，用不上，不用去翻原文' : '') + '）\n' + t;
+      rule: geo.length ? '场景照 scene-desc（技能在最后）：下面给了这一段的场景描述，方向、锚点、场地在哪都照它，不许改、不许另编；它没写的地方不要自己添。' + (old ? '标着「老的 GEO 底稿」的是以前的格式：只取里面的方向、固定的东西、各场地在哪，记号和表格不用管' + (geo.some(x => !x.old) ? '；和场景描述说的不一样的，照场景描述' : '') + '。' : '') + SCENE_USE
+        : make ? '场景照 scene-desc（技能在最后）：这一段还没有场景描述。你已经看过这一段的场景图了，先照技能里「写出来的样子」给它写一份（方向、锚点、要用的场地；只写图上看得到的和剧本点了名的，一张场景图一份，图和剧本对不上的地方单列出来），放在回复最前面的【场景描述】一块里，给人审；再照它' + SCENE_USE
+          : '这一段没有场景图也没有场景描述：场景只照全片的场景描写和剧本写，不要编图上才有的细节。' + SCENE_SEEN,
+      text: geo.length ? geo.map(x => {   // 老的 GEO 底稿：给人核对的几节（依据、来源、只给人看的）不贴，点名的工程、数据、脚本写提示词用不上（11-23）
+        const t = x.old ? PeMap.geoForBook(x.text) : x.text;
+        return '\n## ' + (x.old ? '老的 GEO 底稿' : '场景描述') + '（' + x.rel + (t !== x.text ? '；依据、来源这类给人核对的几节没贴，用不上，不用去翻原文' : '') + '）\n' + t;
       }).join('\n') : make ? '\n## 这一段的场景图（已经让你看过）\n' + imgs.join('\n') : '',
-      ref: geo.length || make ? geoRef(make) : '',
+      ref: geo.length || make ? '## scene-desc 技能（场景照它写）\n' + await sceneSkill() : '',
     };
   }
-  async function saveGeo(j, text) {   // AI 新建的底稿：存到这一段的文件夹里给人审；那里已经有就不动
-    const t = (text || '').trim(), rel = ['提示词', segDir(j.段), 'GEO底稿.md'];
-    if (t.length < 80 || await exists(pj(j.项目, ...rel))) return '';
-    await writeFile(pj(j.项目, ...rel), '# 第' + j.段 + '段 GEO 底稿\n\n人审用，不进提示词。' + nowText() + ' ' + chLabel(j) + ' 看着场景图、照 scene-geo 建的，还没人审过：看完哪里不对，改这份底稿，再写批注让 AI 照它改提示词。\n\n' + t + '\n');
+  async function saveGeo(j, text) {   // AI 看图新写的场景描述：存到这一段的文件夹里给人审；那里已经有就不动
+    const t = (text || '').trim(), rel = ['提示词', segDir(j.段), SCENE_DOC_SEG];
+    if (t.length < 40 || await exists(pj(j.项目, ...rel))) return '';
+    await writeFile(pj(j.项目, ...rel), '# 第' + j.段 + '段 场景描述\n\n' + nowText() + ' ' + chLabel(j) + ' 看着场景图、照 scene-desc 写的，还没人审过：看完哪里不对，改这一份，再写批注让 AI 照它改提示词。\n\n' + t + '\n');
     return rel.join('/');
   }
   /* 这个项目定下来的全片光影总基调：写提示词的时候带上 */

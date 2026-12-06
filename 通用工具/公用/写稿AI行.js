@@ -3,7 +3,7 @@
      点一行就改字，和你写的几区一样边写边存（这一回头一次存的时候，原稿先进历史记录）；
      每行右边一个「批注」小钮，批注照旧写在那一行下面，交给 AI 改。
      批注靠原文认行：一行改了，它的批注跟着挪到改后的原文上，不然 AI 拿到的原文在稿子里找不到；那一行删掉了，批注跟着去掉。
-     照 GEO 放的那几行（老稿的总场景、分场景、轴线）也能改，头一回改的时候提醒一句：只改这一段，GEO 底稿和别的段不跟着改。
+     老稿里照场景底稿放的那几行（总场景、分场景、轴线）也能改，头一回改的时候提醒一句：只改这一段，场景描述和别的段不跟着改。
    这里只放不碰页面的规矩，node 里能测（通用工具/测试/写稿AI行_测试.cjs）；页面怎么摆在 项目管理_写稿试用.html。 */
 (function (root, factory) {
   const api = factory();
@@ -12,9 +12,9 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   const GEO_RE = /^(总场景|分场景|轴线)/;
-  const isGeo = lab => GEO_RE.test(String(lab || ''));   // 这一行的标签是不是照 GEO 放的
-  const GEO_TIP = '照项目的场景 GEO 放的，各段一字不差。在这里改只改这一段，GEO 底稿和别的段不跟着改；要各段一起换，点「批注」写给 AI。';
-  const GEO_SAY = '这一行是照 GEO 放的：在这里改只改这一段，GEO 底稿和别的段不跟着改';
+  const isGeo = lab => GEO_RE.test(String(lab || ''));   // 这一行的标签是不是老稿里照场景底稿放的
+  const GEO_TIP = '照项目的场景描述放的，各段一样。在这里改只改这一段，场景描述和别的段不跟着改；要各段一起换，点「批注」写给 AI。';
+  const GEO_SAY = '这一行是照场景描述放的：在这里改只改这一段，场景描述和别的段不跟着改';
   const BTN_TIP = '写批注，交给 AI 改';
   /* 能写批注的：AI 写的、有字的行 */
   const notable = (ai, text) => !!ai && !!String(text || '').trim();

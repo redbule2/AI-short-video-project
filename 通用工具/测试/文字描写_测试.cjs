@@ -44,5 +44,5 @@ test('写视频提示词那一节：有字照字，没写的照全片设定', ()
   assert.ok(T.PROMPT_RULE.includes('【主体与关系】'));
   assert.ok(T.PROMPT_RULE.includes('场景那一份只留这一条各镜拍得到的'), '场景的文字描写要按条裁：拍不到的不写进这一条（2026-11-27）');
   assert.deepEqual(Object.keys(T.RULE), ['人物', '道具', '场景']);
-  assert.ok(T.ASK.includes('文字描写') && T.ASK.includes('不写 GEO'));
+  assert.ok(T.ASK.includes('文字描写') && T.ASK.includes('不写场景描述'));
 });

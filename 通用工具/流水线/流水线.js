@@ -6,13 +6,13 @@
    每一页自己的东西写在那一页里。页面之间只靠网址（p＝项目，s＝第几场）和项目里的文件传话。
    一场就是一个「第N段」。东西放在哪：
      定稿的剧本/流水线.json              各页存的（页面写，AI 只读）：梗概、人物、场景、道具、每一场的镜头表
-     定稿的剧本/流水线_AI扩写.json        AI 补的人物、道具描写，照 GEO 写的场景段（AI 写，页面只读；你点「采用」才换进流水线）
+     定稿的剧本/流水线_AI扩写.json        AI 补的人物、道具描写，AI 写的场景段（AI 写，页面只读；你点「采用」才换进流水线）
      定稿的剧本/第N段/第N段_剧本.docx      这一场的剧本（固定格式，自己写或 AI 写），在「剧本」那一步里看、写批注
      定稿的剧本/第N段/第N段_提炼.json      剧本定稿以后 AI 提炼的梗概、这一场的人物道具场景、镜头表，照批注改过的也写这里（AI 写，页面只读；页面看到新的一版就并进全片设定和这一场，你接着改）
      定稿的剧本/第N段/第N段_提炼_批注.md   你给提炼写的批注，点「交给 AI 照批注改」时页面写；AI 改完收进历史记录
      （镜头表那一步 2026-11-12 取消了：剧本定稿、资产确认以后直接写提示词，镜头在提示词的「分镜」里设计。老项目已有的镜头表不动，在「剧本」那一步照旧能看）
      资产/第N段_资产清单.json             AI 列的：这一场还缺什么、出到哪一步，写字记的要撑住、核图（AI 写，页面只读）
-     提示词/全局资产/类别/图名_提示词.txt   资产的字（出图提示词；场景另有 图名_GEO底稿.md）；关键帧的字在 提示词/第N段
+     提示词/全局资产/类别/图名_提示词.txt   资产的字（出图提示词；场景另有 图名_场景描述.md，老的 图名_GEO底稿.md 照认）；关键帧的字在 提示词/第N段
      资产/人物和道具、资产/场景、资产/关键帧/第N段   图放哪（2026-11-20 他定；公用/资产路径.js）：人物道具特效音色放一起，场景单放，只给这一场用的在 关键帧/第N段
      定稿的剧本/第N段/第N段_影响清单.json  剧本重新定稿以后 AI 列的：哪些资产、提示词要再看（AI 写，页面只读）
      资产/第N段_出片记录.json             批准出片时记的：哪一条、那时候提示词的版本（本机服务写，页面只读）
@@ -30,13 +30,13 @@ if (!window.Wait && document.currentScript) document.head.append(Object.assign(d
    老稿还有 视频提示词.txt、视频提示词_02.txt、段落a-b_视频提示词.txt、镜头a-b_视频提示词.txt，照旧认。
    审片以后改的另存一份，名字后面加 _改1、_改2……（2026-11-14 他定）：原稿、前几版留在原处；一条只摆最新那一版，出片也用它。
    接力稿（11-19）：一个镜头拆成前后两条出片，1_改6_前半条.txt、1_改6_后半条.txt，前半条、后半条各算一条 */
-const { vpVer, vpBase, vpNo, vpCode, vpLabel, vpTok, vpFams, nameOk, sceneStem, noImg, setNoImg, noGeo, setNoGeo } = window.Core;   // 视频提示词怎么起名、文件名能不能用：和审片台、本机服务共用 公用/核心.js 那一份
+const { vpVer, vpBase, vpNo, vpCode, vpLabel, vpTok, vpFams, nameOk, sceneStem, noImg, setNoImg, noGeo, setNoGeo, sceneDocAt, sceneDocOld } = window.Core;   // 视频提示词怎么起名、文件名能不能用：和审片台、本机服务共用 公用/核心.js 那一份
 const VID_RE = /\.(mp4|m4v|mov|webm)$/i;
 const SHOTS_TAIL = '_批注截图';
 const FILE = '流水线.json';
-const NOTE_LINE = '项目管理「流水线」页存的。梗概：全片讲什么。人物、道具：全片的，一行一个，「资产」是它引用的那张图（引用了就是对上了）；道具有几个状态、引用了几张图时，「资产」是一个列表，一张图一个状态；「描写改」是这一行的描写最后改动的时间。场景：全片的场景描写，一行写一处地方；场景图：引用的场景图。可用：哪张图人看过、确认能用（图 → 确认的时间），确认过的图各场通用；图重出过、它那一行的描写改过，就要再确认。场：一场一场的，各场的「人物」「道具」写的是上面表里的名字，「场景图」是这一场用的场景图，「场景文字」是这一场用的、只用文字写的地方（全片「场景」里的原句，没有图也算），「不出图」是这一场只用文字写、不出图的几样（人物、道具写名字，场景写地方名：不算缺图，不写出图提示词，写视频提示词时照全片设定里的描写写；挂上了图的照图），「不要GEO」是这一场没有严格站位、不用 GEO 底稿的场景（写地方名：不写、不核 GEO 底稿，写视频提示词也不用），「段落」是这一场的镜头表（一个镜头写什么、起什么作用；字段名照旧叫「段落」；作用写成「标签｜目的，关系」，「秒数」是这一镜预估几秒，「秒数人定」是人改过的，AI 照批注改时照抄；每一镜的「人物」「场景」「道具」是这一镜出场的，场景写地方名）。顶上的「全局」是全片好几段都出场的人物、场景、道具（AI 提炼时估，人能改；好几段都选了的不记也算）；各场的「删掉」是人删掉的、这一段用不着的（类别|名字），AI 重新提炼也不再列。先写剧本（11-16 起），剧本定稿以后 AI 照剧本一次提炼出梗概、这一场的人物道具场景和镜头表（定稿的剧本/第N段/第N段_提炼.json），页面并进全片设定和这一场，人再改；「提炼取」是并进来的那一版的时间，「提炼改」记着 AI 改了哪几样、原来是什么，「提炼批」是人写的还没交出去的批注。写提示词时分镜照剧情需要设计，不必和镜头表一一对应，写在提示词的「分镜」里。「剧本定稿」是人看过剧本以后点的时间，有它、而且不早于剧本最后改动的时间，才许提炼；「回填」是剧本页点「照片子改剧本」、项目照定稿的样片改完剧本的时间，之后剧本没再动，剧本定稿照旧算数；「定稿」是这一场的提炼（出场的、镜头表）定下来的时间，定了才出这一场的资产图；这一场要的图都确认可用了，才写提示词。风格：全片的拍摄风格，「名」是 通用工具/AI短片风格库 里的一种，或者「本项目自己的」（照 提示词/全局资产/全片_光影总基调.txt），「定」是定下来的时间，「换」是从别的风格换过来的时间；一场另选的写在那一场的「风格」里（「风格换」是这一场换风格的时间），没写就照全片的；出资产图、写提示词照它写。「先写提示词」是 true 的场先写初步剧本（11-21 起；11-26 起叫初步剧本）：人先在写稿页写这一段的初步剧本（提示词/第N段/初步剧本.txt，11-26 以前建的叫 自由稿.txt），点「提炼分镜」记成这一场的「剧本定稿」，AI 照初步剧本提炼梗概、出场的和镜头表；「定稿」（分镜定下来）以后出资产图，写提示词时 AI 照镜头表拆、照初步剧本写；初步剧本只是初稿，成片照它二次创作，可以不一样，不回头改它；提炼以后初步剧本又改过，分镜待核对，人点「照旧」或「重新提炼」（只动改到的镜头，号不变）。人在页面上写，AI 只读；一场就是一个「第N段」。';
+const NOTE_LINE = '项目管理「流水线」页存的。梗概：全片讲什么。人物、道具：全片的，一行一个，「资产」是它引用的那张图（引用了就是对上了）；道具有几个状态、引用了几张图时，「资产」是一个列表，一张图一个状态；「描写改」是这一行的描写最后改动的时间。场景：全片的场景描写，一行写一处地方；场景图：引用的场景图。可用：哪张图人看过、确认能用（图 → 确认的时间），确认过的图各场通用；图重出过、它那一行的描写改过，就要再确认。场：一场一场的，各场的「人物」「道具」写的是上面表里的名字，「场景图」是这一场用的场景图，「场景文字」是这一场用的、只用文字写的地方（全片「场景」里的原句，没有图也算），「不出图」是这一场只用文字写、不出图的几样（人物、道具写名字，场景写地方名：不算缺图，不写出图提示词，写视频提示词时照全片设定里的描写写；挂上了图的照图），「不要GEO」是这一场不写场景描述的场景（老叫法；写地方名：不写、不核场景描述，写视频提示词也不带），「段落」是这一场的镜头表（一个镜头写什么、起什么作用；字段名照旧叫「段落」；作用写成「标签｜目的，关系」，「秒数」是这一镜预估几秒，「秒数人定」是人改过的，AI 照批注改时照抄；每一镜的「人物」「场景」「道具」是这一镜出场的，场景写地方名）。顶上的「全局」是全片好几段都出场的人物、场景、道具（AI 提炼时估，人能改；好几段都选了的不记也算）；各场的「删掉」是人删掉的、这一段用不着的（类别|名字），AI 重新提炼也不再列。先写剧本（11-16 起），剧本定稿以后 AI 照剧本一次提炼出梗概、这一场的人物道具场景和镜头表（定稿的剧本/第N段/第N段_提炼.json），页面并进全片设定和这一场，人再改；「提炼取」是并进来的那一版的时间，「提炼改」记着 AI 改了哪几样、原来是什么，「提炼批」是人写的还没交出去的批注。写提示词时分镜照剧情需要设计，不必和镜头表一一对应，写在提示词的「分镜」里。「剧本定稿」是人看过剧本以后点的时间，有它、而且不早于剧本最后改动的时间，才许提炼；「回填」是剧本页点「照片子改剧本」、项目照定稿的样片改完剧本的时间，之后剧本没再动，剧本定稿照旧算数；「定稿」是这一场的提炼（出场的、镜头表）定下来的时间，定了才出这一场的资产图；这一场要的图都确认可用了，才写提示词。风格：全片的拍摄风格，「名」是 通用工具/AI短片风格库 里的一种，或者「本项目自己的」（照 提示词/全局资产/全片_光影总基调.txt），「定」是定下来的时间，「换」是从别的风格换过来的时间；一场另选的写在那一场的「风格」里（「风格换」是这一场换风格的时间），没写就照全片的；出资产图、写提示词照它写。「先写提示词」是 true 的场先写初步剧本（11-21 起；11-26 起叫初步剧本）：人先在写稿页写这一段的初步剧本（提示词/第N段/初步剧本.txt，11-26 以前建的叫 自由稿.txt），点「提炼分镜」记成这一场的「剧本定稿」，AI 照初步剧本提炼梗概、出场的和镜头表；「定稿」（分镜定下来）以后出资产图，写提示词时 AI 照镜头表拆、照初步剧本写；初步剧本只是初稿，成片照它二次创作，可以不一样，不回头改它；提炼以后初步剧本又改过，分镜待核对，人点「照旧」或「重新提炼」（只动改到的镜头，号不变）。人在页面上写，AI 只读；一场就是一个「第N段」。';
 const IMG_RE = /\.(png|jpe?g|webp|gif|avif)$/i;
-const AI_FILE = '流水线_AI扩写.json';   // 定稿的剧本/流水线_AI扩写.json：AI 补的人物、道具描写，照 GEO 写的场景段（AI 写，页面只读；你点「采用」才换进流水线）
+const AI_FILE = '流水线_AI扩写.json';   // 定稿的剧本/流水线_AI扩写.json：AI 补的人物、道具描写，AI 写的场景段（AI 写，页面只读；你点「采用」才换进流水线）
 const GROWS = typeof CSS !== 'undefined' && !!CSS.supports && CSS.supports('field-sizing', 'content');   // 文字框会不会自己长高
 const BOM = String.fromCharCode(0xFEFF);
 const unbom = t => t.startsWith(BOM) ? t.slice(1) : t;
@@ -123,7 +123,7 @@ const F = {
   impact: new Map(),   // 剧本重新定稿以后 AI 列的影响清单：段 → { mtime, 时间, 上回, 总, 资产, 提示词 }
   paraSeen: new Map(),   // AI 提炼的（第N段_提炼.json）看过的那一版：段 → 文件时间
   shotLog: new Map(),  // 批准出片时记的：段 → { mtime, 记录: [{ 时间, 提示词, 提示词时间 }] }
-  words: new Map(),    // 文生资产：字（图名_提示词.txt）、GEO 底稿、字的批注、候选图、图的批注，各场文件夹里的图：路径 → 修改时间
+  words: new Map(),    // 文生资产：字（图名_提示词.txt）、场景描述、字的批注、候选图、图的批注，各场文件夹里的图：路径 → 修改时间
 
   ai: { mtime: 0, data: null },
 };
@@ -283,7 +283,7 @@ async function load(name, keep) {
 }
 
 /* 存盘：边写边存。只有动过才写；没有这个文件的项目，不写字就不建 */
-/* 人物、道具哪一行的描写、图、音色动过，哪一场换了出场的（含只用文字、不要 GEO 的切换，11-17）：各记一个时间。用到它的各场，资产那一步会标「待核对」，写好的提示词标「资产改了」 */
+/* 人物、道具哪一行的描写、图、音色动过，哪一场换了出场的（含只用文字、不写场景描述的切换，11-17）：各记一个时间。用到它的各场，资产那一步会标「待核对」，写好的提示词标「资产改了」 */
 const rowSig = e => e.描写.trim() + '｜' + e.资产.join('、') + (typeof e.音色 === 'string' ? '｜音色' + e.音色 : '');
 const castSig = s => LISTS.map(K => s[K.key].join('、')).join('｜') + '｜' + s.场景图.join('、') + '｜' + s.人物图.join('、') + '｜' + s.道具图.join('、') + '｜' + uniq(s.场景文字).join('、') + '｜' + JSON.stringify(s.不出图 || null) + JSON.stringify(s.不要GEO || null);
 function markBase() {
@@ -449,7 +449,7 @@ function normAssets(j) {
     .map(x => ({ 类别: str(x.类别).trim(), 名称: str(x.名称).trim(), 文件: cleanFile(x.文件), 状态: str(x.状态).trim(), 说明: str(x.说明).trim(), at: '',
       状态名: str(x.状态名).trim(), 要撑住: str(x.要撑住).trim(), 核图: str(x.核图).trim(), 核图时间: +x.核图时间 || 0, 核GEO: str(x.核GEO).trim(), 拿回去批图: str(x.拿回去批图).trim(), 核GEO时间: str(x.核GEO时间), 提示词: str(x.提示词).trim(),
       替人定的: (Array.isArray(x.替人定的) ? x.替人定的 : []).map(t => str(t).trim()).filter(Boolean).slice(0, 12),
-      过程: (Array.isArray(x.过程) ? x.过程 : []).filter(p => p && typeof p === 'object').map(p => ({ 时间: str(p.时间), 事: str(p.事), 渠道: str(p.渠道), 目录: str(p.目录).replace(/\\/g, '/') })).filter(p => p.事).slice(-12) }));   // 后面几样是文生资产那一套记的（写字、出图、核图、核 GEO；关键帧对着哪一条提示词；AI 替人定的、AI 在这一样上做过的事）
+      过程: (Array.isArray(x.过程) ? x.过程 : []).filter(p => p && typeof p === 'object').map(p => ({ 时间: str(p.时间), 事: str(p.事), 渠道: str(p.渠道), 目录: str(p.目录).replace(/\\/g, '/') })).filter(p => p.事).slice(-12) }));   // 后面几样是文生资产那一套记的（写字、出图、核图、核场景描述；关键帧对着哪一条提示词；AI 替人定的、AI 在这一样上做过的事）
 }
 /* 写在清单、流水线里的路径 → 项目里的「资产/…」；不在 资产 里的不认 */
 function assetParts(file) {
@@ -509,8 +509,8 @@ async function loadSides() {
     frames.set(s.段, list.sort((a, b) => frameSort(a.file, b.file)));
     for (const x of list) if (!itime.has(x.file.toLowerCase())) itime.set(x.file.toLowerCase(), x.mtime || 0);   // 关键帧重出过：确认要重来
   }
-  // 文生资产：字（图名_提示词.txt）、GEO 底稿、字的批注在不在；候选图（图名_候选.png）、图上写的批注在不在；各场文件夹本层的图（关键帧）
-  const words = new Map(), PW = /(_提示词\.txt|_提示词_批注\.md|_GEO底稿\.md)$/i;
+  // 文生资产：字（图名_提示词.txt）、场景描述、字的批注在不在；候选图（图名_候选.png）、图上写的批注在不在；各场文件夹本层的图（关键帧）
+  const words = new Map(), PW = /(_提示词\.txt|_提示词_批注\.md|_场景描述\.md|_GEO底稿\.md)$/i;
   for (const c of ['人物', '道具', '场景']) for (const e of await ls('提示词/全局资产/' + c)) if (e.kind === 'file' && PW.test(e.name)) words.set('提示词/全局资产/' + c + '/' + e.name, e.mtime || 0);
   for (const c of [AP.CP, AP.SC]) for (const e of await ls('资产/' + c)) if (e.kind === 'file' && (CAND_RE.test(e.name) || /_批注\.md$/i.test(e.name))) words.set('资产/' + c + '/' + e.name, e.mtime || 0);
   for (const s of F.doc.场) {
@@ -542,7 +542,7 @@ async function loadSides() {
       scene: (s, line, f, t) => { useSceneImg(s, line, f); s.出场改 = later(s.出场改, t); if (F.base) F.base.set('场/' + s.段, castSig(s)); seen(f); } });
     if (got.length) { linked = true; toast(AssetMatch.say(got)); }
   }
-  // AI 补的描写、照 GEO 写的场景段
+  // AI 补的描写、AI 写的场景段
   if ((await ls('定稿的剧本')).some(e => e.kind === 'file' && e.name === AI_FILE)) {
     const p = at([name, '定稿的剧本', AI_FILE]), st = await FS.stat(p);
     if (st && st.mtime !== F.ai.mtime) {
@@ -719,7 +719,7 @@ function aiText(key, name) {
 /* 交给 AI 了、它还没补出来 */
 function aiWaiting(key, name) {
   if (AI.ok) {   // 有 AI 任务的服务：看这一样是不是正有任务在做
-    const j = key === '场景' ? jobOf('场景GEO') : jobOf('补细', null, x => (x[key] || []).includes(name));
+    const j = key === '场景' ? null : jobOf('补细', null, x => (x[key] || []).includes(name));   // 场景那一样早就没有任务了
     return jobLive(j) ? nowText(new Date(j.建)).slice(5, 16) : '';
   }
   const b = F.doc.补细, asked = timeOf(key === '场景' ? b.场景 : b[key][name]);
@@ -816,7 +816,7 @@ function seeOld(seg, kind) {
   const d = docsOf(seg), e = kind === 'shots' ? d.shots : d.script || d.combined;
   if (e) openShell(at(e.path), '第' + seg + '段 · ' + (kind === 'shots' ? '镜头表' : '剧本'));
 }
-/* 一份文字（GEO 底稿这类）：弹出来看 */
+/* 一份文字（场景描述这类）：弹出来看 */
 async function showText(parts) {
   let text;
   try { text = C.decodeText((await FS.read(parts)).buf).text; } catch (e) { toast('打不开：' + e.message, 'err'); return; }
@@ -1588,11 +1588,11 @@ function assetChip(it, opener) {   // opener：点开这一格时另有做法（
 
 /* ---------- 文生资产（2026-11-14 他定的：字先定，图后出。讨论记录 通用工具/流水线/文生资产_讨论.md，流程图 文生资产_流程图.html）----------
    剧本定稿以后，每一样（人物、道具、场景；关键帧在提示词那一步）走同一条线：
-   AI 写字（读定稿的剧本：写清要撑住什么戏；已经有图的核一遍撑不撑得住；没图的写出图提示词，场景先写 GEO 底稿）
+   AI 写字（读定稿的剧本：写清要撑住什么戏；已经有图的核一遍撑不撑得住；没图的写出图提示词，场景先写场景描述）
    → 你批字（自己改，或写批注交给 AI 改）→ 点「在 Codex 里出图」，或者资产页顶上「出图」一次勾几样（11-23 他定：一样开一个 Codex 新对话，话自动发进去，
    Codex 先照字出第一张；你在那个对话里聊，满意了说「定稿」，这里换上、算确认可用。聊的时候存的是「图名_候选.png」，定稿前旧图照用）
-   → 要再改：点开图框出来写批注，点「照批注改图」（也是开一个 Codex 对话聊），或者回去改字。场景图确认以后，AI 照图再核一遍 GEO 底稿。
-   字：提示词/全局资产/类别/图名_提示词.txt（关键帧：提示词/第N段/图名_提示词.txt）；GEO 底稿：同一处「图名_GEO底稿.md」；字的批注：「图名_提示词_批注.md」。
+   → 要再改：点开图框出来写批注，点「照批注改图」（也是开一个 Codex 对话聊），或者回去改字。场景图确认以后，AI 照图再核一遍场景描述。
+   字：提示词/全局资产/类别/图名_提示词.txt（关键帧：提示词/第N段/图名_提示词.txt）；场景描述：同一处「图名_场景描述.md」（老的「图名_GEO底稿.md」照认）；字的批注：「图名_提示词_批注.md」。
    AI 写的「要撑住」「核图」「核GEO」记在 资产/第N段_资产清单.json 里这张图的那一条（页面只读） ---------- */
 const CAND_RE = /_候选\.(png|jpe?g|webp)$/i;
 const BMF_RE = /_白模帧\.(png|jpe?g|webp)$/i;   // 出关键帧时从白模截的那一刻（过程文件，放在关键帧旁边）：不算关键帧
@@ -1619,10 +1619,10 @@ function wordFor(s, cat, stem, img, it) {
   const seg = s.段, frame = cat === '关键帧';
   const pdir = frame ? '提示词/' + segName(seg) : '提示词/全局资产/' + cat, adir = frame ? AP.segDir(seg) : AP.catDir(cat);
   img = img || adir + '/' + stem + '.png';
-  const txtOnly = !frame && !!(it && it.只字);   // 只用文字的：只有一份文字描写，没有图、候选、GEO 底稿
+  const txtOnly = !frame && !!(it && it.只字);   // 只用文字的：只有一份文字描写，没有图、候选、场景描述
   const w = { s, seg, cat, stem, img, it: it || null, frame, txtOnly,
     name: it && KIND[it.类别] ? it.名称 : stem, state: it && KIND[it.类别] && it.sub ? it.sub : '', text: it && it.文字 || '',
-    txt: pdir + '/' + stem + '_提示词.txt', note: pdir + '/' + stem + '_提示词_批注.md', geo: cat === '场景' && !txtOnly && !noGeo(s, stem) ? pdir + '/' + stem + '_GEO底稿.md' : '',   // 不要 GEO 的场景（11-17）：没有底稿这一块
+    txt: pdir + '/' + stem + '_提示词.txt', note: pdir + '/' + stem + '_提示词_批注.md', geo: cat === '场景' && !txtOnly && !noGeo(s, stem) ? sceneDocAt(pdir, stem, p => F.words.has(p)) : '',   // 场景描述（老的 GEO 底稿照认）；标了不写的（不要GEO，11-17）没有这一块
     cand: adir + '/' + stem + '_候选.png', imgNote: adir + '/' + stem + '_批注.md', shots: adir + '/' + stem + SHOTS_TAIL };
   const has = p => F.words.has(p);
   Object.assign(w, { hasTxt: has(w.txt), hasNote: has(w.note), hasGeo: !!w.geo && has(w.geo), hasCand: !txtOnly && has(w.cand), hasImgNote: !txtOnly && has(w.imgNote) });
@@ -1633,7 +1633,7 @@ function wordFor(s, cat, stem, img, it) {
   w.need = r.要撑住 || '';
   w.checkCand = r.核图 && w.hasCand && nearTime(ct, F.words.get(w.cand)) ? r.核图 : '';
   w.checkImg = r.核图 && w.hasImg && !w.checkCand && (!ct || nearTime(ct, fileTimeOf(img))) ? r.核图 : '';
-  const gt = timeOf(r.核GEO时间), gok = !!gt && gt + 999 >= fileTimeOf(img);   // 照图核 GEO：核的是现在这张图才算
+  const gt = timeOf(r.核GEO时间), gok = !!gt && gt + 999 >= fileTimeOf(img);   // 照图核场景描述：核的是现在这张图才算
   w.geoNote = gok && w.geo ? r.核GEO || '' : ''; w.geoBack = gok && w.geo ? r.拿回去批图 || '' : '';
   const live = (k, pred) => AI.jobs.some(j => j.事 === k && jobLive(j) && pred(j)), key = cat + '/' + stem;
   w.drawing = live('出图', j => j.类别 === cat && j.文件名 === stem) || live('改图', j => j.类别 === cat && j.文件名 === stem);
@@ -1731,7 +1731,7 @@ async function dropCand(w) {
 
 /* 资产格子、提示词那一步的关键帧都用的几样：确认、看大图时顶上那一条、候选图、格子右边眼下该做的那一件 */
 const pageNow = () => { if (!(PAGE.repaint && PAGE.repaint() !== false)) rerender(); };
-/* 确认一张图可用（on：确认；不然取消）。11-15 起不再自动让 AI 核 GEO（只复制、不自动开）：要核到资产详情页点「照图核 GEO」 */
+/* 确认一张图可用（on：确认；不然取消）。11-15 起不再自动让 AI 核场景描述（只复制、不自动开）：要核到资产详情页点「照图核场景描述」 */
 function confirmImg(s, it, on) {
   setMark(it.at, on, sinceOf(it));
   if (on) noteSrc(it.at, srcOfIt(it));   // 记下这张照的是现在哪一句（11-23）：以后描写、镜头变了才认得出
@@ -1749,7 +1749,7 @@ const shellActs = (s, it, w) => close => {
   const ok = imgOk(it, w), file = it && it.at || (w && w.img), label = it ? it.名称 + (it.sub ? '（' + it.sub + '）' : '') : w ? w.stem : '';
   return [
     w && w.checkImg ? noteEl('AI 核图', w.checkImg) : null,
-    w && w.geoBack ? h('span', { class: 'fn-note as-note warn', title: w.geoBack }, 'GEO 对不上：要拿回去批图') : null,
+    w && w.geoBack ? h('span', { class: 'fn-note as-note warn', title: w.geoBack }, '场景描述对不上：要拿回去批图') : null,
     w ? h('button', { class: 'btn sm', type: 'button', disabled: w.drawing, title: '先在图上框出来、写好批注，再点这里：开一个 Codex 新对话，以这张为底只改你说到的地方；在那个对话里接着聊，满意了说「定稿」就换上', onclick: async () => { if (await askEditImg(s, w)) close(); } }, '照批注改图') : null,
     ok ? h('span', { class: 'fs-state ok', title: '确认的时间：' + F.doc.可用[file] }, icon('check'), '确认过可用')
       : h('button', { class: 'btn sm', type: 'button', title: '这张图看过了、能用。确认过的图，别的段不用再确认', onclick: () => { it && it.at ? confirmImg(s, it, true) : confirmW(s, w, true); toast('「' + label + '」确认可用'); close(); } }, icon('check'), '这张确认可用')];
@@ -1787,7 +1787,7 @@ function wordPills(s, it, w) {
   if (it && it.文字 && w.hasImg && !w.follow) return [b('用上这张图', '图出好了：这一段改用这张图（全片设定里那一句还在）', () => { useSceneImg(s, it.文字, w.img); pageNow(); })];
   if (w.step === 'cand') return [b('看新图', w.hasImg ? '出了一张新图：点开和旧图并排比，挑「用旧图」或「用新图」' : '出了一张新图：点开看，用不用', () => openWord(s, w))];
   if (w.step === 'word') return [b(w.hasNote ? '批注没交' : '批字', '弹出来看字：自己改，或者写批注交给 AI 改；字定了点「在 Codex 里出图」', () => openWord(s, w))];
-  if (w.step === 'none') return [b('写出图提示词', '交给 AI 写这一样的出图提示词' + (w.geo ? '（先写 GEO 底稿）' : '') + '：读定稿的剧本，写清要撑住什么戏。写好你批，字定了才出图', async () => { if (await askWords(s, [w])) pageNow(); })];
+  if (w.step === 'none') return [b('写出图提示词', '交给 AI 写这一样的出图提示词' + (w.geo ? '（先写场景描述）' : '') + '：读定稿的剧本，写清要撑住什么戏。写好你批，字定了才出图', async () => { if (await askWords(s, [w])) pageNow(); })];
   return [];
 }
 /* 格子底下那一行小字：这一样走到哪了 */
@@ -1795,8 +1795,8 @@ function chipTx(it, w) {
   const has = it ? !!it.at : w.hasImg;
   const parts = has ? [w.step === 'cand' || w.step === 'ai-img' || w.step === 'ai-word' ? WORD_TX[w.step] : checkBad(w.checkImg) ? 'AI 核图说有问题' : '']
     : [it && (it.状态 === '图不在了' || it.状态 === '表里没有这一行') ? it.状态 : '', wordTx(w)];
-  if (w.geoing) parts.push('AI 在照图核 GEO');
-  else if (w.geoBack) parts.push('GEO 对不上');
+  if (w.geoing) parts.push('AI 在照图核场景描述');
+  else if (w.geoBack) parts.push('场景描述对不上');
   if (w.frameStale) parts.push(w.staleTx || '提示词改过，看一眼');   // 提示词那一步的关键帧：这一条改过、参考图换过
   return parts.filter(Boolean).join(' · ');
 }

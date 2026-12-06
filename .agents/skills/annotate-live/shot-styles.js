@@ -18,7 +18,7 @@ module.exports = function (d) {
   const Z = PromptDraft ? PromptDraft.Zoned : null;
   const STYLES = ['合并', '分区'];
   const otherOf = s => s === '合并' ? '分区' : '合并';
-  const REPLY_NAMES = ['提示词', '素材登记', '秒数', 'GEO底稿', '判断', '标题', '合并', '分区', '另一种'];
+  const REPLY_NAMES = ['提示词', '素材登记', '秒数', '场景描述', '判断', '标题', '合并', '分区', '另一种'];
   const sidePath = j => vpPath(j).replace(/\.txt$/, '_写稿.json');
   const relOf = j => ['提示词', segDir(j.段), str(j.名)];
   const noOf = n => String(Number(n) || n);
