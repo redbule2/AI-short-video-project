@@ -99,8 +99,8 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     assert.match(threeColumnRule, /机位\/景别\/角度写从哪儿拍、朝哪拍、多大景别，以及如何运镜；/);
     assert.ok(threeColumnRule.includes('以及关键道具在哪！按画面实际写') && !threeColumnRule.includes('不动不写'));
     assert.match(threeColumnRule, /构图：开头一两句定好前后构图（前景、主体、后景）或左右构图（左右或左中右），写清镜头指向谁、人一开始面朝哪边、看哪.*前景不能挡动作.*接住上一镜留下的动作、视线、道具或未变状态/);
-    assert.match(threeColumnRule, /灯光：按需填写，这一镜的光影要专门交代时才写，写清楚本镜头的光影明暗关系.*照【基础设定】的影像风格和光色基调.*不把光色基调那句再抄一遍；用不着就不写这一栏。/);
-    assert.match(threeColumnRule, /动作：写清楚演员怎么演、表情怎么表演，说清楚这场戏的前因后果、周围环境怎么变化；镜头运镜也在这里的文字中二次用到.*画外的不写.*看、转、走的方向要和构图定的朝向对得上.*只写核心变化/);
+    assert.match(threeColumnRule, /灯光：按需填写，协助表达氛围感（照动作栏写的情绪和氛围配合着打），这一镜的光影要专门交代时才写，写清楚本镜头的光影明暗关系.*照【基础设定】的影像风格和光色基调.*不把光色基调那句再抄一遍；用不着就不写这一栏。/);
+    assert.match(threeColumnRule, /动作：说清楚这场戏的前因后果，写清楚演员怎么演、表情怎么表演、周围环境怎么变化；什么时候开始运镜也写在这里：机位栏写的运镜，在动作里写明从哪一刻开始.*一定要把情绪和氛围感讲到位.*灯光栏也照它配合着打光.*画外的不写.*看、转、走的方向要和构图定的朝向对得上.*只写核心变化/);
     assert.match(threeColumnRule, /台词与口型：有台词时，在动作里说话人开口那一刻写明是谁说、用什么语气说，用 \{原话\} 放入原词.*自然闭口/);
     assert.ok(book.includes('【生成目标】\n……') && book.includes('【秒数】') && book.includes('不写 @图片N') && book.includes('## 写戏规矩'));
     assert.ok(!book.includes('【判断】'), '头一回写不先判断');
@@ -231,7 +231,7 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     assert.match(r.结果, /（镜头1）/);
     const t = setup(handRaw.replace(PARA, '镜头1：甲拿书。\r\n镜头2：乙接书。'), { 写法: '分镜', 镜头信息: [] }), k = job();
     const formatBook = await t.K.另写一种.book(k);
-    assert.ok(formatBook.includes('构图：开头一两句') && formatBook.includes('灯光：按需填写') && formatBook.includes('写清楚演员怎么演') && formatBook.includes('用什么语气说') && formatBook.includes('不加不减事情'));
+    assert.ok(formatBook.includes('构图：开头一两句') && formatBook.includes('灯光：按需填写') && formatBook.includes('写清楚演员怎么演') && formatBook.includes('用什么语气说') && formatBook.includes('情绪和氛围感讲到位') && formatBook.includes('不加不减事情'));
     await t.K.另写一种.apply(k, '【分区】\n镜头1：\n' + Z1.join('\n') + '\n\n镜头2：\n' + Z2.join('\n'));
     assert.equal(t.side().镜头写法, undefined); assert.deepEqual(t.side().镜头信息.map(m => m.另一种), [Z1, Z2]);
   });
