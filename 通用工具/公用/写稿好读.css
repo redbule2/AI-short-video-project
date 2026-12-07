@@ -1,0 +1,139 @@
+/* 写稿页 · 好读（2026-12-06，当天改到第三版；12-07 换字体）。
+   他说「人工审阅体验不好……层次分明，方便阅读」，给过一份手册式 PDF 当参考（包子铺抢包_定稿提示词与资产.pdf）。
+   第二版（栏名小牌子在左、正文在右）他说：「不是这样的，我要的是，干净，分区明确，灯光，动作，不建议标题和内容左右排列，上下排列吧，你站在人的视觉感受，阅读体验上设计」。
+   只动摆法和颜色，提示词的字一个不改；排在别的样式后面，盖掉它们。颜色只走皮肤变量。
+   ① 一条左边线：镜头牌、栏名、正文都贴着同一条线往下排，眼睛顺着一条线找。
+   ② 栏名在上、正文在下：栏名是小标题，后面拖一道细线把这一栏和上一栏隔开；离自己的正文近、离上一栏远。机位、构图、灯光、动作、音效五栏一个样子，没有例外。
+   ③ 一行最多四十八九个字：稿子这一栏最宽 840，窗口再宽它也不跟着变宽，待在中间（对照着看放宽一倍）。
+   ④ 颜色省着用：强调色只给镜头牌和栏名；正文里只有台词是黄底，难点一道红线，音效蓝灰字；名字底下的虚线鼠标移上去、点进去才显。
+   ⑤ 平时用不着的收着：没填的「作用」不显，说明文字、上移复制这些钮平时淡着，鼠标到这一镜才露出来。
+   ⑥ 标题和正文两种字体：他说「标题和正文字体不要一样啊」，五套搭配里挑了「宋体标题配微软雅黑」。标题（分区标题、镜头牌、镜头标题、栏名）是粗宋体，正文和卡片里的小字是微软雅黑。
+      粗宋体用电脑自带的思源宋体；没装的电脑（老版本 Windows）用随软件带的那份（公用/字体/思源宋体粗体，他点的「带上宋体」），不落到老「宋体」。 */
+
+@import url('字体/思源宋体粗体/思源宋体粗体.css');   /* 随软件带的思源宋体粗体：只有 @font-face，电脑上没装思源宋体才会去取 */
+
+:root {
+  --rd-head: 'Noto Serif SC', 'Source Han Serif SC', 'Noto Serif SC Bundled', var(--serif);   /* 标题字体：宋体。分区标题、镜头牌、镜头标题、栏名。先用电脑自带的，没有才用随软件带的那份 */
+  --rd-font: 'Microsoft YaHei', var(--sans);   /* 正文字体：微软雅黑。不许和标题同一款 */
+  --rd-acc: var(--cheng);   /* 强调色：编号牌、镜头牌 */
+  --rd-acc-ink: color-mix(in srgb, var(--cheng) 72%, var(--ink));   /* 强调色的字 */
+  --rd-rule: color-mix(in srgb, var(--jin) 80%, var(--cheng));      /* 大标题底下那道线 */
+  --rd-snd-ink: color-mix(in srgb, var(--lan) 62%, var(--ink));     /* 音效的字 */
+  --rd-say: color-mix(in srgb, var(--jin) 26%, var(--sheet));       /* 台词底色 */
+  --rd-sheet: 840px;        /* 稿子这一栏最宽：镜头卡里一行正文四十八九个字，再宽眼睛扫到头回不来 */
+  --rd-w: 790px;            /* 一行正文最宽（稿子放宽的时候兜着：对照着看、公共几区） */
+  --rd-pad: 28px;           /* 镜头卡左右留白 */
+  --rd-in: 9px;             /* 文字框的框比字往外多出来的一圈：平时不画框，字正好贴着左边线 */
+}
+
+/* 文字框的高跟着字走，交给浏览器自己算：原来是打字、拉窗口时用脚本量一次高，正文中途变窄（滚动条冒出来、点了「对照着看」）就没人重量，最后几行被切掉 */
+@supports (field-sizing: content) { .wr-ta { field-sizing: content; height: auto !important; } }
+
+/* ---------- 稿子这一栏：窗口宽了不跟着一直变宽，待在中间；对照着看要两栏并排，放宽一倍 ---------- */
+#sheet, #guide, #filmedBar { max-width: var(--rd-sheet); margin-right: auto; margin-left: auto; }
+#sheet, #guide { width: 100%; }
+#canvas:has(.p-shot.cmp) > :is(#sheet, #filmedBar), .col:has(.p-shot.cmp) > #guide { max-width: calc(var(--rd-sheet) * 2 - 80px); }
+
+/* ---------- 分区大标题 ---------- */
+#sheet .sec-h { gap: 10px; margin: 0 0 14px; padding: 0 0 9px; border-bottom: 2px solid var(--rd-rule); }
+#sheet .sec-no { width: auto; min-width: 28px; height: 24px; padding: 0 7px; border: 0; border-radius: 5px; background: var(--rd-acc); color: var(--on-acc); font: 700 13.5px/1 var(--rd-head); }
+#sheet .sec-name { font: 700 20px/1.35 var(--rd-head); letter-spacing: .04em; color: var(--rd-acc-ink); }
+#sheet .sec-line { background: none; }   /* 原来那条渐隐线不要了，留着占位把右边的钮顶过去 */
+#sheet > section[data-sec="shots"] > .sec-h { margin-bottom: 12px; }
+
+/* ---------- 栏名：小标题，后面拖一道细线把这一栏和上一栏隔开。镜头里的几栏、AI 写的几区用同一个样子 ---------- */
+.zk, .blk > .lab { display: flex; align-items: center; gap: 10px; margin: 0; padding: 0; border-radius: 0; background: none; color: var(--rd-acc-ink); font: 700 16px/1.8 var(--rd-head); letter-spacing: .1em; text-align: left; white-space: nowrap; }
+.zk::after, .blk > .lab::after { content: ''; flex: 1; min-width: 12px; height: 1px; background: var(--edge-2); }
+.zf:focus-within .zk { color: var(--rd-acc-ink); }
+
+/* ---------- AI 写的几区：一条一段，栏名在上、正文在下 ---------- */
+.blk { font-family: var(--rd-font); flex-wrap: wrap; gap: 0 12px; padding-top: 5px; padding-bottom: 5px; }
+.blk + .blk { margin-top: 10px; }
+.blk > .lab { flex: 0 0 100%; }
+.blist .ed { max-width: var(--rd-w); }
+.blk.ai:not(.mine):not(.noted):not(.red):not(:focus-within) { box-shadow: none; }   /* 「AI 写的」那道竖线不要了：标题上已经写着；你改过的、批过的照旧有 */
+/* 素材那几句：@图片N 做成实底牌子，小图大一点、方的 */
+[data-sec="refs"] .blist .ref { padding: 2px 9px 2px 2px; border-color: var(--qing); border-radius: 6px; background: var(--qing); color: var(--on-acc); }
+[data-sec="refs"] .blist .ref::before { width: 24px; height: 24px; border-radius: 4px; }
+
+/* ---------- 镜头卡 ---------- */
+.pshots { gap: 18px; }
+.p-shot { border-top: 3px solid var(--rd-acc); border-radius: 10px; }
+.p-shot.selected, .p-shot:focus-within { border-top-color: var(--rd-acc); }
+.p-shot .shot-h { padding: 16px var(--rd-pad) 2px; border-bottom: 0; background: none; }
+.p-shot:focus-within .shot-h { background: none; }
+.shot-handle { flex: 0 0 14px; margin-left: -23px; text-align: center; }   /* 拖动的把手挂到左边留白里：镜头牌贴上左边线 */
+.shot-no { padding: 2px 11px; border-radius: 5px; background: var(--rd-acc); font: 700 14px/1.6 var(--rd-head); letter-spacing: .04em; }
+.p-shot .shot-title { font: 700 18px/1.5 var(--rd-head); letter-spacing: .02em; color: var(--ink); }
+.p-shot .shot-title:not(:hover):not(:focus):not(:placeholder-shown) { border-bottom-color: transparent; }
+.shot-handle, .shot-ops { opacity: .25; transition: opacity .15s; }
+.p-shot:hover .shot-handle, .p-shot:hover .shot-ops, .p-shot:focus-within .shot-handle, .p-shot:focus-within .shot-ops { opacity: 1; }
+/* 「作用」：细的一行。没填的平时不显（地方留着，不让下面的字跳），鼠标到这一镜、点进去才露出来 */
+.purpose-field { gap: 4px; margin: 2px var(--rd-pad) 0; font: 400 13px/1.7 var(--rd-font); color: var(--ink-3); transition: opacity .15s; }
+.p-shot:not(:hover):not(:focus-within) > .purpose-field:has(.shot-purpose:placeholder-shown) { opacity: 0; }
+.shot-purpose { padding: 0 6px; border-color: transparent; background: transparent; font: 400 13.5px/1.6 var(--rd-font); color: var(--ink-2); }
+.shot-purpose:hover { border-color: var(--edge-2); }
+.shot-purpose:focus { background: var(--sheet); color: var(--ink); }
+/* 「镜头正文」那句说明：光标进了这一镜才露在卡片右下角 */
+.p-shot > .shot-caption { position: absolute; right: var(--rd-pad); bottom: 10px; margin: 0; font-size: 0; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.p-shot > .shot-caption > span { font: 12px/1.6 var(--rd-font); color: var(--ink-4); }
+.p-shot:focus-within > .shot-caption { opacity: 1; }
+.p-shot > .zbody { margin: 10px var(--rd-pad) 8px; }
+.p-shot > .peek { margin-right: var(--rd-pad); margin-left: var(--rd-pad); }
+.shot-bottom { min-height: 22px; margin: 0 var(--rd-pad) 12px; padding-top: 0; border-top: 0; }
+
+/* 一栏：栏名在上、正文在下。离自己的正文近，离上一栏远 */
+.zf { display: block; margin: 0; padding: 0; }
+.zf + .zf { margin-top: 18px; }
+.zf .wr { margin: 0 calc(0px - var(--rd-in)); max-width: calc(var(--rd-w) + var(--rd-in) * 2); border-color: transparent; background: transparent; }
+.zf .wr:hover { background: rgb(from var(--ink) r g b / .03); }
+.zf .wr:focus-within { border-color: var(--qing); background: var(--sheet); }
+.zf .wr:has(.wr-ta:placeholder-shown):not(:focus-within) { border-color: var(--edge-2); }
+.zf .wr-bg, .zf .wr-ta { padding: 2px calc(var(--rd-in) - 1px); font: 16px/1.85 var(--rd-font); }
+.p-shot.cmp .zf .wr { max-width: none; }
+
+/* 白模稿开头的秒数、老格式收尾的几栏：也是一栏一栏往下排；原来隔着的虚线不要了，栏名后面已经有线 */
+.zf.zlead { margin: 0 0 18px; padding: 0; border-bottom: 0; }
+.zend { margin-top: 18px; padding-top: 0; border-top: 0; }
+
+/* 音效：字是蓝灰色，和画面上的事分开 */
+.zf:is([data-k="音效"], [data-k="环境音"]) .wr-ta { color: var(--rd-snd-ink); }
+.zf:is([data-k="音效"], [data-k="环境音"]) .wr-ta:focus { color: var(--ink); }
+.zf:is([data-k="音效"], [data-k="环境音"]) .m-sfx { background: none; box-shadow: none; }   /* 这一栏整栏都是声音，不用再垫底色 */
+
+/* 合并写法的一镜、生成目标：一个大框，也是平时不画框、字贴着左边线 */
+.p-shot > .zbody > .zmine > .wr, .p-shot > .wr, section[data-sec="event"] > .wr { max-width: calc(var(--rd-w) + var(--rd-in) * 2); border-color: transparent; background: transparent; }
+.p-shot > .zbody > .zmine > .wr, section[data-sec="event"] > .wr { margin-right: calc(0px - var(--rd-in)); margin-left: calc(0px - var(--rd-in)); }
+.p-shot > .wr { margin-right: calc(var(--rd-pad) - var(--rd-in)); margin-left: calc(var(--rd-pad) - var(--rd-in)); }
+.p-shot > .zbody > .zmine > .wr:hover, .p-shot > .wr:hover, section[data-sec="event"] > .wr:hover { background: rgb(from var(--ink) r g b / .03); }
+.p-shot > .zbody > .zmine > .wr:focus-within, .p-shot > .wr:focus-within, section[data-sec="event"] > .wr:focus-within { border-color: var(--qing); background: var(--sheet); }
+.p-shot > .zbody > .zmine > .wr:has(.wr-ta:placeholder-shown):not(:focus-within), .p-shot > .wr:has(.wr-ta:placeholder-shown):not(:focus-within), section[data-sec="event"] > .wr:has(.wr-ta:placeholder-shown):not(:focus-within) { border-color: var(--edge-2); }
+.p-shot > .zbody > .zmine > .wr > .wr-bg, .p-shot > .zbody > .zmine > .wr > .wr-ta, .p-shot > .wr > .wr-bg, .p-shot > .wr > .wr-ta, section[data-sec="event"] > .wr > .wr-bg, section[data-sec="event"] > .wr > .wr-ta { padding: 4px calc(var(--rd-in) - 1px); font-family: var(--rd-font); line-height: 1.85; }
+.p-shot.cmp > .zbody > .zmine > .wr { max-width: none; }
+.zalt-b, .fold > .peek { font-family: var(--rd-font); }   /* 对照着看左边那一栏、收起来露的那两行 */
+
+/* ---------- 正文里的标记：省着用 ---------- */
+/* 台词：黄底加一道线，全页最显眼的就它 */
+.m-say { border-bottom: 2px solid var(--rd-acc); border-radius: 3px 3px 0 0; background: var(--rd-say); box-shadow: 0 0 0 1px var(--rd-say); }
+::highlight(say) { color: var(--rd-acc-ink); background-color: var(--rd-say); text-decoration: underline 2px var(--rd-acc); text-underline-offset: 4px; }
+/* 音效（写在别的栏里的 <…>）：蓝灰底。一个 <…> 会被名字切成几截：中间不留圆角，只有头尾两截是圆的 */
+.m-sfx { border-radius: 0; background: color-mix(in srgb, var(--lan) 13%, var(--sheet)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--lan) 13%, var(--sheet)); }
+.m-sfx:not(.m-sfx + .m-sfx) { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+.m-sfx:not(:has(+ .m-sfx)) { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+::highlight(sfx) { color: var(--rd-snd-ink); background-color: color-mix(in srgb, var(--lan) 13%, var(--sheet)); }
+/* 难点：像红笔划线，只画一道红线，不再垫红底（一垫就是一大块，把一段话切碎了） */
+.m-hard { border-bottom: 2px solid rgb(from var(--zhu) r g b / .5); }
+.m-hard:not(.m-say, .m-sfx) { background: none; }   /* 难点里的台词、音效照旧有自己的底色 */
+/* 名字底下的虚线：平时不显，鼠标移到这一栏、点进去才显（台词、难点里的名字跟着台词、难点画线） */
+.m-nm:not(.m-say, .m-hard) { border-bottom-color: transparent; }
+.wr:hover .m-nm:not(.m-say, .m-hard), .wr:focus-within .m-nm:not(.m-say, .m-hard) { border-bottom-color: rgb(from var(--qing) r g b / .5); }
+::highlight(nm) { text-decoration: none; }
+.blk:hover .ed::highlight(nm), .blk:focus-within .ed::highlight(nm) { text-decoration: underline dotted rgb(from var(--qing) r g b / .5); text-underline-offset: 4px; }
+.m-lint { text-decoration-color: rgb(from var(--zhu) r g b / .6); }
+::highlight(lint) { text-decoration: underline wavy rgb(from var(--zhu) r g b / .6); text-underline-offset: 4px; }
+
+@media (max-width: 760px) {
+  :root { --rd-pad: 16px; }
+  .shot-handle { margin-left: 0; }   /* 留白窄了挂不下，把手回到镜头牌前面 */
+  .p-shot > .shot-caption { display: none; }
+}
