@@ -16,9 +16,7 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const CID = '7bec76b5-4184-4d2c-9b1e-a332e7317853', NAME = '试片', TOKEN = 'TOKEN-只给这一回-9f8e7d';
 const BOM = String.fromCharCode(0xFEFF);
 const PROMPT = '【基础设定】\r\n写实。\r\n\r\n【素材】\r\n洪七公@图片1，砂锅@图片2，首帧@图片3。\r\n\r\n【事件脚本】\r\n0-10秒：洪七公把草药投进砂锅。\r\n';
-const MODELS = [{ model: 'seedance_2.5_draft', modes: ['m2v', 't2v'].map(name => ({ name,
-  flags: [{ flag: '--prompt', maxLength: 15000 }, { flag: '--resolution', values: ['480p'] }, { flag: '--duration', min: 4, max: 30 }],
-  references: name === 'm2v' ? { max: 50, types: [{ mediaType: 'image', max: 30 }, { mediaType: 'video', max: 10 }, { mediaType: 'audio', max: 10 }] } : { max: 0 } })) }];
+const MODELS = JSON.parse(fs.readFileSync(path.join(__dirname, '即梦视频模型_样本.json'), 'utf8')).items;   // 假的 model ls 照 12-11 真回的那 17 个（HappyWan 清晰度写大写 P、挂素材至少要有图或视频……）
 
 /* 一个临时项目：一份提示词、三张图（洪七公、砂锅、首帧），和照它排的出片计划（出片任务书同一回写的那份） */
 function project() {
@@ -269,6 +267,48 @@ T('本机先核：成片里已有同名的、提示词或素材在排好任务�
 T('即梦不收这样出（样片只有 480p）：认素材之前就停，不传、不建', async () => {
   const pr = project(), jm = fakeJimeng();
   await assert.rejects(go(pr, jm, { plan: { ...pr.plan, 清晰度: '720p' } }), /即梦不收这样出：Seedance 2\.5 样片 只出 480p/);
+  assert.equal(jm.named('resource upload').length + jm.named('node create video').length, 0);
+});
+
+T('HappyWan（12-11 加进弹窗）：模型发 dreamina_happywan，清晰度照即梦的写法发 480P', async () => {
+  const pr = project(), jm = fakeJimeng();
+  const r = await go(pr, jm, { plan: { ...pr.plan, 模型: 'HappyWan', 节点名: '第1-1段｜4-6｜HappyWan480p｜10秒' } });
+  assert.match(r.结果, /^出好了/);
+  const A = [...jm.nodes.values()].find(x => x.type === 'video');
+  assert.deepEqual([A.title, A.generation.model, A.generation.resolution], ['第1-1段｜4-6｜HappyWan480p｜10秒', 'dreamina_happywan', '480P']);
+});
+
+T('时长上限照即梦的模型清单（12-11）：HappyWan 能出 45 秒，样片过了 30 秒认素材之前就停，不传、不建', async () => {
+  const pr = project(), jm = fakeJimeng();
+  await go(pr, jm, { plan: { ...pr.plan, 模型: 'HappyWan', 秒数: 45, 节点名: '第1-1段｜4-6｜HappyWan480p｜45秒' } });
+  assert.equal([...jm.nodes.values()].find(x => x.type === 'video').generation.durationSeconds, 45);
+  const pr2 = project(), jm2 = fakeJimeng();
+  await assert.rejects(go(pr2, jm2, { plan: { ...pr2.plan, 秒数: 31 } }), /即梦不收这样出：Seedance 2\.5 样片 只能出 4～30 秒。没出片、没花积分/);
+  assert.equal(jm2.named('resource upload').length + jm2.named('node create video').length + jm2.named('node quote').length, 0);
+  await assert.rejects(go(project(), fakeJimeng(), { plan: { ...pr2.plan, 秒数: 0 } }), /时长或清晰度不对：没出片、没花积分/);   // 不像个秒数的：不连即梦就停
+});
+
+T('模型照出片计划记的型号发（12-11 起出片任务书写「模型号」）；以前的计划没记，照叫法到即梦现在的清单里认；认不出、即梦没有的都停', async () => {
+  const pr = project(), jm = fakeJimeng();
+  await go(pr, jm, { plan: { ...pr.plan, 模型: 'HappyWan Prime', 模型号: 'dreamina_happywan_prime', 清晰度: '720p', 秒数: 45, 节点名: '第1-1段｜4-6｜HappyWanPrime720p｜45秒' } });
+  const A = [...jm.nodes.values()].find(x => x.type === 'video');
+  assert.deepEqual([A.generation.model, A.generation.resolution, A.generation.durationSeconds], ['dreamina_happywan_prime', '720P', 45]);
+  assert.equal(JSON.parse(fs.readFileSync(pr.P('资产', '生成记录.json'), 'utf8'))['出片_第1-1段_4-6'].model, 'dreamina_happywan_prime');   // 生成记录照即梦的型号记
+  const jm2 = fakeJimeng();
+  await assert.rejects(go(project(), jm2, { plan: { ...pr.plan, 模型: '没有的模型' } }), /认不出「没有的模型」是即梦的哪个模型：没出片、没花积分/);
+  assert.equal(jm2.named('resource upload').length + jm2.named('node create video').length, 0);
+  await assert.rejects(go(project(), fakeJimeng(), { plan: { ...pr.plan, 模型: '下架了', 模型号: 'gone_model' } }), /即梦不收这样出：即梦现在没有「下架了」这个模型。没出片、没花积分/);
+  const pr3 = project(), mp4 = pr3.put('资产/第1-1段/白模.mp4', Buffer.from('白模')), jm3 = fakeJimeng();   // Vidu 只收图：挂了白模（视频）的认素材之前就停
+  const plan3 = { ...pr3.plan, 模型: 'Vidu Q2', 模型号: 'dreamina_vidu_q2', 清晰度: '720p', 素材: [...pr3.plan.素材, { ref: '@视频1', name: '白模', path: '资产/第1-1段/白模.mp4', sha256: sha(mp4), 节点名: '第1-1段_白模', 老名: [] }] };
+  await assert.rejects(go(pr3, jm3, { plan: plan3 }), /即梦不收这样出：Vidu Q2 不收视频。没出片、没花积分/);
+  assert.equal(jm3.named('resource upload').length + jm3.named('node create video').length, 0);
+});
+
+T('挂素材至少要有哪样照 model ls（HappyWan 只挂录音不收）：认素材之前就停，不传、不建', async () => {
+  const pr = project(), jm = fakeJimeng();
+  const wav = pr.put('资产/人物和道具/旁白_音色.wav', Buffer.from('录音'));
+  const plan = { ...pr.plan, 模型: 'HappyWan', 素材: [{ ref: '@音频1', name: '旁白_音色', path: '资产/人物和道具/旁白_音色.wav', sha256: sha(wav), 节点名: '人物和道具_旁白_音色', 老名: [] }] };
+  await assert.rejects(go(pr, jm, { plan }), /即梦不收这样出：HappyWan 挂素材时至少要挂图或视频。没出片、没花积分/);
   assert.equal(jm.named('resource upload').length + jm.named('node create video').length, 0);
 });
 

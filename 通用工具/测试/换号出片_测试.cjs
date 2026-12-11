@@ -80,17 +80,18 @@ test('now 连画布一起查：设置里那张画布叫什么；不在这个号�
 
 test('批准出片弹窗最上面那一块：写明哪个号（登录位、昵称、还剩多少积分）、哪张画布（名字）；估价比剩的多、没登录、画布对不上的标红；能点「换个号」', () => {
   const S = page().Swap;
-  const view = (a, cost) => {
-    const [label, box] = S.card(a, cost || 0, () => '点了换个号');
-    return { label: label.children[0], rows: box.children.map(r => r.children.map(x => x.textContent).join('｜')), red: box.children.map(r => r.all('span').some(x => /warn/.test(x.attrs.class))), link: label.all('button')[0] };
+  const view = (a, cost) => {   // 12-06 他嫌弹窗太长：只有一个框、两行，「换个号」在头一行最后
+    const got = S.card(a, cost || 0, () => '点了换个号'), box = got[0];
+    return { n: got.length, rows: box.children.map(r => r.children.filter(x => x.tag !== 'button').map(x => x.textContent).join('｜')), red: box.children.map(r => r.all('span').some(x => /warn/.test(x.attrs.class))), links: box.children.map(r => r.all('button')) };
   };
   const ok = { p: 'benpao', nick: '奔跑', on: true, credits: 52643, 画布: PRE + B1, 画布名: '药膳鸡配方' };
   let v = view(ok, 180);
-  assert.equal(v.label, '用这个号、这张画布出');
+  assert.equal(v.n, 1, '只有一个框，上面不再摆一行小标题');
   assert.deepEqual(v.rows, ['即梦号｜「benpao」号「奔跑」｜还剩 52643 积分', '画　布｜「药膳鸡配方」']);
   assert.deepEqual(v.red, [false, false]);
-  assert.equal(v.link.textContent, '换个号');
-  assert.equal(v.link.onclick(), '点了换个号');
+  assert.deepEqual(v.links.map(l => l.length), [1, 0], '「换个号」只在即梦号那一行');
+  assert.equal(v.links[0][0].textContent, '换个号');
+  assert.equal(v.links[0][0].onclick(), '点了换个号');
   v = view({ ...ok, p: '', nick: '用户597', credits: 137 }, 180);
   assert.deepEqual([v.rows[0], v.red[0]], ['即梦号｜默认号「用户597」｜还剩 137 积分，估计不够出这一条', true]);
   assert.equal(view({ ...ok, credits: 137 }, 0).red[0], false, '估不出价的不标红');
@@ -103,8 +104,8 @@ test('批准出片弹窗最上面那一块：写明哪个号（登录位、昵�
   assert.equal(view({ ...ok, 画布: '', 画布名: undefined }).rows[1], '画　布｜还没有｜批准以后新建一张，名字写「试验换号」');
   v = view({ ...ok, 画布: 'https://example.com/x', 画布名: undefined });
   assert.deepEqual([v.rows[1], v.red[1]], ['画　布｜网址不对｜资产/出片设置.json 里记的不是即梦画布的网址，出片会被拦下', true]);
-  const [l0, wait] = S.card(null, 0, () => {});
-  assert.equal(l0.textContent + '｜' + wait.textContent, '用哪个号、哪张画布出｜在查用哪个即梦号、哪张画布…');
+  v = view(null);
+  assert.deepEqual([v.n, v.rows, v.links.flat().length], [1, ['即梦号｜在查用哪个号…', '画　布｜在查用哪张画布…'], 0], '还在查：也是一个框两行（查到了框不跳），还不能换号');
 });
 
 test('积分不够弹出来：说清差多少、没花积分；别的号照积分多少排，不够的、没登录的点不了；头一个能换的先选上', async () => {

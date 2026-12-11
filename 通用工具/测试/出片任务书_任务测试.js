@@ -18,11 +18,14 @@ const promptPath = pjt('提示词', '第1-1段', '4-6.txt');
 const taskPath = pjt('提示词', '第1-1段', '4-6_出片任务.txt');
 const DIR = pjt('历史记录', 'AI任务', '20261121-120000_出片任务书_第1-1段');   // 这一回的任务文件夹：出片计划.json 写在这里（11-21）
 const fail = code => Object.assign(new Error(code), { code });
+const MODELS_AT = path.resolve(__dirname, '..', '公用', '即梦视频模型.json');   // 即梦视频模型清单（12-11）：测试照冻住的样本（12-11 的 17 个），不照会更新的那份
+const MODELS = fs.readFileSync(path.join(__dirname, '即梦视频模型_样本.json'));
 
-function setup(dirs = {}, opt = {}) {
+function setup(dirs = {}, opt = {}) {   // opt.noModels：模型清单读不了（照旧能排，出片时再照现拉的核）
   const files = new Map([
     [promptPath, Buffer.from('【基础设定】\n写实。\n\n【事件脚本】\n0-13秒：洪七公把草药投进砂锅。\n')],
     [pjt('资产', '出片设置.json'), Buffer.from(JSON.stringify({ 画布: 'https://jimeng.jianying.com/ai-tool/ai-canvas/7bec76b5-4184-4d2c-9b1e-a332e7317853' }))],
+    ...(opt.noModels ? [] : [[MODELS_AT, MODELS]]),
   ]);
   const mockFs = {
     existsSync: p => files.has(p),
@@ -87,14 +90,20 @@ const priceOf = vm.runInNewContext(priceCode + '\npriceOf;', {});
     assert.match(book, /稿里的〖〗是写稿页标红用的记号：填进节点A 以前先把〖〗两个括号去掉，括号里的字照留/);
     assert.ok(book.indexOf('写稿页标红用的记号') < book.indexOf('全文原样填进节点A'));
   });
-  await check('页面估价：2.5 720p 每秒 13，带白模 26；没实扣过的不估', async () => {
-    assert.deepEqual({ ...priceOf('Seedance 2.5', '720p', 13, false) }, { per: 13, total: 169 });
+  await check('页面估价：2.5 720p 每秒 20、480p 每秒 12，720p 带白模 26；没实扣过的不估', async () => {
+    assert.deepEqual({ ...priceOf('Seedance 2.5', '720p', 13, false) }, { per: 20, total: 260 });
     assert.deepEqual({ ...priceOf('Seedance 2.5', '720p', 6, true) }, { per: 26, total: 156 });
+    assert.deepEqual({ ...priceOf('Seedance 2.5', '480p', 11, false) }, { per: 12, total: 132 });
+    assert.equal(priceOf('Seedance 2.5', '480p', 11, true), null);   // 2.5 480p 带参考视频的没实扣过
+    assert.deepEqual({ ...priceOf('Seedance 2.5 样片', '480p', 10, false) }, { per: 9, total: 90 });
     assert.deepEqual({ ...priceOf('Seedance 2.5 样片', '480p', 10, true) }, { per: 18, total: 180 });
     assert.equal(priceOf('Seedance 2.5', '1080p', 10, false), null);
+    assert.deepEqual({ ...priceOf('HappyWan', '480p', 20, false, false) }, { per: 5, total: 100 });   // HappyWan 纯文字 480p（12-10 实扣两回）
+    assert.equal(priceOf('HappyWan', '480p', 20, false, true), null);   // 挂了图的没实扣过
+    assert.equal(priceOf('HappyWan', '1080p', 20, false, false), null);
   });
   await check('页面估价和任务书写的预计积分对得上（不带白模的几种）', async () => {
-    for (const [模型, 清晰度] of [['Seedance 2.5', '720p'], ['Seedance 2.5 样片', '480p'], ['Seedance 2.5', '1080p'], ['Seedance 2.0 mini', '720p']]) {
+    for (const [模型, 清晰度] of [['Seedance 2.5', '720p'], ['Seedance 2.5', '480p'], ['Seedance 2.5 样片', '480p'], ['Seedance 2.5', '1080p'], ['Seedance 2.0 mini', '720p'], ['HappyWan', '480p'], ['HappyWan', '720p']]) {
       const book = await bookOf({ 模型, 清晰度, 秒数: 10, 积分上限: 0 }), p = priceOf(模型, 清晰度, 10, false);
       const m = /这一条预计约 (\d+) 积分/.exec(book);
       assert.equal(m ? +m[1] : null, p ? p.total : null, 模型 + ' ' + 清晰度);
@@ -188,6 +197,42 @@ const priceOf = vm.runInNewContext(priceCode + '\npriceOf;', {});
     assert.deepEqual(plan.提示词, { 路径: '提示词/第1-1段/4-6.txt', sha256: sha(s.files.get(promptPath)) });
     assert.deepEqual(plan.素材.map(r => [r.ref, r.name, r.path, r.sha256]), [['@图片1', '洪七公', manAt, sha(Buffer.from('新换的洪七公图'))], ['@图片2', '砂锅', potAt, sha(Buffer.from('砂锅图'))]]);
     assert.equal(plan.素材[0].节点名, '人物和道具_洪七公');
+  });
+  await check('HappyWan（12-11 加进弹窗）：节点名写明 HappyWan；纯文字 480p 估每秒 5，挂了图的没实扣过、不估；最长 45 秒，别的模型还是 30', async () => {
+    const HW = { 模型: 'HappyWan', 清晰度: '480p', 秒数: 20, 积分上限: 0 };
+    const s = setup();
+    await s.K.出片任务书.run({ dir: DIR, 项目: '测试', 段: '1-1', 名: '4-6.txt', 参数: HW });
+    const plan = JSON.parse(s.files.get(path.join(DIR, '出片计划.json')).toString('utf8'));
+    assert.deepEqual([plan.模型, plan.模型号, plan.节点名], ['HappyWan', 'dreamina_happywan', '第1-1段｜4-6｜HappyWan480p｜20秒']);
+    assert.match(s.files.get(taskPath).toString('utf8'), /HappyWan，480p，16:9，生成 1 条，20 秒。[\s\S]*每秒约 5 积分，这一条预计约 100 积分/);
+    const r = withRefs({ prompt_sha256: pyHash(refText), references: [
+      { ref: '@图片1', name: '洪七公', path: manAt, sha256: sha(Buffer.from('新换的洪七公图')) },
+      { ref: '@图片2', name: '砂锅', path: potAt, sha256: sha(Buffer.from('砂锅图')) }] });
+    await r.K.出片任务书.run({ dir: DIR, 项目: '测试', 段: '1-1', 名: '4-6.txt', 参数: HW });
+    assert.doesNotMatch(r.files.get(taskPath).toString('utf8'), /预计约/);
+    const long = setup();   // 时长上限照模型（12-11 他要放开）：HappyWan 能到 45 秒，别的还是 30
+    await long.K.出片任务书.run({ dir: DIR, 项目: '测试', 段: '1-1', 名: '4-6.txt', 参数: { ...HW, 秒数: 45 } });
+    assert.match(long.files.get(taskPath).toString('utf8'), /生成 1 条，45 秒。/);
+    for (const [P, why] of [[{ ...HW, 秒数: 46 }, /HappyWan 只能出 4～45 秒：没排任务书，也没花积分/], [{ 模型: 'Seedance 2.5', 清晰度: '480p', 秒数: 31, 积分上限: 0 }, /Seedance 2\.5 只能出 4～30 秒/]]) {
+      await assert.rejects(setup().K.出片任务书.run({ dir: DIR, 项目: '测试', 段: '1-1', 名: '4-6.txt', 参数: P }), why, P.模型 + ' ' + P.秒数);
+    }
+  });
+  await check('模型照即梦的模型清单核（12-11 他要下拉列全、能更新）：认得出记下即梦的型号，节点名写模型名；清单里没有的、这一条出不了的不排；清单读不了照旧排', async () => {
+    const run = (P, s = setup()) => s.K.出片任务书.run({ dir: DIR, 项目: '测试', 段: '1-1', 名: '4-6.txt', 参数: { 清晰度: '720p', 秒数: 15, 积分上限: 0, ...P } }).then(() => s);
+    const planOf = s => JSON.parse(s.files.get(path.join(DIR, '出片计划.json')).toString('utf8'));
+    const prime = planOf(await run({ 模型: 'HappyWan Prime', 秒数: 45 }));   // 新加进下拉的
+    assert.deepEqual([prime.模型号, prime.节点名, prime.清晰度], ['dreamina_happywan_prime', '第1-1段｜4-6｜HappyWanPrime720p｜45秒', '720p']);
+    assert.equal(planOf(await run({ 模型: 'Seedance 2.5' })).节点名, '第1-1段｜4-6｜720p｜15秒');   // 老的几个节点名照旧（画布上同名的草稿还认得上）
+    assert.equal(planOf(await run({ 模型: 'Seedance 2.5', 清晰度: '4k' })).清晰度, '4k');   // 清单里有的清晰度都能出
+    await assert.rejects(run({ 模型: '没有的模型' }), /即梦的模型清单里没有「没有的模型」：在「批准出片」弹窗里点模型旁边的「更新」/);
+    await assert.rejects(run({ 模型: 'Vidu Q2', 秒数: 11 }), /Vidu Q2 只能出 4～10 秒/);
+    await assert.rejects(run({ 模型: 'Vidu Q2', 清晰度: '480p', 秒数: 8 }), /Vidu Q2 只出 720p、1080p/);
+    await assert.rejects(run({ 模型: 'Vidu Q4', 秒数: 8 }), /Vidu Q4 不能纯文字出片/);   // 只能挂素材出的
+    const r = withRefs({ prompt_sha256: pyHash(refText), references: [{ ref: '@图片1', name: '洪七公', path: manAt, sha256: sha(Buffer.from('新换的洪七公图')) }, { ref: '@图片2', name: '砂锅', path: potAt, sha256: sha(Buffer.from('砂锅图')) }] });
+    await assert.rejects(run({ 模型: 'Seedance 1.0 Fast', 秒数: 8 }, r), /Seedance 1\.0 Fast 不能挂素材出片/);
+    const none = planOf(await run({ 模型: 'Seedance 2.5' }, setup({}, { noModels: true })));   // 清单读不了：照旧排，出片时照现拉的再核、照叫法认型号
+    assert.equal(none.模型号, undefined);
+    await assert.rejects(run({ 模型: 'Seedance 2.5', 秒数: 0 }, setup({}, { noModels: true })), /清晰度或者时长不对/);
   });
   await check('没挂素材的稿：不新建登记，任务书也不写登记那一句', async () => {
     const s = setup();

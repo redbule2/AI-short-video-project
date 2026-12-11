@@ -40,6 +40,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   const SB = (() => { try { return require(path.join(TOOLS, '公用', '关键帧绑定.js')); } catch (e) { log('读不了 公用/关键帧绑定.js：' + e.message); return null; } })();
   /* 每镜几秒（11-15 他定：AI 写稿、照批注改稿时顺手估，出片弹窗照它填时长）：和提示词那一步同一套 */
   const Secs = (() => { try { return require(path.join(TOOLS, '公用', '秒数.js')); } catch (e) { log('读不了 公用/秒数.js：' + e.message); return null; } })();
+  const JmModels = (() => { try { return require(path.join(TOOLS, '公用', '即梦模型.js')); } catch (e) { log('读不了 公用/即梦模型.js：' + e.message); return null; } })();   // 即梦视频模型清单怎么读（12-11 他要出片弹窗的模型下拉列全、能自己更新）：叫法、能怎么出、收不收
   const Taici = (() => { try { return require(path.join(TOOLS, '公用', '台词写法.js')); } catch (e) { log('读不了 公用/台词写法.js：' + e.message); return null; } })();   // 台词写法（11-30）：唱歌、对话专用，事件脚本里写节奏、镜头原则、台词
   /* 镜头表每一镜的作用（「标签｜目的，关系」）和预估秒数（11-16 他定）：和提炼页、写提示词勾镜头同一套 */
   const Why = (() => { try { return require(path.join(TOOLS, '公用', '镜头作用.js')); } catch (e) { log('读不了 公用/镜头作用.js：' + e.message); return null; } })();
@@ -1092,7 +1093,12 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         const RATIO = /^(16:9|9:16)$/;   // 画面比例（11-30 他要能出竖屏）：弹窗没给就照这个项目出片设置里记的，也没记是横屏 16:9
         const clipFile = core('clipName')(j.名, done), P = Object.assign({ 模型: 'Seedance 2.5 样片', 清晰度: '480p', 比例: RATIO.test(str(set.比例)) ? set.比例 : '16:9', 秒数: 15, 积分上限: 0 }, j.参数 || {});   // 样片和提示词同名（11-18 他定）：1_改3.txt 出的叫 1_改3.mp4
         const nth = clipFile.replace(/\.mp4$/i, '');   // 画布节点名里认它
-        if (!/^(480p|720p|1080p)$/.test(str(P.清晰度)) || !(P.秒数 >= 4 && P.秒数 <= 30)) throw fail('清晰度或者时长不对');
+        if (!JmModels) throw fail('流水线没装上 公用/即梦模型.js，认不出即梦的模型：没排任务书');
+        if (!/^[0-9]+[pk]$/i.test(str(P.清晰度)) || !(Number.isInteger(P.秒数) && P.秒数 > 0)) throw fail('清晰度或者时长不对');
+        const ML = await jmModels.read(), PM = ML && JmModels.find(ML.items, P.模型);   // 即梦视频模型清单（12-11，公用/即梦视频模型.json）：认得出就照它核；清单读不了的，出片时照现拉的再核（jm-video.js）
+        if (ML && !PM) throw fail('即梦的模型清单里没有「' + P.模型 + '」：在「批准出片」弹窗里点模型旁边的「更新」，再挑一次');
+        const PMgap = PM ? JmModels.gap(PM, { 名: P.模型, n: JmModels.countOf(refs.map(r => r.ref)), 字数: (HardMark ? HardMark.strip(text) : text).length, 比例: P.比例, 清晰度: P.清晰度, 秒数: P.秒数 }) : '';
+        if (PMgap) throw fail(PMgap + '：没排任务书，也没花积分');
         if (!RATIO.test(str(P.比例))) throw fail('画面比例不对：只能是横屏 16:9 或者竖屏 9:16');
         await cmdsOk();   // 即梦命令行升级后还认不认流水线的命令（jm-cmds.js）
         if (!str(set.画布).trim()) {   // 项目还没写画布：新建一张、记进出片设置（11-17 他要；jm-check.js 的 create）
@@ -1117,9 +1123,10 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         // 登记照任务书写齐（11-19）：写稿页改了字、挪了号，白模重渲、换了图，参考素材映射这一条没跟着换，Codex 跑 核对参考素材.py 就停下。
         // 编号、文件上面都核过了：这一条登记改成和任务书一样（正文指纹、只留正文用到的编号、每样现在的 SHA-256），秒数这些别的不动
         const regFixed = refs.length ? await resha(j.项目, rel, refs.map(r => ({ ref: r.ref, name: r.name, path: r.path, sha256: r.sha256 })), undefined, text) : false;
-        const tag = (/样片/.test(P.模型) ? '样片' : '') + P.清晰度, nodeA = '第' + j.段 + '段｜' + nth + '｜' + tag + '｜' + P.秒数 + '秒';   // 节点A 的名字：任务书、出片计划同一个
+        const tag = JmModels.tagOf(P.模型) + P.清晰度, nodeA = '第' + j.段 + '段｜' + nth + '｜' + tag + '｜' + P.秒数 + '秒';   // 节点A 的名字：任务书、出片计划同一个；HappyWan 出的写明（12-11），画布上一眼分得出；别家的模型都写上（公用/即梦模型.js 的 tagOf）
         const out = ['成片', segDir(j.段), clipFile], abs = (...x) => pj(j.项目, ...x).replace(/\\/g, '/');
-        const per = /样片/.test(P.模型) && P.清晰度 === '480p' ? (vrefs.length ? 18 : 9) : /^Seedance 2\.5$/.test(P.模型) && P.清晰度 === '720p' ? (vrefs.length ? 26 : 13) : /2\.0 mini/.test(P.模型) && P.清晰度 === '720p' && vrefs.length ? 12 : /2\.0 VIP/.test(P.模型) && P.清晰度 === '720p' && vrefs.length ? 28 : 0;   // 以往实扣的价（2026-11-11～13；2.5 720p 照 11-17 的四回）；提示词.html 的 priceOf 是同一张表，改要两处一起改
+        const per = /样片/.test(P.模型) && P.清晰度 === '480p' ? (vrefs.length ? 18 : 9) : /^Seedance 2\.5$/.test(P.模型) && P.清晰度 === '720p' ? (vrefs.length ? 26 : 20) : /^Seedance 2\.5$/.test(P.模型) && P.清晰度 === '480p' && !vrefs.length ? 12 : /2\.0 mini/.test(P.模型) && P.清晰度 === '720p' && vrefs.length ? 12 : /2\.0 VIP/.test(P.模型) && P.清晰度 === '720p' && vrefs.length ? 28
+          : P.模型 === 'HappyWan' && P.清晰度 === '480p' && !refs.length ? 5 : 0;   // 以往实扣的价（2026-11-11～13）；2.5 不带参考视频的照 生成记录：720p 2026-11-30 起每秒 20（以前 13），480p 每秒 12；HappyWan 纯文字 480p 每秒 5（12-10 两回），挂了素材的没实扣过；提示词.html 的 priceOf 是同一张表，改要两处一起改
         const lines = ['任务：在即梦画布上为《' + j.项目 + '》第' + j.段 + '段出一条视频：' + label + '，' + P.模型 + '，' + P.清晰度 + '，' + P.秒数 + ' 秒。',
           '这份任务书是项目管理的流水线在 ' + nowText() + ' 生成的。用户在页面上点了「批准出片」才会交到你手上；这一条由你从头做到尾：建草稿、核对、报价、提交生成、等出片、下载。不要手改这份任务书。',
           '', '〇、本次可以用的工具', '用本项目的即梦快线 ' + path.join(SKILLS, 'dreamina-video-fastlane').replace(/\\/g, '/') + ' 和它要用的 dreamina-canvas-cli，只限这一次。不要运行任何更新、安装技能的命令。',
@@ -1149,7 +1156,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         /* 同一份任务书的机器读版本（11-21 起出片由流水线自己做，jm-video.js 照它跑）：放这一回的任务文件夹，出片时照任务书的 SHA-256 认 */
         await writeFile(path.join(j.dir, '出片计划.json'), JSON.stringify({ 说明: '出片任务书的机器读版本：流水线自己出片照它做（jm-video.js），和任务书同一回写的', 任务书: tf.join('/'), 任务书SHA: sha256(Buffer.from(book, 'utf8')), 写于: nowText(),
           项目: j.项目, 段: j.段, 画布: str(set.画布), 画布号: cid ? cid.toLowerCase() : '', 登录位: prof, 账号: JMOK.nick, 画布名: JMOK.name, 节点名: nodeA,
-          模型: P.模型, 清晰度: P.清晰度, 比例: P.比例, 秒数: P.秒数, 积分上限: P.积分上限, 提示词: { 路径: rel.join('/'), sha256: sha256(buf) }, 存到: out.join('/'),
+          模型: P.模型, ...(PM ? { 模型号: PM.model } : {}), 清晰度: P.清晰度, 比例: P.比例, 秒数: P.秒数, 积分上限: P.积分上限, 提示词: { 路径: rel.join('/'), sha256: sha256(buf) }, 存到: out.join('/'),
           素材: refs.map(r => ({ ref: r.ref, name: r.name, path: r.path, sha256: r.sha256, ...(r.secs ? { secs: r.secs } : {}), 节点名: nodeName(r.path), 老名: AP.titlesOf(r.path).slice(1),
             ...(r.换 ? { 换: r.换.map(o => ({ t: o.t, f: o.f, sha: o.sha })) } : {}), ...(r.节点 ? { 节点: r.节点 } : {}) })) }, null, 1) + '\n');
         const ren = swapped.reduce((n, r) => n + (r.节点 || []).filter(x => x.版 && x.版 !== 'cur').length, 0), odd = swapped.filter(r => (r.节点 || []).some(x => !x.版)).map(r => nodeName(r.path));
@@ -2057,7 +2064,8 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   const canvas = require('./canvas.js')({ HOME, JM, run: jmRun, log, AP });   // 资产页看画布上的图（只读画布，11-14 加）；它只跑即梦命令行，一样直连
   const jmCmds = require('./jm-cmds.js')({ JM, run: jmRun, log });   // 即梦命令行还认不认流水线的命令（11-26：命令行升级后「node find」改叫「node ls」，出片回回停在「没查成」）
   const cmdsOk = async () => { const gap = await jmCmds.check(); if (gap) throw fail(gap + '。没出片、没花积分'); };   // 排任务书、出片前先对一遍：对不上就停，不往下撞
-  const JV = require('./jm-video.js')({ JM, run: jmRun, HOME, log, canvas, cmds: jmCmds, withFileLocks, marks: HardMark });   // 流水线自己出片（11-21）：传素材、建节点、报价、提交、等出完、下载
+  const jmModels = require('./jm-models.js')({ jm, file: path.join(TOOLS, '公用', '即梦视频模型.json'), fsp, writeFile, Models: JmModels || { parse: () => null } });   // 即梦视频模型清单：读、照即梦现在的拉新的（12-11，出片弹窗「更新」）
+  const JV = require('./jm-video.js')({ JM, run: jmRun, HOME, log, canvas, cmds: jmCmds, withFileLocks, marks: HardMark, ...(JmModels ? { Models: JmModels } : {}) });   // 流水线自己出片（11-21）：传素材、建节点、报价、提交、等出完、下载
   /* 出片计划：出片任务书写在它那一回的任务文件夹（出片计划.json），照任务书的 SHA-256 认是哪一回排的（新的在前，最多看 60 个） */
   async function planOf(name, seg, bookSha) {
     const base = pj(name, '历史记录', 'AI任务'), tail = '_出片任务书_第' + seg + '段';
@@ -2100,6 +2108,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
     const say = p => p.catch(e => { if (!e.plain) throw e; return { ok: false, error: e.message }; });   // 说得清的错照实给页面，页面写在弹窗里
     if (req.method === 'GET' && q.has('canvases')) return json(res, await say(jmCheck.list(profile).then(items => ({ ok: true, items }))));   // 这个号名下的画布（换号出片时挑）
     if (req.method === 'POST' && q.has('switch')) return json(res, await say(switchCanvas(q.get('p') || '', profile, q.get('to') || '')));
+    if (req.method === 'POST' && q.has('models')) return json(res, JmModels ? await say(jmModels.update(profile)) : { ok: false, error: '流水线没装上 公用/即梦模型.js' });   // 照即梦现在的重拉模型清单（12-11，出片弹窗「更新」；jm-models.js）
     if (req.method === 'GET') {
       const status = await jm([...pf, 'auth', 'status']);
       const account = status.ok ? await jm([...pf, 'auth', 'account']) : null;

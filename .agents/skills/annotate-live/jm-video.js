@@ -20,9 +20,7 @@ const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
 
-module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, cmds = { check: async () => '' }, withFileLocks = async (paths, fn) => fn(), now = () => Date.now(), WAIT_MAX = 40 * 60e3, PAUSE = 5000, TICK = 1000, marks = null }) {   // marks：公用/难点标红.js（出片去掉〖〗）   // cmds：jm-cmds.js（命令行还认不认流水线的命令）
-  /* 页面上的叫法 → 即梦命令行的模型名（2026-11-21 照 model ls --type video） */
-  const MODELS = { 'Seedance 2.5 样片': 'seedance_2.5_draft', 'Seedance 2.5': 'seedance_2.5', 'Seedance 2.0 mini': 'seedance_2.0_mini', 'Seedance 2.0 VIP': 'seedance_2.0_vip' };
+module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, cmds = { check: async () => '' }, withFileLocks = async (paths, fn) => fn(), now = () => Date.now(), WAIT_MAX = 40 * 60e3, PAUSE = 5000, TICK = 1000, marks = null, Models = require(path.resolve(__dirname, '../../../通用工具/公用/即梦模型.js')) }) {   // marks：公用/难点标红.js（出片去掉〖〗）   // Models：公用/即梦模型.js（即梦的模型叫什么、能怎么出，12-11）   // cmds：jm-cmds.js（命令行还认不认流水线的命令）
   const KIND = { 图片: 'image', 视频: 'video', 音频: 'audio' };
   const B32 = '0123456789abcdefghjkmnpqrstvwxyz';   // 节点编号：node_ 加 10 个小写 Crockford Base32（即梦命令行自己核这个格式）
   const fail = m => Object.assign(new Error(m), { plain: true });
@@ -67,24 +65,6 @@ module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, c
   /* 记命令：积分凭证不记，提示词只记多少字 */
   const scrub = args => 'dreamina-canvas ' + args.map((a, i) => args[i - 1] === '--credit-token' ? '<略>' : args[i - 1] === '--prompt' ? '<提示词 ' + a.length + ' 字>' : /\s/.test(a) ? JSON.stringify(a) : a).join(' ');
 
-  /* 模型收不收：照即梦现在的 model ls 核分辨率、时长、提示词长短、素材多少（读不到就不核，存草稿时服务端还会核） */
-  function specGap(list, P, M, text, n) {
-    const m = (Array.isArray(list) ? list : []).find(x => x && x.model === M);
-    if (!m) return '即梦现在没有「' + P.模型 + '」这个模型';
-    const mode = n.total ? 'm2v' : 't2v', md = (m.modes || []).find(x => x && (x.name || x.mode) === mode);
-    if (!md) return P.模型 + ' 不能' + (n.total ? '挂素材' : '纯文字') + '出片';
-    const fl = k => (md.flags || []).find(x => x && x.flag === k) || {};
-    const rs = fl('--resolution').values;
-    if (Array.isArray(rs) && !rs.some(v => String(v).toLowerCase() === String(P.清晰度).toLowerCase())) return P.模型 + ' 只出 ' + rs.join('、');
-    const du = fl('--duration');
-    if (du.min != null && (P.秒数 < du.min || P.秒数 > du.max)) return P.模型 + ' 只能出 ' + du.min + '～' + du.max + ' 秒';
-    const pl = fl('--prompt');
-    if (pl.maxLength && text.length > pl.maxLength) return '提示词 ' + text.length + ' 字，' + P.模型 + ' 最多收 ' + pl.maxLength + ' 字';
-    const rf = md.references || {}, say = { image: '图', video: '视频', audio: '音频' };
-    for (const t of rf.types || []) if (t && t.max != null && (n[t.mediaType] || 0) > t.max) return P.模型 + ' 最多挂 ' + t.max + ' 个' + (say[t.mediaType] || t.mediaType);
-    if (rf.max != null && n.total > rf.max) return P.模型 + ' 最多挂 ' + rf.max + ' 个素材';
-    return '';
-  }
   /* 存上去的视频节点和要的一样不一样：一样回空 */
   function genGap(n, w) {
     if (!n) return '画布上没有这个节点';
@@ -239,7 +219,7 @@ module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, c
     if (gap) throw fail(gap + '。' + left());
     await save();
     const out = abs(P.存到), clip = path.basename(out);
-    const want = { title: P.节点名, prompt: '', mode: P.素材.length ? 'm2v' : 't2v', model: MODELS[P.模型] || '', ratio: String(P.比例 || '16:9'), resolution: String(P.清晰度 || ''), secs: Number(P.秒数), refs: [] };   // 比例：出片计划里记的（11-30 起能出竖屏），以前的计划没记是 16:9
+    const want = { title: P.节点名, prompt: '', mode: P.素材.length ? 'm2v' : 't2v', model: String(P.模型号 || ''), ratio: String(P.比例 || '16:9'), resolution: String(P.清晰度 || ''), secs: Number(P.秒数), refs: [] };   // 比例：出片计划里记的（11-30 起能出竖屏），以前的计划没记是 16:9
     if (!/^(16:9|9:16)$/.test(want.ratio)) throw fail('出片计划里的画面比例不对（' + want.ratio + '）：没出片、没花积分');
     const used = { 原有: 0, 改名: 0, 新传: 0 };
     if (st.提交 && !st.已提交 && await opDone(st.提交)) { st.已提交 = true; await save(); }   // 服务重开前提交到一半：先用原编号查，收了就只等
@@ -253,8 +233,7 @@ module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, c
       want.prompt = unbom(pbuf.toString('utf8'));
       if (/[〖〗]/.test(want.prompt)) { if (!marks) throw fail('提示词里有〖〗难点记号，流水线没装上去括号的那一份（公用/难点标红.js）：没出片、没花积分'); want.prompt = marks.strip(want.prompt); }   // 难点标红的括号不发给即梦（11-29）
       if (want.prompt.includes('{{')) throw fail('提示词里有「{{」，即梦会当成挂素材的记号：改掉再点「批准出片」。没出片、没花积分');
-      if (!want.model) throw fail('流水线还不会自己出「' + P.模型 + '」：没出片、没花积分');
-      if (!(want.secs >= 4 && want.secs <= 30) || !/^(480p|720p|1080p)$/i.test(want.resolution)) throw fail('时长或清晰度不对：没出片、没花积分');
+      if (!(Number.isInteger(want.secs) && want.secs > 0) || !/^[0-9]+[pk]$/i.test(want.resolution)) throw fail('时长或清晰度不对：没出片、没花积分');   // 这个模型能出几秒、多清楚，下面照即梦现拉的清单核
       const n = { total: P.素材.length };
       for (const r of P.素材) {
         const k = kindOf(r.ref);
@@ -272,8 +251,12 @@ module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, c
         step('在认画布上的素材');
         const todo = P.素材.filter(r => !st.素材[r.ref]), asks = todo.flatMap(r => [r.节点名, ...(r.老名 || [])].map(t => ({ r, t })));
         const hits = await canvas.each(asks, 8, a => findExact(a.t, kindOf(a.r.ref)));
-        const spec = await specP, gap = spec.ok ? specGap(spec.data && (spec.data.items || spec.data.models), P, want.model, want.prompt, n) : '';
+        const spec = await specP, items = spec.ok ? Models.itemsOf(spec.data) : [];   // 即梦现在的模型清单：照它核收不收（读不到就不核，存草稿时服务端还会核）
+        if (!want.model) want.model = (Models.find(items, P.模型) || {}).model || '';   // 12-11 以前排的出片计划没记型号：照叫法认
+        if (!want.model) throw fail('认不出「' + P.模型 + '」是即梦的哪个模型' + (spec.ok ? '' : '（即梦的模型清单这回没读到）') + '：没出片、没花积分');
+        const M = items.length ? Models.find(items, want.model) : null, gap = items.length ? Models.gap(M, { 名: P.模型, n, 字数: want.prompt.length, 比例: want.ratio, 清晰度: want.resolution, 秒数: want.secs }) : '';
         if (gap) throw fail('即梦不收这样出：' + gap + '。没出片、没花积分');
+        if (M) want.resolution = Models.resName(M, want.mode, want.resolution);   // 清晰度照即梦的写法发：HappyWan 480P，Seedance 480p（12-11）
         for (const r of todo) {
           halt();
           const type = kindOf(r.ref), nm = r.节点名, by = new Map();
@@ -420,7 +403,7 @@ module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, c
       const all = raw.trim() ? JSON.parse(unbom(raw)) : {};   // 读不懂就不写（报出去，记不上不算没成），免得把以前的记录冲掉
       if (!all || typeof all !== 'object' || Array.isArray(all)) throw new Error('生成记录.json 不是一张表');
       all[key] = { status: 'downloaded_verified', by: '流水线自己出片（jm-video.js）', projectId: String(P.画布号).toLowerCase(), account: P.账号 || '', profile: P.登录位 || 'default', region: 'cn',
-        taskFile: P.任务书, promptFile: P.提示词.路径, promptSha256: P.提示词.sha256, model: want.model || MODELS[P.模型] || P.模型, mode: P.素材.length ? 'm2v' : 't2v', ratio: want.ratio, resolution: P.清晰度, durationSeconds: P.秒数, count: 1,
+        taskFile: P.任务书, promptFile: P.提示词.路径, promptSha256: P.提示词.sha256, model: want.model || P.模型号 || P.模型, mode: P.素材.length ? 'm2v' : 't2v', ratio: want.ratio, resolution: P.清晰度, durationSeconds: P.秒数, count: 1,
         approvedCeiling: st.上限, quote: st.报价, authorization: '用户在流水线页面点了批准出片' + (P.积分上限 > 0 ? '，上限 ' + P.积分上限 + ' 积分' : '，按报价提交'),
         nodeId: st.节点 && st.节点.id, submitId: st.提交 || null, title: P.节点名,
         references: P.素材.map(r => ({ ref: r.ref, name: r.name, file: r.path, sha256: r.sha256, nodeId: st.素材[r.ref] || null, method: st.传[r.ref] ? 'uploaded_cli' : 'reused' })),
@@ -429,5 +412,5 @@ module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, c
       await writeText(f, /\r\n/.test(raw) ? text.replace(/\n/g, '\r\n') : text);   // 换行照原文件（童晓晓、骑手困境的是 CRLF）
     });
   }
-  return { go, MODELS, genGap, specGap };
+  return { go, genGap };
 };

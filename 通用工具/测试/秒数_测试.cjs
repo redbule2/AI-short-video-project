@@ -46,7 +46,9 @@ test('对不对得上：没动过 fresh；换行不同不算改；改了字 chan
   assert.equal(S.state(null, PROMPT).st, 'none');
 });
 
-test('能填的时长：4 到 30 秒', () => {
-  assert.deepEqual([2, 4, 17.6, 45].map(S.fit), [4, 4, 18, 30]);
+test('能填的时长：默认 4 到 30 秒；各个模型能出几秒照即梦的模型清单给（HappyWan 4～45、Seedance 1.0 Fast 5～10，12-11）', () => {
+  assert.deepEqual([2, 4, 17.6, 45].map(n => S.fit(n)), [4, 4, 18, 30]);
+  assert.deepEqual([40, 50].map(n => S.fit(n, 45)), [40, 45]);
+  assert.deepEqual([3, 15].map(n => S.fit(n, 10, 5)), [5, 10]);
   assert.ok(S.ASK.includes('【秒数】') && S.ASK_EG[0] === '【秒数】');
 });

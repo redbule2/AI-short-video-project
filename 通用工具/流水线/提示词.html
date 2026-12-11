@@ -18,6 +18,7 @@
 <script src="../公用/界面.js"></script>
 <script src="../公用/关键帧写法.js"></script>
 <script src="../公用/秒数.js"></script>
+<script src="../公用/即梦模型.js"></script>
 <script src="../公用/台词写法.js"></script>
 <script src="../公用/白模关键帧写法.js"></script>
 <script src="../公用/素材编号.js"></script>
@@ -42,6 +43,7 @@
 <script src="格式预览.js"></script>
 <script src="镜头表浮窗.js"></script>
 <script src="换号出片.js"></script>
+<script src="出片模型.js"></script>
 <script src="出片写法.js"></script>
 <script>
 /* ============================================================
@@ -642,9 +644,12 @@ async function newPrompt(s) {
   await (r.self ? startSelf : startJob)({ 事: '写提示词', 段: s.段, 名: r.name, ...(r.what ? { 写什么: r.what } : {}), ...(r.bm ? { 白模: r.bm } : {}), ...(r.frames.length ? { 关键帧: r.frames } : {}), ...(r.way !== '分镜' ? { 台词: r.way } : {}) });
   rerender();
 }
-/* 估个价：照以往实扣的（2026-11-11～13；2.5 720p 照 11-17 的四回）。没实扣过的出法不瞎估。jobs.js 出片任务书里有同一张表，改要两处一起改 */
-function priceOf(model, res, secs, vid) {
-  const per = /2\.5 样片/.test(model) && res === '480p' ? (vid ? 18 : 9) : model === 'Seedance 2.5' && res === '720p' ? (vid ? 26 : 13) : /2\.0 mini/.test(model) && res === '720p' && vid ? 12 : /2\.0 VIP/.test(model) && res === '720p' && vid ? 28 : 0;
+/* 估个价：照以往实扣的（2026-11-11～13）。2.5 不带参考视频的照 生成记录 里实扣的：720p 2026-11-30 起每秒 20（以前 13；七回、两个号都是），480p 每秒 12（11-22、12-04、12-06 三回）；
+   带参考视频的 720p 还是 11 月的老数、480p 没实扣过。没实扣过的出法不瞎估。jobs.js 出片任务书里有同一张表，改要两处一起改。
+   HappyWan（12-11 加进弹窗）：纯文字 480p 每秒 5（12-10 实扣两回）；挂了素材的、720p、1080p 还没实扣过，不估。vid：挂了白模（参考视频）；any：挂了素材（图、视频、录音哪样都算） */
+function priceOf(model, res, secs, vid, any = vid) {
+  const per = /2\.5 样片/.test(model) && res === '480p' ? (vid ? 18 : 9) : model === 'Seedance 2.5' && res === '720p' ? (vid ? 26 : 20) : model === 'Seedance 2.5' && res === '480p' && !vid ? 12 : /2\.0 mini/.test(model) && res === '720p' && vid ? 12 : /2\.0 VIP/.test(model) && res === '720p' && vid ? 28
+    : model === 'HappyWan' && res === '480p' && !any ? 5 : 0;
   return per ? { per, total: per * secs } : null;
 }
 /* 批准出片（11-15 他定：「生成任务书」「批准出片」两个按钮合成这一个）：先问这一条怎么出（哪个模型、多清楚、几秒、最多花多少积分），
@@ -656,35 +661,49 @@ function priceOf(model, res, secs, vid) {
    同一天又要：批准的时候把具体哪个号、哪张画布摆给他看——挪到弹窗最上面一块，号写登录位和昵称，画布写名字（换号出片.js 的 card）；
    出片报完价才发现不够的，服务停在草稿、任务上记「缺积分」，这里问要不要换个号接着出（lackAsk）。
    11-30 他要：出片时挑分镜用分区还是合并——弹窗里「分镜写法」一格，默认提示词里现在那种；挑另一种，先整条换过去再出（出片写法.js、swapWay）
-   11-30 他要：出片挑画面比例（横屏 16:9、竖屏 9:16）——默认项目 资产/出片设置.json 记的「比例」，没记是 16:9；挑了别的，服务排任务书时记进去，这个项目下回就默认它 */
+   11-30 他要：出片挑画面比例（横屏 16:9、竖屏 9:16）——默认项目 资产/出片设置.json 记的「比例」，没记是 16:9；挑了别的，服务排任务书时记进去，这个项目下回就默认它
+   12-06 他嫌弹窗太长（「主要是短一点」）：几个格子排成两列；平时用不上的说明收进鼠标悬停，要留神的才摆出来（挑了另一种写法会怎样、秒数怎么来的）；
+   估价挪到按钮那一排；标题和按钮钉住，再长也只滚中间（流水线.css 的 ap-）
+   12-11 他要：模型下拉列即梦全部视频模型（公用/即梦视频模型.json），旁边「更新」照即梦现在的重拉；这一条出不了的灰着写为什么；
+   清晰度、能填几秒照挑的那个模型（流水线/出片模型.js、公用/即梦模型.js；出片任务书、流水线出片同一套） */
 async function approve(s, e) {
   const vids = vidRefs(e), gap = await gapOf(s, e), fix = !!gap && e.draft && !gap.p.blocked;   // 编号有空号：你来写的稿，生成以前先往前挪（11-15）
   let dur = 0, durs = [], end = 0, txt = '', side = null;
   try { txt = C.decodeText((await FS.read(at([...dirOf(s), e.name]))).buf).text; for (const m of txt.matchAll(/(\d+)\s*[-－—–~～至到]\s*(\d+)\s*秒/g)) end = Math.max(end, +m[2]); } catch (err) { /* 读不了就不看 */ }
   if (e.draft) { try { side = await readJson(at([...dirOf(s), sideOf(e.name)])); } catch (err) { /* 读不了就不摆分镜写法 */ } }
   const way = side && txt ? ShotWay.of(txt, side) : null;   // 分镜两种写法（11-30）：没有两种的稿（自由模式、老稿、AI 写的没写稿资料）不摆这一格
-  const wayEl = way ? h('select', { class: 'inp' }, [way.cur, way.to].map(v => h('option', { value: v, disabled: v !== way.cur && !way.ok }, ShotWay.label(way, v)))) : null, wayHint = h('span');
+  const wayEl = way ? h('select', { class: 'inp' }, [way.cur, way.to].map(v => h('option', { value: v, disabled: v !== way.cur && !way.ok }, ShotWay.label(way, v)))) : null;
+  const wayFld = way ? field('分镜写法', wayEl) : null, wayNote = h('div', { class: 'fn-note' });   // 说明平时在鼠标悬停里；挑了另一种才摆出来：要先整条换过去
   const est = X.secs.get(e.name), es = Secs.state(est, txt), ai = es.st === 'none' ? 0 : Secs.total(est);   // AI 写稿时估的
   const tai = !!window.Taici && Taici.is(txt), taiN = tai && !ai ? Taici.secs(txt, 0) || 0 : 0, whole = !!(est && est.镜头 && est.镜头.整条);   // 台词写法（11-30）：整条照台词字数、唱段录音算；没记过的对话稿现算
   if (vids.length) {
     try { durs = await Promise.all(vids.map(r => vidSecs(r.path))); dur = durs.reduce((x, y) => x + y, 0); } catch (err) { toast('白模读不出时长：' + err.message + '。秒数照默认的填', 'err'); }
   }
-  const model = h('select', { class: 'inp' }, ['Seedance 2.5 样片', 'Seedance 2.5', 'Seedance 2.0 mini', 'Seedance 2.0 VIP'].map(v => h('option', { value: v }, v)));
-  const res = h('select', { class: 'inp' }, ['480p', '720p', '1080p'].map(v => h('option', { value: v }, v))), resHint = h('span');
+  const refN = JmModels.countOf(txt.match(/@(?:图片|视频|音频)[0-9]+/g)), anyRef = refN.total > 0;   // 挂了几样素材：和任务书一样只认正文里写到的编号（模型收不收；估价：HappyWan 只估纯文字的）
+  const res = h('select', { class: 'inp' }), resNote = h('i');   // 清晰度：照挑的模型能出的列（paint 里换）
   let was = '16:9';   // 这个项目上回出片用的画面比例（出片设置里的「比例」）
   try { const st = await readJson(at([F.name, '资产', '出片设置.json'])); if (/^(16:9|9:16)$/.test(st.比例)) was = st.比例; } catch (err) { /* 没有出片设置：默认横屏 */ }
   const ratio = h('select', { class: 'inp' }, [['16:9', '横屏 16:9'], ['9:16', '竖屏 9:16']].map(([v, t]) => h('option', { value: v }, t)));
   ratio.value = was;
-  const ratioHint = h('span', null, '这个项目上回出的是' + (was === '9:16' ? '竖屏' : '横屏') + '；换了以后这个项目都默认新的');
-  const def = ai ? Secs.fit(ai) : taiN ? Secs.fit(taiN) : end >= 4 && end <= 30 ? end : dur ? Math.min(30, Math.max(4, Math.round(dur))) : 15;
-  const aiSay = !ai && taiN ? '照台词字数现算的：整条 ' + taiN + ' 秒（每秒约七个字）。' : !ai && tai ? '唱歌的稿还没算时长：照唱段录音的长度填。' : ai ? (whole ? '照台词算的：' : 'AI 估的：') + Secs.say(est) + '。' + (ai < Secs.MIN ? '不到 4 秒，按 4 秒出，剪的时候剪短。' : ai > Secs.MAX ? '超过 30 秒，这一条装不下，要分条。' : '')
+  const tip = (el, t) => { el.title = t; return el; };   // 格子的说明：鼠标停上去看
+  const ratioFld = tip(field('画面比例', ratio), '这个项目上回出的是' + (was === '9:16' ? '竖屏' : '横屏') + '；换了以后这个项目都默认新的');
+  let acct = null;   // 这个项目出片用的号（下面 JmSwap.now() 查好填上；模型清单「更新」先用这个号拉）
+  const pick = await JmPick.field({ n: refN, 字数: txt.replace(/[〖〗]/g, '').length, 比例: () => ratio.value, profile: () => (acct && acct.p) || '', onPick: () => paint() });   // 模型一格（12-11：即梦全部视频模型，能更新）
+  const model = pick.sel;
+  const lim = () => { const d = (pick.now().s || {}).秒数 || {}; return { min: d.min || Secs.MIN, max: d.max || Secs.MAX, values: d.values || null }; };   // 挑的模型能出几秒（即梦的模型清单；没说照 4～30）
+  const defOf = L => Secs.fit(ai ? ai : taiN ? taiN : end >= L.min && end <= L.max ? end : dur ? dur : 15, L.max, L.min);
+  const aiSay = L => !ai && taiN ? '照台词字数现算的：整条 ' + taiN + ' 秒（每秒约七个字）。' : !ai && tai ? '唱歌的稿还没算时长：照唱段录音的长度填。' : ai ? (whole ? '照台词算的：' : 'AI 估的：') + Secs.say(est) + '。' + (ai < L.min ? '不到 ' + L.min + ' 秒，按 ' + L.min + ' 秒出，剪的时候剪短。' : ai > L.max ? '超过 ' + L.max + ' 秒，这一条装不下，要分条。' : '')
     + (es.st === 'changed' ? '估完以后稿子又改过，秒数可能不准。' : es.st === 'missing' ? '镜头' + es.lack.join('、') + ' 没估。' : '') : '这份稿没估过秒数（AI 写稿、改稿时才估）。';
-  const sec = h('input', { class: 'inp', type: 'number', min: '4', max: '30', value: String(def) }), cap = h('input', { class: 'inp', type: 'number', min: '0', value: '', placeholder: '比如 300' });
-  const err = h('div', { class: 'fld-err' }), price = h('div', { class: 'fn-note' }), warn = h('div', { class: 'fn-note warn' });
+  const sec = h('input', { class: 'inp', type: 'number', min: '4', max: '30', value: '15' }), cap = h('input', { class: 'inp', type: 'number', min: '0', value: '', placeholder: '比如 300' });
+  const secLim = h('i');   // 「4 到 30」：换了模型跟着换（paint 里填）
+  let secHand = false;   // 秒数自己改过：换模型时不再替他改
+  sec.addEventListener('input', () => { secHand = true; });
+  const err = h('div', { class: 'fld-err' }), price = h('span', { class: 'fn-note ap-price' }), warn = h('div', { class: 'fn-note warn' });
+  const secMore = [end ? '事件脚本写到第 ' + end + ' 秒' : '', vids.length && dur ? '白模' + (vids.length > 1 ? '合计' : '') + ' ' + dur.toFixed(1) + ' 秒' : ''].filter(Boolean).join('；');
+  const secNote = h('div', { class: 'fn-note' });
   const acctEl = h('div', { class: 'fld' });   // 弹窗最上面那一块：具体用哪个号、哪张画布出（换号出片.js 的 card）；估价比这个号剩的积分多就标红，能点「换个号」（11-26）
-  let acct = null;
   const paintAcct = () => {
-    const p = priceOf(model.value, res.value, Math.round(+sec.value || 0), vids.length > 0);
+    const p = priceOf(model.value, res.value, Math.round(+sec.value || 0), vids.length > 0, anyRef);
     acctEl.replaceChildren(...JmSwap.card(acct, p ? p.total : 0, async () => { if (!(await JmSwap.dlg(null))) return; acct = null; paintAcct(); acct = await JmSwap.now(); paintAcct(); }));
   };
   JmSwap.now().then(a => { acct = a; paintAcct(); });
@@ -694,30 +713,43 @@ async function approve(s, e) {
   const kb = SB.check({ hung: frameRefsOf(s, e), shots: shotsOfPrompt(s, e), paras: s.段落, binds: SB.bindsOf(s), text: txt });   // 关键帧对一遍（2026-11-16 他定：只标红提醒，照样能出片）
   const kbNote = kb.length ? h('div', { class: 'fn-note warn' }, '关键帧有 ' + kb.length + ' 处对不上（照样能出片，看一眼再点）：', h('ul', { style: 'margin:4px 0 0;padding-left:20px' }, kb.map(x => h('li', null, x)))) : null;
   const paint = () => {
-    const draft = /样片/.test(model.value);   // 11-16 他定：样片就是 480p，不能选（即梦样片只收 480p；那天选了 720p，Codex 查到不收就停了）
-    if (draft) res.value = '480p';
-    res.disabled = draft;
-    resHint.textContent = draft ? '样片只出 480p' : '';
-    const p = priceOf(model.value, res.value, Math.round(+sec.value || 0), vids.length > 0);
-    price.textContent = p ? '估价：约 ' + p.total + ' 积分（' + (vids.length ? '带参考视频的' : '') + model.value + ' ' + res.value + ' 每秒 ' + p.per + '；照以往实扣估的，以即梦报价为准）' : '这种出法以前没实扣过，价钱以即梦报价为准。';
+    const sp = pick.now().s, rs = sp && sp.清晰度.length ? sp.清晰度 : ['480p', '720p', '1080p'];   // 清晰度照挑的模型能出的列；只有一样的不能选（11-16 他定样片就是 480p：即梦清单里样片本来只有 480p）
+    if ([...res.options].map(x => x.value).join() !== rs.join()) { const keep = res.value; res.replaceChildren(...rs.map(v => h('option', { value: v }, v))); res.value = rs.includes(keep) ? keep : rs[0]; }
+    res.disabled = rs.length < 2;
+    resNote.textContent = rs.length < 2 ? '只出 ' + rs[0] : '';
+    const L = lim();   // 换了模型：能填几秒、默认秒数、「装不下」那句跟着换；秒数自己改过的不动
+    sec.min = String(L.min);
+    sec.max = String(L.max);
+    secLim.textContent = L.values ? '只能 ' + L.values.join('、') : L.min + ' 到 ' + L.max;
+    if (!secHand) sec.value = String(defOf(L));
+    secNote.textContent = aiSay(L) + secMore;
+    const p = priceOf(model.value, res.value, Math.round(+sec.value || 0), vids.length > 0, anyRef);
+    price.textContent = p ? '估价：约 ' + p.total + ' 积分' : '估价：没实扣过，以即梦报价为准';
+    price.title = p ? (vids.length ? '带参考视频的' : '') + model.value + ' ' + res.value + ' 每秒 ' + p.per + ' 积分；照以往实扣估的，以即梦报价为准' : '这种出法以前没实扣过，价钱以即梦报价为准。';
     warn.textContent = vids.length && /2\.0/.test(model.value) ? '2.0 这一家会把白模原样搬进片子（灰模、白柱子照出），带白模建议用 2.5。' : '';
-    if (way) wayHint.textContent = ShotWay.say(way, wayEl.value);
+    if (way) { wayFld.title = ShotWay.say(way, wayEl.value); wayNote.textContent = wayEl.value !== way.cur ? wayFld.title : ''; }
     paintAcct();
   };
   for (const x of [model, res, sec, wayEl]) if (x) x.addEventListener('input', paint);
+  ratio.addEventListener('input', () => { pick.paint(); paint(); });   // 比例换了：哪几个模型出不了重算
   paint();
-  const r = await dialog(close => dlgShell('批准出片 · ' + e.label, '点「批准出片」：页面先排好任务书（用哪份提示词、挂哪几个素材、怎么出、存到哪），流水线再照它去即梦出一条样片：传素材、报价、提交、等出完、下载进成片。要花积分；出了错会停下说为什么。',
-    [acctEl, gapNote, kbNote, way ? field('分镜写法', wayEl, wayHint) : null, field('模型', model), field('清晰度', res, resHint), field('画面比例', ratio, ratioHint), field('时长（秒）', sec, aiSay + (end ? '事件脚本写到第 ' + end + ' 秒；' : '') + (vids.length && dur ? '白模' + (vids.length > 1 ? '合计' : '') + ' ' + dur.toFixed(1) + ' 秒；' : '') + '可填 4 到 30'), price, warn,
-      field('最多花多少积分', cap, '不填：报完价直接提交。填了：报价超过这个数就停在草稿，不花积分'),
-      err],
-    [h('button', { class: 'btn ghost', onclick: () => close(null) }, '取消'),
-      h('button', { class: 'btn zhu', onclick: () => {
-        const n = +sec.value;
-        if (!(n >= 4 && n <= 30)) { err.textContent = '时长写 4 到 30 之间的整数'; return; }
-        if (short.length) { err.textContent = '白模不到 2 秒，即梦不收：' + short.map(x => stemOfFile(x.path)).join('、'); return; }
-        if (dur > 30) { err.textContent = '挂的视频合计超过 30 秒（' + dur.toFixed(1) + ' 秒），即梦不收'; return; }
-        close({ 模型: model.value, 清晰度: res.value, 比例: ratio.value, 秒数: Math.round(n), 积分上限: Math.max(0, Math.round(+cap.value || 0)), ...(way && wayEl.value !== way.cur ? { 换写法: wayEl.value } : {}) });
-      } }, '批准出片')]));
+  const grid = h('div', { class: 'ap-grid' }, wayFld, pick.el, field(['清晰度', resNote], res), ratioFld, field(['时长（秒）', secLim], sec),
+    tip(field(['最多花多少积分', h('i', null, '可不填')], cap), '不填：报完价直接提交。填了：报价超过这个数就停在草稿，不花积分'));
+  const r = await dialog(close => {
+    const shell = dlgShell('批准出片 · ' + e.label, h('span', { title: '点「批准出片」：页面先排好任务书（用哪份提示词、挂哪几个素材、怎么出、存到哪），流水线再照它去即梦出一条样片：传素材、报价、提交、等出完、下载进成片。' }, '流水线自己去即梦出这一条、下载进成片。要花积分；出了错会停下说为什么。'),
+      [acctEl, gapNote, kbNote, grid, wayNote, secNote, warn, err],
+      [price, h('button', { class: 'btn ghost', onclick: () => close(null) }, '取消'),
+        h('button', { class: 'btn zhu', onclick: () => {
+          const n = +sec.value, L = lim(), why = pick.now().why;
+          if (why) { err.textContent = why; return; }
+          if (!(n >= L.min && n <= L.max) || (L.values && !L.values.includes(Math.round(n)))) { err.textContent = L.values ? '时长只能填 ' + L.values.join('、') + ' 秒' : '时长写 ' + L.min + ' 到 ' + L.max + ' 之间的整数'; return; }
+          if (short.length) { err.textContent = '白模不到 2 秒，即梦不收：' + short.map(x => stemOfFile(x.path)).join('、'); return; }
+          if (dur > 30) { err.textContent = '挂的视频合计超过 30 秒（' + dur.toFixed(1) + ' 秒），即梦不收'; return; }
+          close({ 模型: model.value, 清晰度: res.value, 比例: ratio.value, 秒数: Math.round(n), 积分上限: Math.max(0, Math.round(+cap.value || 0)), ...(way && wayEl.value !== way.cur ? { 换写法: wayEl.value } : {}) });
+        } }, '批准出片')]);
+    shell.classList.add('pin', 'ap-dlg');
+    return shell;
+  });
   if (!r) return;
   const to = r.换写法;
   delete r.换写法;   // 出法（模型、清晰度、比例、秒数、积分上限）原样交给任务书

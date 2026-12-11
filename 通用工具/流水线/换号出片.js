@@ -43,21 +43,22 @@ const JmSwap = (() => {
   const now = async () => { const s = await setting(), [a, c] = await Promise.all([account(s.p), canvasOf(s.p, s.画布)]); return { ...s, ...a, ...c }; };
 
   /* 「批准出片」弹窗最上面那一块里摆的东西：这一条用哪个号、哪张画布出。
-     a：now() 查回来的，还在查是 null；cost：这一条估价多少积分（估不出是 0），比这个号剩的多就标红；swap：点了「换个号」 */
+     a：now() 查回来的，还在查是 null；cost：这一条估价多少积分（估不出是 0），比这个号剩的多就标红；swap：点了「换个号」。
+     12-06 他嫌弹窗太长：上面那行小标题拿掉，只留一个框、两行（即梦号、画布），「换个号」摆在头一行右边 */
   function card(a, cost, swap) {
-    if (!a) return [h('span', null, '用哪个号、哪张画布出'), h('div', { class: 'fn-note' }, '在查用哪个即梦号、哪张画布…')];
-    const row = (k, v, note, bad) => h('div', { style: 'display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px' },
-      h('span', { class: 'fn-note', style: 'flex:none;width:3.4em' }, k), h('b', { style: 'font-weight:600' }, v), note ? h('span', { class: 'fn-note' + (bad ? ' warn' : '') }, note) : null);
+    const row = (k, v, note, bad, tail) => h('div', { style: 'display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px' },
+      h('span', { class: 'fn-note', style: 'flex:none;width:3.4em' }, k), v ? h('b', { style: 'font-weight:600' }, v) : null, note ? h('span', { class: 'fn-note' + (bad ? ' warn' : '') }, note) : null, tail);
+    const box = (...rows) => [h('div', { style: 'display:flex;flex-direction:column;gap:6px;padding:9px 12px;border:1px solid var(--line-2);border-radius:7px;background:var(--white)' }, rows)];
+    if (!a) return box(row('即梦号', '', '在查用哪个号…'), row('画　布', '', '在查用哪张画布…'));   // 还在查也摆两行：查到了框不跳
     const few = a.on && a.credits != null && cost > a.credits, id = idOf(a.画布), no = id.slice(0, 8);
-    const link = h('button', { class: 'fl-link', type: 'button', style: 'float:right;letter-spacing:0', title: '换到别的即梦号，挑那个号名下的画布（没有就新建一张）。换了以后这个项目都用新号出', onclick: swap }, '换个号');
-    return [h('span', null, '用这个号、这张画布出', link),
-      h('div', { style: 'display:flex;flex-direction:column;gap:6px;padding:9px 12px;border:1px solid var(--line-2);border-radius:7px;background:var(--white)' },
-        row('即梦号', who(a.p, a.nick), !a.on ? '没登录：到首页「即梦授权」登录，或者换个号' : (a.credits != null ? '还剩 ' + a.credits + ' 积分' : '') + (few ? '，估计不够出这一条' : ''), !a.on || few),
-        !a.画布.trim() ? row('画　布', '还没有', '批准以后新建一张，名字写「' + F.name + '」')
-          : !id ? row('画　布', '网址不对', '资产/出片设置.json 里记的不是即梦画布的网址，出片会被拦下', true)
-          : a.画布名 ? row('画　布', '「' + a.画布名 + '」')
-          : a.画布错 ? row('画　布', '编号 ' + no + ' 的那张', '不在这个号名下，出片会被拦下：换个号', true)
-          : row('画　布', '编号 ' + no + ' 的那张', '名字没查到'))];
+    const link = h('button', { class: 'fl-link', type: 'button', style: 'margin-left:auto;letter-spacing:0', title: '换到别的即梦号，挑那个号名下的画布（没有就新建一张）。换了以后这个项目都用新号出', onclick: swap }, '换个号');
+    return box(
+      row('即梦号', who(a.p, a.nick), !a.on ? '没登录：到首页「即梦授权」登录，或者换个号' : (a.credits != null ? '还剩 ' + a.credits + ' 积分' : '') + (few ? '，估计不够出这一条' : ''), !a.on || few, link),
+      !a.画布.trim() ? row('画　布', '还没有', '批准以后新建一张，名字写「' + F.name + '」')
+        : !id ? row('画　布', '网址不对', '资产/出片设置.json 里记的不是即梦画布的网址，出片会被拦下', true)
+        : a.画布名 ? row('画　布', '「' + a.画布名 + '」')
+        : a.画布错 ? row('画　布', '编号 ' + no + ' 的那张', '不在这个号名下，出片会被拦下：换个号', true)
+        : row('画　布', '编号 ' + no + ' 的那张', '名字没查到'));
   }
 
   /* 弹窗。lack：{ 要, 有, 登录位, 账号 }（出片时发现不够的）；没有就是自己点「换个号」进来的。

@@ -9,7 +9,7 @@
   else root.Secs = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  const MIN = 4, MAX = 30;   // 即梦能填的时长
+  const MIN = 4, MAX = 30;   // 即梦能填的时长（Seedance 2.5）；各个模型能出几秒照即梦的模型清单（12-11，公用/即梦模型.js：HappyWan 4～45、Vidu Q2 4～10……）
   const SHOT = /^\s*镜头\s*0*([0-9]+)\s*[：:]/;
   /* 交给 AI 的那句（写提示词、按批注改提示词共用） */
   const ASK = '回复最后另起一块【秒数】：照写好（改好）的整份提示词，给【事件脚本】里每一镜估一个整秒数，一镜一行，像「镜头1：2」。照真人做事的快慢估：说话照这个人平常的语速，动作照生活里的快慢；快动作别给多，时间给多了 Seedance 会把动作放慢。秒数只写在这一块，不写进提示词。';
@@ -47,7 +47,7 @@
   /* 台词写法（11-30，公用/台词写法.js）没有镜头：整条一个数，流水线照台词字数、唱段录音长度自己算，记成 { 镜头: { 整条: n } } */
   const whole = (n, text, time) => n > 0 ? { 镜头: { 整条: Math.round(n) }, 记号: mark(text), ...(time ? { 时间: time } : {}) } : null;
   const total = rec => rec && rec.镜头 ? Object.values(rec.镜头).reduce((x, y) => x + (+y || 0), 0) : 0;
-  const fit = n => Math.min(MAX, Math.max(MIN, Math.round(n)));
+  const fit = (n, max = MAX, min = MIN) => Math.min(max, Math.max(min, Math.round(n)));   // max、min：这个模型能出几秒（出片弹窗照模型清单给）
   /* 弹窗里那一句：镜头1 2 秒、镜头2 5 秒，共 7 秒（台词写法：整条 18 秒） */
   function say(rec) {
     if (!rec || !rec.镜头) return '';

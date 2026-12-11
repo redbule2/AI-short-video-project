@@ -740,6 +740,14 @@ span.adm-th.none { cursor: default; }
 .pc-dest { font-size: 13px; line-height: 1.7; color: var(--ink-2); word-break: break-all; }
 .pc-dest b { color: var(--dai); font-weight: 600; }
 
+/* 批准出片的框（2026-12-06 他嫌太长）：几个格子排成两列，格子名后面跟一句小字（样片只出 480p、可不填），估价摆在按钮那一排；标题和按钮钉住靠 公用/样式.css 的 .dlg.pin */
+.dlg.ap-dlg { width: min(560px, 100%); }
+.ap-dlg > .dlg-body { gap: 12px; }
+.ap-dlg .fn-note:empty { display: none; }
+.ap-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 14px; }   /* 框够宽排两列，窄了自己变一列 */
+.ap-grid .fld > span > i { margin-left: 8px; font-style: normal; letter-spacing: 0; color: var(--ink-4); }
+.ap-price { margin-right: auto; }
+
 /* 写一条提示词的框（2026-11-19 两步走）：第 1 步镜头表一镜一行，第 2 步谁来写三选一、白模、关键帧。标题和按钮钉住靠 公用/样式.css 的 .dlg.pin */
 .dlg.np-dlg { width: min(560px, 100%); }
 .np-steps { display: flex; gap: 16px; font-size: 12.5px; line-height: 1.6; color: var(--ink-4); }
