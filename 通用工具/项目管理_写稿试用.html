@@ -749,9 +749,13 @@ async function loadRefs() {
   for (const [ref, path] of Object.entries(SIDE.挂图 || {})) put(ref, path);
 }
 /* 挂上：排下一个号；不是在「素材」里写的，就替你在「素材」补一行；记进过程文件。
-   PE 稿照 sd2.5PE 的句式：写法一「@图片N用于……，不采用……」，写法二「称谓对应@图片N，只采用……」，写进对应的分组 */
+   PE 稿的人物图两种写法都用同一句，写法二放进【人物】。 */
 const REF_LINE_PE = {
-  person: (n, r, two) => two ? `${n}对应${r}，只采用五官、发型和服装。` : `${r}用于${n}的五官、发型和服装，不采用图片背景。`,
+  person: (n, r, two, a) => {
+    const d = collect();
+    return Core.pePersonLine(a.person?.名 || n, r, { crowd: a.person?.只全身, timbre: Voice.timbre(Voice.profile(a.person).声线质感),
+      script: freeLike() ? freeText() : PromptDraft.shotText(d), seg: d.seg, refs: d.refs });
+  },
   prop: (n, r, two) => two ? `${n}对应${r}，只采用〔结构、材质、颜色〕。` : `${r}用于${n}的〔结构、材质、颜色〕，不采用图中人物和背景。`,
   fx: (n, r, two) => two ? `${n}对应${r}，只采用〔形态、颜色、规模〕。` : `${r}用于${n}的〔形态、颜色、规模〕，不采用图片背景。`,
   scene: (n, r, two) => two ? `〔场景叫法〕参考${r}，只采用〔空间布局、材质和光线〕，不采用图中人物。` : `${r}用于〔场景叫法〕的〔空间布局、陈设、材质、灯光〕，不采用图中人物。`,
@@ -791,7 +795,7 @@ const REF_LINE = {
   fx: (n, r) => `${n}对应${r}，只采用〔形态、颜色、规模〕。`,
   scene: (n, r) => `${r}是〔总场景或哪个分场景〕从〔哪〕往〔哪〕看的样子，只采用〔空间布局、陈设、材质、灯光〕。`,
   frame: (n, r) => `${r}定义镜头〔编号〕在〔阶段〕的关键状态：〔该刻可见状态〕。`,
-  audio: (n, r, a) => `${voiceOf(a) || '〔称谓〕'}的声音参考${r}，只采用音色、口音、语速和情绪，台词以分镜为准。`,
+  audio: (n, r, a) => `${voiceOf(a) || '〔称谓〕'}的声音参考${r}，只采用音色和口音，原话和每句的说法以分镜为准。`,
   video: (n, r) => /白模/.test(n) ? `${r}是白模参考，只采用〔动作路径、站位、机位、运镜和切镜〕，不采用白模外观、材质和场景；〔哪个几何体〕对应〔哪个人物或道具〕。` : `${r}是参考视频，只采用〔运镜或动作〕。`,
 };
 /* PE 稿挂关键帧（11-13 夜）：素材里的关键帧句子整组照 sd25-pe 重排（顺序句、首帧、第几个关键帧、尾帧），填过的照旧带上；
@@ -1261,10 +1265,10 @@ const LINT_OLD = [
   { re: /[0-9０-９]+(?:\.[0-9]+)?\s*秒/g, msg: '不写秒数，时长在生成参数里设' },
   { re: /(?<!其)[她他](?!们)(?![^{}]*\})/g, msg: '分镜里用称谓指人，不用他、她', shot: true },
 ];
-/* PE 稿：() 是音乐、<> 是音效、{} 是台词、【】是字幕，这几样都能用；台词别用引号，说明别加中文圆括号 */
+/* PE 稿：() 是音乐、<> 是音效、{} 是台词、【】是字幕，这几样都能用；台词别用引号，说法写在原话前的圆括号里 */
 const LINT_PE = [
-  { re: /[“”"‘’「」『』]/g, msg: '台词放进 {}，不用引号' },
-  { re: /（[^（）]*）/g, msg: '圆括号在 Seedance 里是音乐的记号：音乐写成 (……)，别的说明不加括号' },
+  { re: Core.PE_QUOTES, msg: '台词放进 {}，不用引号' },
+  { re: Core.PE_PAREN, msg: '圆括号在 Seedance 里是音乐的记号：音乐写成 (……)，别的说明不加括号' },
   { re: /[0-9０-９]+[.．][0-9０-９]+\s*秒/g, msg: '秒数只写整秒（Seedance 2.5 认整秒；总时长在生成参数里设）', id: 'secs' },   // 11-15 起整秒不标：白模可以只管其中几秒，要写第几秒
   { re: /首帧参考|参考首帧|首帧构图参考|尾帧参考|参考尾帧/g, msg: '固定首帧、尾帧单独写一句「@图片N作为首帧。」「@图片N作为尾帧。」', id: 'head' },
   { re: /(?<!其)[她他](?!们)(?![^{}]*\})/g, msg: '镜头里用称谓指人，不用他、她', shot: true },
@@ -1430,8 +1434,9 @@ function insertAsset(a, where) {
     if (ta.dataset.kind === 'free') { const ref = bind(a); typeInto(ta, where.s, where.e, ref); return toast('插入了 ' + ref + '　' + a.name); }
     if (ta.dataset.kind !== 'shot') return toast(evName() + '里不挂图，写清谁要什么就行');
     const fresh = !refOf(a), ref = bind(a), asName = isNamed(a);   // 镜头里的人和道具写称谓，别的插 @编号
-    typeInto(ta, where.s, where.e, asName ? a.name : ref);
-    return toast(asName ? (fresh ? `镜头里写称谓「${a.name}」。它排成了 ${ref}，「素材」里补了一行` : `镜头里写称谓「${a.name}」，素材里它是 ${ref}`) : fresh ? `排成了 ${ref}，「素材」里补了一行` : `插入了 ${ref}　${a.name}`);
+    const name = a.person?.名 || a.name;
+    typeInto(ta, where.s, where.e, asName ? name : ref);
+    return toast(asName ? (fresh ? `镜头里写称谓「${name}」。它排成了 ${ref}，「素材」里补了一行` : `镜头里写称谓「${name}」，素材里它是 ${ref}`) : fresh ? `排成了 ${ref}，「素材」里补了一行` : `插入了 ${ref}　${a.name}`);
   }
   let range = where, host = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
   const inChip = host.closest('.ref');
@@ -1751,7 +1756,7 @@ function usage(a) {
   let n = $$('#sheet .blist .ref[data-aid="' + CSS.escape(a.path) + '"]').filter(c => !c.closest('section[data-sec="refs"]')).length;
   const ref = refOf(a);
   for (const ta of $$('#sheet .wr-ta')) {
-    if (isNamed(a) && ta.dataset.kind === 'shot') n += ta.value.split(a.name).length - 1;
+    if (isNamed(a) && ta.dataset.kind === 'shot') n += ta.value.split(a.person?.名 || a.name).length - 1;
     if (ref) n += (ta.value.match(new RegExp(reEsc(ref) + '(?![0-9])', 'g')) || []).length;
   }
   return n;
@@ -2057,8 +2062,20 @@ async function boot() {
     ASSETS = await scanAssets(); A = Object.fromEntries(ASSETS.map(a => [a.path, a]));
     await loadRefs();
     await loadFlow();
-    for (const a of ASSETS) if (a.cat === AssetPath.CP && a.type === '图片' && AssetPath.rowKind(FLOW_ALL, a.path) === '人物') a.kind = 'person';   // 人物和道具放一起：人物表挂着的是人物
-    for (const f of FLOW && Array.isArray(FLOW.关键帧) ? FLOW.关键帧 : []) if (A[f] && A[f].type === '图片') A[f].kind = 'frame';   // 流水线资产那一步「关键帧」一块里挑的（名字不带首帧尾帧的也算）
+    for (const a of ASSETS) if (a.cat === AssetPath.CP && a.type === '图片' && Array.isArray(FLOW_ALL?.人物)) {
+      const row = FLOW_ALL.人物.find(item => AssetPath.rowKind({ 人物: [item] }, a.path) === '人物');
+      if (row) { a.kind = 'person'; if (isPe()) a.person = row; }   // 人物表里的叫法可能和文件名不同
+    }
+    // 这一段单独挑的人物图用文件名作称谓。仅认本段实际扫到的图，明确挂成关键帧的优先。
+    const picked = f => A[isPe() ? AssetPath.fromOld(f).replace(/\\/g, '/') : f];
+    if (isPe() && Array.isArray(FLOW?.人物图)) for (const f of FLOW.人物图) {
+      const a = picked(f);
+      if (a?.cat === '本段' && a.type === '图片') a.kind = 'person';
+    }
+    for (const f of Array.isArray(FLOW?.关键帧) ? FLOW.关键帧 : []) {
+      const a = picked(f);
+      if (a?.type === '图片') a.kind = 'frame';
+    }
     DOC = hydrateShots(DOC, SIDE.镜头信息, !SIDE.写法);
   } catch (e) { return fail(e.message); }
   render(); READY = true;

@@ -4,6 +4,16 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const V = require('../公用/音色.js');
 
+test('音色描述按五项次序读，保留录音，项内逗号不挤占下一项', () => {
+  const row = { 音色: '人物.wav', 音色描述: { 情绪底色: '平和，沉稳', 声线质感: ' 干净 ', 年龄感: '三十岁。', 语速: '平缓', 发声习惯: '咬字轻。' } };
+  assert.deepEqual(Object.keys(V.profile(null)), ['年龄感', '声线质感', '语速', '情绪底色', '发声习惯']);
+  assert.equal(V.description(row), '三十岁，干净，平缓，平和、沉稳，咬字轻');
+  assert.equal(V.description({ 音色: '人物.wav' }), '');
+  assert.equal(V.description({ 音色描述: { 语速: '慢' } }), '慢');
+  assert.equal(row.音色描述.情绪底色, '平和，沉稳');
+  assert.equal(row.音色, '人物.wav');
+});
+
 test('照文件名认人：叫法_音色.wav', () => {
   assert.equal(V.whoOf('童爸爸_音色.wav'), '童爸爸');
   assert.equal(V.whoOf('资产/人物和道具/童爸爸_音色.MP3'), '童爸爸');
@@ -55,8 +65,19 @@ test('挑过的那段，别人照文件名认不走；行里写的路径不对�
 });
 
 test('素材里那一句', () => {
-  assert.equal(V.line('童爸爸', '@音频1'), '@音频1用于童爸爸的音色、口音、语速和情绪，台词以事件脚本为准。');
-  assert.equal(V.line('', '@音频2'), '@音频2用于〔称谓〕的音色、口音、语速和情绪，台词以事件脚本为准。');
+  assert.equal(V.line('童爸爸', '@音频1'), '童爸爸参考@音频1的音色和口音，原话和说法照事件脚本。');
+  assert.equal(V.line('', '@音频2'), '〔称谓〕参考@音频2的音色和口音，原话和说法照事件脚本。');
+  const mat = require('../公用/素材名字.js');
+  assert.deepEqual(mat.fromLines(['童爸爸对应@图片3，四十来岁，嗓音低沉。', V.line('童爸爸', '@音频1')]),
+    [{ name: '童爸爸', refs: ['@图片3', '@音频1'] }]);
+});
+
+test('人物短句只取主图声线，忽略补图、道具、录音、未采用素材。无声人物保留名字', () => {
+  assert.equal(V.timbre('声音：清亮，带笑。'), '清亮、带笑');
+  assert.equal(V.timbre(undefined), '');
+  const got = V.pictureVoices(['【人物】', '爸爸对应@图片1，四十来岁，', '嗓音低沉微哑。', '妈妈对应@图片2，短发。', '爸爸的衣着参考@图片3。',
+    '【道具】', '收音机对应@图片4，声音发闷。', '【动作与声音】', V.line('爸爸', '@音频1'), '【未采用素材】', '哥哥对应@图片5，嗓音清亮。']);
+  assert.deepEqual([...got], [['爸爸', ['低沉微哑']], ['妈妈', []]]);
 });
 
 /* 旁白（11-17）：剧本有旁白就自动挂；画外音，不出镜、不出图 */

@@ -63,13 +63,15 @@ const rules = k => T.RULES[k].map((r, i) => (i + 1) + '. ' + r);
 const manImg = '资产/人物和道具/甲.png';
 const LINES = ['01 甲（急）：{凭什么，凭什么骑手八小时双休，我的外卖就要冷掉！}', '画面：甲挑起的面掉回盒里，他才开口。', '02 乙（平平地）：{那你说怎么办？}'];
 const SCRIPT_T = ['节奏：', '甲快乙慢，两句一句顶一句。', '镜头原则：', ...rules('对话'), '轴线：机位始终在两人连线靠墙的那一边。', '台词：', ...LINES];
+const VOICES = ['甲的音色：二十岁上下，清亮，语速偏快，热心，咬字脆。', '乙的音色：三十岁左右，略带鼻音，语速平缓，冷静，常用气声。'];
+const written = SCRIPT_T.map(l => l.replace('（急）', '（声音发紧，“凭什么”后略停，重读“冷掉”，句尾上冲）').replace('（平平地）', '（声音放平，一口气说完，重读“怎么办”，尾音轻抬）'));
 const LOOK = '声音包括甲、乙两人的对白，无背景音乐，画面不显示字幕。';
 const handT = ['【生成目标】', '', '【事件脚本】', ...SCRIPT_T].join('\r\n');   // 人照骨架写好了的（生成目标这些还空着）
 const sideT = (k = '对话', raw = handT) => ({ 写法: '台词', 台词: k, 写法范围: '分镜', 分镜稿: raw, 自由稿: '', 镜头信息: [], 手写: true, 挂图: { '@图片1': manImg } });
 const FULL = ['【生成目标】', '甲替骑手抱不平，乙不接话。', '', '【参考素材职责】', '@图片1用于甲的五官和服装，不采用图片背景。', '', '【基础设定】', '影像风格：写实。', '摄影：跟着对白走。', '光色基调：午后侧光。', '',
   '【主体与关系】', '甲、乙隔着方桌对坐。', '', '【事件脚本】', ...SCRIPT_T, LOOK, '', '【保持一致】', '保持两人的座位。'].join('\r\n');
-const REST_T = ['【生成目标】', '甲替骑手抱不平，乙不接话。', '【素材】', '【参考素材职责】', '@图片1用于甲的五官和服装，不采用图片背景。', '【基础设定】', '影像风格：写实。', '摄影：跟着对白走。', '光色基调：午后侧光。',
-  '【主体与关系】', '甲、乙隔着方桌对坐。', '【保持一致】', '保持两人的座位。', '【声音】', LOOK, '【素材登记】', JSON.stringify([{ ref: '@图片1', name: '甲', path: manImg }])].join('\n');
+const REST_T = ['【生成目标】', '甲替骑手抱不平，乙不接话。', '【素材】', '【参考素材职责】', '甲对应@图片1，二十出头，短发，急性子，嗓音清亮。', '【基础设定】', '影像风格：写实。', '摄影：跟着对白走。', '光色基调：午后侧光。',
+  '【主体与关系】', '甲、乙隔着方桌对坐。', VOICES[1], '【保持一致】', '保持两人的座位。', '【声音】', LOOK, '【素材登记】', JSON.stringify([{ ref: '@图片1', name: '甲', path: manImg }])].join('\n');
 const flowT = { 人物: [{ 名: '甲', 资产: manImg }], 场: [{ 段: '1', 人物: ['甲'], 剧本定稿: '2026-11-19 00:00:00', 段落: [{ 号: '1', 写什么: '甲替骑手抱不平' }, { 号: '2', 写什么: '乙反问' }] }] };
 function setupT(raw, side) {   // 剧本定稿了、流水线和这一场能挂的图都放上
   const s = setup(raw, side, { spawn: fakeNode('第1段｜抬杠\n正文\n甲：凭什么，凭什么骑手八小时双休，我的外卖就要冷掉！\n乙：那你说怎么办？') });
@@ -88,6 +90,59 @@ const wav = (secs, rate = 44100, ch = 2, bits = 16) => {   // 一段静音 wav
 (async () => {
   let tested = 0;
   const check = async (name, fn) => { await fn(); tested++; console.log('✓ ' + name); };
+
+  await check('无图的说话人照人物表写五项，写错已有设定退回；写完、改稿都带上', async () => {
+    const s = setupT(null, null), j = { ...job(), 台词: '对话' };
+    const flow = { ...flowT, 人物: [{ ...flowT.人物[0], 音色描述: { 年龄感: '二十岁上下', 声线质感: '清亮', 语速: '语速偏快', 情绪底色: '热心', 发声习惯: '咬字脆' } }] };
+    s.put(flowPath, JSON.stringify(flow));
+    await s.K.写提示词.prep(j);
+    const book = await s.K.写提示词.book(j);
+    assert.ok(book.includes(VOICES[0]) && book.includes(T.SPOKEN) && !book.includes('02 谁：{原话}'));
+    const reply = ['【提示词】', '【生成目标】', '甲替骑手抱不平。', '【主体与关系】', ...VOICES, '【事件脚本】', ...written, LOOK, '【素材登记】', '[]'].join('\n');
+    await assert.rejects(s.K.写提示词.apply(j, reply.replace('清亮', '低沉')), /声线质感要照全片设定/);
+    assert.ok(!s.files.has(promptPath));
+    await s.K.写提示词.apply(j, reply);
+    assert.ok(s.raw().includes(VOICES[0]));
+    const t = setupT(handT, sideT());
+    t.put(flowPath, JSON.stringify(flow));
+    assert.ok((await t.K.写完提示词.book(job())).includes(VOICES[0]));
+    const rel = ['提示词', '第1段', '1-2_批注.md'];
+    t.put(at(...rel), '# 批注\n只改一句');
+    assert.ok((await t.K.按批注改提示词.book({ ...job(), rel })).includes(VOICES[0]));
+  });
+
+  await check('写稿和批改都读人物设定。有图的只摘嗓音，不把音色年龄当人物年龄，重复或改错声线退回', async () => {
+    const s = setupT(null, null), j = { ...job(), 台词: '对话' };
+    const flow = { ...flowT, 人物: [{ ...flowT.人物[0], 描写: '二十五岁，急性子。', 音色描述: { 年龄感: '少年', 声线质感: '声线清亮' } }] };
+    s.put(flowPath, JSON.stringify(flow));
+    await s.K.写提示词.prep(j);
+    const book = await s.K.写提示词.book(j);
+    assert.ok(book.includes('爸爸对应@图片1，四十来岁，短发蓝衫，嘴硬心软，嗓音低沉微哑。') && book.includes('甲：二十五岁，急性子。'));
+    assert.ok(!book.includes('只采用五官、发型和服装') && !book.includes('挂了录音也写五项'));
+    const intro = '甲对应@图片1，二十五岁，短发，急性子，嗓音清亮。';
+    const reply = ['【提示词】', '【生成目标】', '甲替骑手抱不平。', '【参考素材职责】', intro, '【主体与关系】', VOICES[1], '【事件脚本】', ...written, LOOK, '【素材登记】', JSON.stringify([{ ref: '@图片1', name: '甲', path: manImg }])].join('\n');
+    await assert.rejects(s.K.写提示词.apply(j, reply.replace('清亮', '低沉')), /声线质感/);
+    await assert.rejects(s.K.写提示词.apply(j, reply.replace(VOICES[1], VOICES.join('\n'))), /只写一次/);
+    await s.K.写提示词.apply(j, reply);
+    assert.ok(s.raw().includes(intro) && !s.raw().includes('甲的音色'));
+    const rel = ['提示词', '第1段', '1-2_批注.md'];
+    s.put(at(...rel), '# 批注\n只改一句');
+    for (const name of ['批注提示词', '按批注改提示词']) {
+      const task = await s.K[name].book({ ...job(), rel });
+      assert.ok(task.includes('甲：二十五岁，急性子。') && task.includes('嗓音低沉微哑'));
+    }
+  });
+
+  await check('重新写完时音色并入人物句，主体与关系回无，只去掉合并过的音色行，保留站位和画外说话人', async () => {
+    const raw = FULL.replace('甲、乙隔着方桌对坐。', '甲、乙隔着方桌对坐。\r\n' + VOICES.join('\r\n'));
+    const s = setupT(raw, sideT('对话', raw)), j = job();
+    await s.K.写完提示词.book(j);
+    await assert.rejects(s.K.写完提示词.apply(j, '【判断】\n对得上\n已核对'), /人物素材直接写人/);
+    const reply = '【判断】\n要改\n只改人物句\n' + REST_T.replace('甲、乙隔着方桌对坐。\n' + VOICES[1], '无');
+    await s.K.写完提示词.apply(j, reply);
+    const out = s.raw();
+    assert.ok(out.includes('嗓音清亮。') && !out.includes('甲的音色') && out.includes(VOICES[1]) && out.includes('甲、乙隔着方桌对坐。'));
+  });
 
   await check('写提示词（AI 先写·台词）：只认对话、唱歌；台词写法只挂一张首帧', async () => {
     const s = setupT(null, null);
@@ -112,11 +167,13 @@ const wav = (secs, rate = 44100, ch = 2, bits = 16) => {   // 一段静音 wav
 
   await check('写提示词（AI 先写·台词）：回来的稿没照台词写法写的打回去；写进去的记台词写法、不分合并分区；整条秒数照字数算', async () => {
     const s = setupT(null, null), j = { ...job(), 台词: '对话', assets: [] };
-    const prompt = ['【生成目标】', '甲替骑手抱不平，乙不接话，两个人一句顶一句。'.repeat(3), '', '【事件脚本】', ...SCRIPT_T, LOOK, '', '【保持一致】', '保持两人的座位。'].join('\n');
+    const prompt = ['【生成目标】', '甲替骑手抱不平，乙不接话，两个人一句顶一句。'.repeat(3), '【主体与关系】', ...VOICES, '', '【事件脚本】', ...written, LOOK, '', '【保持一致】', '保持两人的座位。'].join('\n');
     await assert.rejects(s.K.写提示词.apply(j, '【提示词】\n' + prompt.replace('节奏：\n', '') + '\n【素材登记】\n[]'), /AI 没照台词写法写/);
+    await assert.rejects(s.K.写提示词.apply(j, '【提示词】\n' + prompt.replace(written.join('\n'), SCRIPT_T.join('\n')) + '\n【素材登记】\n[]'), /四项/);
+    await assert.rejects(s.K.写提示词.apply(j, '【提示词】\n' + prompt.replace(VOICES[1], '') + '\n【素材登记】\n[]'), /乙的音色/);
     assert.ok(!s.files.has(promptPath), '打回去的不写');
     const r = await s.K.写提示词.apply(j, '【提示词】\n' + prompt + '\n【素材登记】\n[]'), out = s.raw();
-    assert.ok(out.includes('台词：\n01 甲（急）：{凭什么') && out.endsWith('保持两人的座位。\n'));
+    assert.ok(out.includes(written.join('\n')) && out.endsWith('保持两人的座位。\n'));
     const side = s.side();
     assert.deepEqual([side.写法, side.台词, side.镜头写法, side.镜头信息.length, side.分镜稿], ['台词', '对话', undefined, 0, out]);
     const m = s.map();
@@ -131,6 +188,8 @@ const wav = (secs, rate = 44100, ch = 2, bits = 16) => {   // 一段静音 wav
     assert.equal(j.拆, false); assert.equal(j.台词, '对话');
     assert.ok(book.includes('事件脚本已经照台词写法写好了，一个字不改') && book.includes('## 台词写法（这一条是对话'));
     assert.ok(!book.includes('【分区】') && !book.includes(Secs.ASK) && !book.includes('## 写戏规矩'));
+    await assert.rejects(s.K.写完提示词.apply(j, REST_T.replace(VOICES[1], '')), /乙的音色/);
+    assert.equal(s.raw(), handT);
     const r = await s.K.写完提示词.apply(j, REST_T), out = s.raw();
     assert.ok(out.includes(SCRIPT_T.join('\r\n') + '\r\n' + LOOK + '\r\n'), '人写的事件脚本原样，后面接上声音那一行');
     assert.deepEqual(T.check(out), []);
@@ -146,8 +205,8 @@ const wav = (secs, rate = 44100, ch = 2, bits = 16) => {   // 一段静音 wav
     assert.equal(j.拆, true);
     assert.ok(book.includes('人写了的台词一字不改') && book.includes('## 人写的事件脚本（照台词写法写好的就是它）') && book.includes('## 写戏规矩'));
     assert.ok(book.includes('【事件脚本】\n节奏：\n……') && !book.includes('【分区】'));
-    const ev = ['【事件脚本】', ...SCRIPT_T].join('\n');
-    await assert.rejects(s.K.写完提示词.apply(j, ev.replace('02 乙（平平地）', '02 丙（平平地）') + '\n' + REST_T), /AI 改了你写的台词/);
+    const ev = ['【事件脚本】', ...written].join('\n');
+    await assert.rejects(s.K.写完提示词.apply(j, ev.replace('02 乙（', '02 丙（') + '\n' + REST_T), /AI 改了你写的台词/);
     assert.equal(s.raw(), raw, '打回去的不写');
     const r = await s.K.写完提示词.apply(j, ev + '\n' + REST_T), out = s.raw();
     assert.ok(out.includes('轴线：机位始终在两人连线靠墙的那一边。') && !out.includes('〔'));
@@ -173,12 +232,12 @@ const wav = (secs, rate = 44100, ch = 2, bits = 16) => {   // 一段静音 wav
     assert.ok(book.includes('## 台词写法（这一条是对话') && !book.includes(Secs.ASK.replace('回复最后', 'JSON 后面')));
     await assert.rejects(s.K.按批注改提示词.apply(j, JSON.stringify([{ 原文: '台词：', 第几处: 1, 改成: '' }])), /AI 没照台词写法写/);
     assert.equal(s.raw(), FULL);
-    const r = await s.K.按批注改提示词.apply(j, JSON.stringify([{ 原文: '02 乙（平平地）：{那你说怎么办？}', 第几处: 1, 改成: '02 乙（平平地）：{那你说，到底怎么办？}' }]));
+    const r = await s.K.按批注改提示词.apply(j, JSON.stringify([{ 原文: '02 乙（平平地）：{那你说怎么办？}', 第几处: 1, 改成: '02 乙（声音放平，“说”后短停，重读“到底”，尾音扬起）：{那你说，到底怎么办？}' }]));
     assert.ok(s.raw().includes('{那你说，到底怎么办？}'));
     assert.deepEqual(s.map().秒数.镜头, { 整条: Math.ceil(T.count(s.raw()) / 7) }); assert.match(r.结果, /整条 \d+ 秒/);
     const bad = FULL.replace('轴线：机位始终在两人连线靠墙的那一边。\r\n', ''), t = setupT(bad, sideT('对话', bad)), k = { ...job(), rel: ['提示词', '第1段', '1-2_批注.md'] };
     t.put(at('提示词', '第1段', '1-2_批注.md'), '# 批注\n'); t.put(mapPath, regT());
-    await t.K.按批注改提示词.apply(k, JSON.stringify([{ 原文: '02 乙（平平地）：{那你说怎么办？}', 第几处: 1, 改成: '02 乙（平平地）：{那你说呢？}' }]));
+    await t.K.按批注改提示词.apply(k, JSON.stringify([{ 原文: '02 乙（平平地）：{那你说怎么办？}', 第几处: 1, 改成: '02 乙（声音放平，一气呵成，重读“你”，尾音扬起）：{那你说呢？}' }]));
     assert.ok(t.raw().includes('{那你说呢？}'), '老毛病（缺轴线）不拦这一回的改动');
   });
 

@@ -60,18 +60,18 @@ const SKEL = '【生成目标】\r\n\r\n【事件脚本】\r\n', manImg = '资�
 const freeRaw = PromptDraft.withShotText(PromptDraft.parse(SKEL), PARA);
 const freeSide = () => ({ 写法: '自由', 写法范围: '分镜', 分镜稿: SKEL, 自由稿: PARA, 镜头信息: [], 手写: true, 挂图: { '@图片1': manImg } });
 /* 以前铺过底的：分镜模式，别的几块写好了，镜头外面还有一段没分镜的字 */
-const handRaw = ['【生成目标】', '甲给乙递书。', '', '【参考素材职责】', '@图片1用于甲的五官和服装，不采用图片背景。', '', '【基础设定】', '影像风格：写实。', '摄影：跟拍。', '光色基调：暖黄台灯。', '',
-  '【事件脚本】', PARA, '声音包括翻书声。', '', '【保持一致】', '保持书只有一本。', ''].join('\r\n');
+const handRaw = ['【生成目标】', '甲给乙递书。', '', '【参考素材职责】', '甲对应@图片1，二十出头，蓝衫，做事细心。', '', '【基础设定】', '影像风格：写实。', '摄影：跟拍。', '光色基调：暖黄台灯。', '',
+  '【主体与关系】', '乙的音色：三十出头，低沉，语速偏慢，沉着，咬字短促。', '', '【事件脚本】', PARA, '声音包括翻书声。', '', '【保持一致】', '保持书只有一本。', ''].join('\r\n');
 const handSide = () => ({ 写法: '分镜', 写法范围: '分镜', 分镜稿: handRaw, 自由稿: '', 镜头信息: [], 手写: true, 挂图: { '@图片1': manImg } });
-const M1 = ['中景，甲走到桌边拿起书，转身。'], M2 = ['近景，甲把书递给乙，乙接过来翻开，说{谢谢。}'];
+const M1 = ['中景，甲走到桌边拿起书，转身。'], M2 = ['近景，甲把书递给乙，乙接过来翻开，乙（声音很轻，一口气说完，重读第一个“谢”，尾音落下）：{谢谢。}'];
 const Z1 = ['机位/景别/角度：中景，平视。', '本镜调用：甲；书。', '画面构图：甲在画面左边，桌子在右边。', '环境音：屋里安静。', '进入状态：甲站在门口。',
   '小节一', '动作/表情：甲走到桌边拿起书，转身。', '音效：<脚步声>。', '镜头：跟着甲。', '台词：无', '退出状态：甲拿着书转过身。', '切点：甲转身时切。'];
-const Z2 = ['机位/景别/角度：近景，过肩。', '本镜调用：甲；乙；书。', '小节一', '动作/表情：甲把书递给乙，乙接过来翻开。', '音效：<翻书声>。', '镜头：固定。', '台词：乙说{谢谢。}',
+const Z2 = ['机位/景别/角度：近景，过肩。', '本镜调用：甲；乙；书。', '小节一', '动作/表情：甲把书递给乙，乙接过来翻开。', '音效：<翻书声>。', '镜头：固定。', '台词：乙（声音很轻，一口气说完，重读第一个“谢”，尾音落下）：{谢谢。}',
   '退出状态：乙低头看书。', '切点：书翻开时切。'];
 const tidyReply = (z = [Z1, Z2]) => ['好的。', '【标题】', '镜头1：甲拿书', '镜头2：乙接书', '【合并】', '镜头1：' + M1[0], '镜头2：' + M2[0],
   '【分区】', ...z.flatMap((ls, i) => ['镜头' + (i + 1) + '：', ...ls, '']), '【秒数】', '镜头1：3', '镜头2：4'].join('\n');   // 只回分镜那几块和秒数
-const REST = ['【生成目标】', '甲给乙递书。', '【素材】', '【参考素材职责】', '@图片1用于甲的五官和服装，不采用图片背景。', '【基础设定】', '影像风格：写实。', '摄影：跟拍。', '光色基调：暖黄台灯。',
-  '【主体与关系】', '甲站在桌边，乙站在对面。', '【保持一致】', '保持书只有一本。', '【声音】', '声音包括翻书声。', '【素材登记】', JSON.stringify([{ ref: '@图片1', name: '甲', path: manImg }])].join('\n');
+const REST = ['【生成目标】', '甲给乙递书。', '【素材】', '【参考素材职责】', '甲对应@图片1，二十出头，蓝衫，做事细心。', '【基础设定】', '影像风格：写实。', '摄影：跟拍。', '光色基调：暖黄台灯。',
+  '【主体与关系】', '甲站在桌边，乙站在对面。', '乙的音色：三十出头，低沉，语速偏慢，沉着，咬字短促。', '【保持一致】', '保持书只有一本。', '【声音】', '声音包括翻书声。', '【素材登记】', JSON.stringify([{ ref: '@图片1', name: '甲', path: manImg }])].join('\n');
 const fullReply = z => tidyReply(z).replace('【秒数】', REST + '\n【秒数】');   // 一次写完：分镜和别的几块都回
 const regOf = () => JSON.stringify({ schema_version: 1, prompts: { [KEY]: { prompt_sha256: 'x', references: [{ ref: '@图片1', name: '甲', path: manImg }] } } });
 const { EventEmitter } = require('node:events');
@@ -115,7 +115,7 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     const s = setupFree(), j = job();
     await s.K.写完提示词.book(j);
     const r = await s.K.写完提示词.apply(j, fullReply()), out = s.raw(), doc = PromptDraft.parse(out);
-    assert.ok(out.startsWith('【生成目标】\r\n甲给乙递书。\r\n\r\n【参考素材职责】\r\n@图片1用于甲的五官和服装，不采用图片背景。\r\n\r\n【基础设定】\r\n影像风格：写实。\r\n'));
+    assert.ok(out.startsWith('【生成目标】\r\n甲给乙递书。\r\n\r\n【参考素材职责】\r\n甲对应@图片1，二十出头，蓝衫，做事细心。\r\n\r\n【基础设定】\r\n影像风格：写实。\r\n'));
     assert.ok(out.includes('【事件脚本】\r\n镜头1：\r\n机位/景别/角度：中景，平视。\r\n') && out.includes('切点：书翻开时切。\r\n声音包括翻书声。\r\n') && out.endsWith('【保持一致】\r\n保持书只有一本。'));
     assert.ok(!out.includes(PARA), '人写的那一段换成了分镜');
     assert.deepEqual(doc.shots.map(x => x.lines), [Z1, Z2]);
@@ -160,7 +160,7 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     assert.equal(j.已写, true); assert.deepEqual(j.空, []);
     assert.ok(book.includes('【判断】') && book.includes('分镜是新拆的，不管怎么判断都要写。'));
     const r = await s.K.写完提示词.apply(j, '【判断】\n对得上\n剧本没动\n' + tidyReply()), out = s.raw();
-    assert.ok(out.startsWith('【生成目标】\r\n甲给乙递书。\r\n\r\n【参考素材职责】\r\n@图片1用于甲的五官和服装，不采用图片背景。\r\n\r\n【基础设定】\r\n影像风格：写实。\r\n'));
+    assert.ok(out.startsWith('【生成目标】\r\n甲给乙递书。\r\n\r\n【参考素材职责】\r\n甲对应@图片1，二十出头，蓝衫，做事细心。\r\n\r\n【基础设定】\r\n影像风格：写实。\r\n'));
     assert.ok(/切点：书翻开时切。(\r\n)+声音包括翻书声。\r\n/.test(out) && out.trimEnd().endsWith('【保持一致】\r\n保持书只有一本。') && !out.includes(PARA));
     assert.deepEqual(PromptDraft.parse(out).shots.map(x => x.lines), [Z1, Z2]);
     assert.equal(s.side().自由稿, PARA, '分镜模式写的那一段也留进自由稿');
@@ -240,17 +240,17 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     assert.equal(t.side().镜头写法, undefined); assert.deepEqual(t.side().镜头信息.map(m => m.另一种), [Z1, Z2]);
   });
 
-  const aiPrompt = ['【生成目标】', '甲给乙递书。'.repeat(20), '', '【事件脚本】', '镜头1：甲递书。', '镜头2：乙接过，说{谢谢}。', '声音包括翻书声。', '', '【保持一致】', '保持书只有一本。'].join('\n');
-  const zonedOfAi = ['【分区】', '镜头1：', '机位/景别/角度：中景。', '小节一', '动作/表情：甲递书。', '台词：无', '', '镜头2：', '机位/景别/角度：近景。', '小节一', '动作/表情：乙接过。', '台词：乙说{谢谢}', '【标题】', '镜头1：递书', '镜头2：接书'].join('\n');
+  const aiPrompt = ['【生成目标】', '甲给乙递书。'.repeat(20), '【主体与关系】', '乙的音色：三十出头，低沉，语速偏慢，沉着，咬字短促。', '', '【事件脚本】', '镜头1：甲递书。', '镜头2：乙接过，乙（声音很轻，一口气说完，重读第一个“谢”，尾音落下）：{谢谢}。', '声音包括翻书声。', '', '【保持一致】', '保持书只有一本。'].join('\n');
+  const zonedOfAi = ['【分区】', '镜头1：', '机位/景别/角度：中景。', '小节一', '动作/表情：甲递书。', '台词：无', '', '镜头2：', '机位/景别/角度：近景。', '小节一', '动作/表情：乙接过。', '台词：乙（声音很轻，一口气说完，重读第一个“谢”，尾音落下）：{谢谢}', '【标题】', '镜头1：递书', '镜头2：接书'].join('\n');
   await check('写提示词（AI 先写）：两种一起写，默认分区放进提示词，合并和标题记进写稿资料；校验值、秒数照放进去的那份', async () => {
     const s = setup(null, null);
     const r = await s.K.写提示词.apply({ ...job(), assets: [] }, '【提示词】\n' + aiPrompt + '\n【素材登记】\n[]\n【秒数】\n镜头1：2\n镜头2：3\n' + zonedOfAi);
     const out = s.raw();
-    assert.ok(out.includes('【事件脚本】\n镜头1：\n机位/景别/角度：中景。\n小节一\n') && out.includes('台词：乙说{谢谢}\n\n声音包括翻书声。'));
+    assert.ok(out.includes('【事件脚本】\n镜头1：\n机位/景别/角度：中景。\n小节一\n') && out.includes('台词：乙（声音很轻，一口气说完，重读第一个“谢”，尾音落下）：{谢谢}\n\n声音包括翻书声。'));
     assert.ok(!/【分区】|【标题】|镜头1：2/.test(out));
     const side = s.side();
     assert.equal(side.镜头写法, '分区'); assert.equal(side.分镜稿, out); assert.equal(side.手写, undefined, '流水线照旧当 AI 写的初稿');
-    assert.deepEqual(side.镜头信息.map(m => [m.标题, m.另一种]), [['递书', ['甲递书。']], ['接书', ['乙接过，说{谢谢}。']]]);
+    assert.deepEqual(side.镜头信息.map(m => [m.标题, m.另一种]), [['递书', ['甲递书。']], ['接书', ['乙接过，乙（声音很轻，一口气说完，重读第一个“谢”，尾音落下）：{谢谢}。']]]);
     const m = s.map();
     assert.equal(m.prompt_sha256, shaOf(out)); assert.equal(Secs.state(m.秒数, out).st, 'fresh');
     assert.match(r.结果, /两种都写了，提示词里放的是分区这种/);
@@ -259,7 +259,7 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
 
   await check('写提示词（11-30 三栏）：AI 回三栏的分区照样放进提示词，读得出三栏、记下分区', async () => {
     const s = setup(null, null);
-    const three = ['【分区】', '镜头1：', '机位/景别/角度：中景。', '画面：甲走过去，把书递给乙。', '音效：<脚步声>。', '', '镜头2：', '机位/景别/角度：近景。', '画面：乙接过，说{谢谢}。'].join('\n');
+    const three = ['【分区】', '镜头1：', '机位/景别/角度：中景。', '画面：甲走过去，把书递给乙。', '音效：<脚步声>。', '', '镜头2：', '机位/景别/角度：近景。', '画面：乙接过，乙（声音很轻，一口气说完，重读第一个“谢”，尾音落下）：{谢谢}。'].join('\n');
     await s.K.写提示词.apply({ ...job(), assets: [] }, '【提示词】\n' + aiPrompt + '\n【素材登记】\n[]\n【秒数】\n镜头1：2\n镜头2：3\n' + three);
     const out = s.raw(), doc = PromptDraft.parse(out);
     assert.ok(out.includes('【事件脚本】\n镜头1：\n机位/景别/角度：中景。\n画面：甲走过去，把书递给乙。\n音效：<脚步声>。\n\n镜头2：\n'));
@@ -284,12 +284,12 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     assert.equal(j.另一种, '合并');
     assert.ok(book.includes('## 另一种写法（存在写稿资料里，出片用的是上面原文里的分区写法）') && book.includes('镜头1：' + M1[0]) && book.includes('【另一种】'));
     const op = JSON.stringify([{ 原文: '切点：甲转身时切。', 第几处: 1, 改成: '切点：甲转身一半就切。' }]);
-    const r = await s.K.按批注改提示词.apply(j, op + '\n【素材登记】\n[]\n【另一种】\n镜头1：中景，甲走到桌边拿起书，转身一半。\n镜头2：近景，乙说{谢谢。}\n镜头9：没有这一镜。\n【秒数】\n镜头1：3\n镜头2：4');
+    const r = await s.K.按批注改提示词.apply(j, op + '\n【素材登记】\n[]\n【另一种】\n镜头1：中景，甲走到桌边拿起书，转身一半。\n镜头2：近景，乙（声音很轻，一口气说完，重读第一个“谢”，尾音落下）：{谢谢。}\n镜头9：没有这一镜。\n【秒数】\n镜头1：3\n镜头2：4');
     const out = s.raw(), meta = s.side().镜头信息;
     assert.ok(out.includes('切点：甲转身一半就切。') && !out.includes('【另一种】') && !out.includes('镜头9'));
     assert.deepEqual(meta[0].另一种, ['中景，甲走到桌边拿起书，转身一半。']);
     assert.equal(meta[0].另一种据, Z.key(PromptDraft.parse(out).shots[0].lines));
-    assert.deepEqual(meta[1].另一种, ['近景，乙说{谢谢。}']);
+    assert.deepEqual(meta[1].另一种, ['近景，乙（声音很轻，一口气说完，重读第一个“谢”，尾音落下）：{谢谢。}']);
     assert.equal(Secs.state(s.map().秒数, out).st, 'fresh');
     assert.match(r.结果, /改了 1 处.*另一种（合并）也跟着改了镜头1、2/);
   });
@@ -338,7 +338,7 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
   /* 12-05 晚他定：机位 30 字、构图 200 字以内（Zoned.LIMIT），AI 交稿时数，超了打回去；五栏言简意赅，但情绪、氛围词照写 */
   const LIM = Z.LIMIT, cam = n => '机位/景别/角度：' + '中'.repeat(n - 1) + '。', pic = n => '构图：' + '甲'.repeat(n - 1) + '。';
   const F1 = [cam(30), pic(200), '动作：甲很紧张，走到桌边拿起书，转身。', '音效：<脚步声>。'];
-  const F2 = ['机位/景别/角度：近景，过肩。', '构图：甲在左，乙在右，书在两人中间。', '动作：乙愤怒地一把抓过书，说{谢谢。}'];
+  const F2 = ['机位/景别/角度：近景，过肩。', '构图：甲在左，乙在右，书在两人中间。', '动作：乙愤怒地一把抓过书，乙（声音很轻，一口气说完，重读第一个“谢”，尾音落下）：{谢谢。}'];
   await check('字数（12-05）：机位 30 字、构图 200 字以内，压线的收；交给 AI 写完、写提示词、另写一种超了都打回去，不写进去；空白和〖〗不算', async () => {
     assert.deepEqual(LIM, { '机位/景别/角度': 30, '构图': 200 });
     const s = setupFree(), j = job();

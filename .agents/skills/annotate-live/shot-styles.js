@@ -13,7 +13,7 @@
 const crypto = require('crypto');
 
 module.exports = function (d) {
-  const { fsp, str, fail, segDir, unbom, today, TAIL, PromptDraft, exists, vpNeed, vpPath, vpLabel, withFileLocks, sideOf, writeFile, isPeText } = d;
+  const { Speech, Taici, fsp, str, fail, segDir, unbom, today, TAIL, PromptDraft, exists, vpNeed, vpPath, vpLabel, withFileLocks, sideOf, writeFile, isPeText } = d;
   const Z = PromptDraft ? PromptDraft.Zoned : null;
   const STYLES = ['合并', '分区'];
   const otherOf = s => s === '合并' ? '分区' : '合并';
@@ -29,7 +29,7 @@ module.exports = function (d) {
       + '构图：开头一两句定好前后构图（前景、主体、后景）或左右构图（左右或左中右），写清镜头指向谁、人一开始面朝哪边、看哪，以及关键道具在哪！按画面实际写，有哪部分写哪部分，前景不能挡动作，不硬凑位置、不重复旧外貌。连续镜头接住上一镜留下的动作、视线、道具或未变状态。构图一栏 ' + lim('构图') + '。'
       + '灯光：按需填写，协助表达氛围感（照动作栏写的情绪和氛围配合着打），这一镜的光影要专门交代时才写，写清楚本镜头的光影明暗关系：从这个机位看，光从画面哪边来、照亮谁的哪半边、哪亮哪暗。照【基础设定】的影像风格和光色基调，时间、主光方向和光色基调、场景图对得上，不把光色基调那句再抄一遍；用不着就不写这一栏。'
       + '动作：说清楚这场戏的前因后果，写清楚演员怎么演、表情怎么表演、周围环境怎么变化；什么时候开始运镜也写在这里：机位栏写的运镜，在动作里写明从哪一刻开始，两处对得上。一定要把情绪和氛围感讲到位：先写出情绪、氛围词，再写触发它的事、人看得见的表现和周围环境的变化，这样演员才知道怎么调动自己的情绪，灯光栏也照它配合着打光。只写镜头内看得见、听得见的（情绪、氛围词照写），画外的不写；照真人的样子演，不演过头。看、转、走的方向要和构图定的朝向对得上。只写核心变化，简单动作顺着写，不拆碎步骤。'
-      + '台词与口型：有台词时，在动作里说话人开口那一刻写明是谁说、用什么语气说，用 {原话} 放入原词，不改写不编词。多人在场写明未说话者自然闭口，无对白镜头必要时写明自然闭口；'
+      + '台词与口型：有台词时，在动作里说话人开口那一刻写明是谁说、用什么语气说，用 {原话} 放入原词，不改写不编词。人物逐句用「' + Taici.SPOKEN + '」。多人在场写明未说话者自然闭口，无对白镜头必要时写明自然闭口；'
       + '音效只写这一镜要听清的声音，没有就不写这一栏，一直在响的声音只写进最后一行「声音包括」。不写「无」，不加别的栏（画面、本镜调用、进入状态、小节、退出状态、切点都不要）。';
   /* 机位、构图的字数（2026-12-05 他定，上限在 写稿状态.js 的 Zoned.LIMIT）：AI 交稿时数，超了打回去删短。空白、〖〗不算，标点算。
      what：几镜（{ no, lines }）或整份稿；before：改以前的稿——按批注改只数这一回新写的行，原来就有的不逼着改 */
@@ -128,7 +128,7 @@ module.exports = function (d) {
       j.号 = Object.fromEntries(list.map(x => { const m = meta.find(y => y && String(y.no) === x.no); return [x.no, m && m.id ? String(m.id) : '']; }));   // 是哪一镜：等的时候挪了、删了，照这个认
       const nos = list.map(x => x.no), olds = list.filter(x => x.old);
       const rules = ['把下面「现在用的写法」里镜头 ' + nos.join('、') + ' 另用' + to + '写法写一份：意思、先后、每一镜拍的东西都一样，只是换个写法；不加不减事情，台词原文一字不改。',
-        to + '写法：' + how(to), NAME_RULE, '只写这几镜，别的镜头不写。', '回复照下面这个样子，块名照抄：'].map((t, i) => (i + 1) + '. ' + t);
+        to + '写法：' + how(to), NAME_RULE, Taici.DELIVERY, '只写这几镜，别的镜头不写。', '回复照下面这个样子，块名照抄：'].map((t, i) => (i + 1) + '. ' + t);
       return ['# 任务：把视频提示词的分镜换个写法另写一份', '',
         '今天 ' + today() + '。这是一个 AI 短视频项目。这一条视频提示词（文件：' + j.名 + '）的分镜现在用' + from + '写法写，人还要一份' + to + '写法的对照着挑。',
         '', '## 要求', ...rules, '【' + to + '】', ...egOf(to),
@@ -142,6 +142,7 @@ module.exports = function (d) {
       if (!shots.length) throw fail('AI 没按要的格式回（要【' + to + '】）');
       const bad = shots.find(s => !s.lines.length || Z.isZoned(s.lines) !== wantZ);
       if (bad) throw fail('AI 写的镜头' + bad.no + '没照' + to + '写法写');
+      Speech.mustOk(j, '【事件脚本】\n' + got[to], '', { skipVoice: true });
       if (wantZ) lenOk(shots);   // 机位、构图超字数的打回去（12-05）
       const rel = relOf(j), txt = vpPath(j), sp = sidePath(j), done = [];
       await withFileLocks([txt, sp], async () => {
@@ -179,7 +180,9 @@ module.exports = function (d) {
     let had = {};
     try { if (await exists(sidePath(j))) had = await sideOf(j); } catch (e) { had = {}; }
     const style = styleFor(had), chosen = style === '分区' ? zoned : merged, alt = style === '分区' ? merged : zoned;
-    const text = (style === '分区' ? withShots(prompt, zoned, true) : prompt).replace(/\s+$/, '');
+    const splitText = withShots(prompt, zoned, true);
+    Speech.mustOk(j, splitText);
+    const text = (style === '分区' ? splitText : prompt).replace(/\s+$/, '');
     return { text, side: { 写法: '分镜', 写法范围: '分镜', 分镜稿: text + '\n', 自由稿: '', 镜头信息: metaOf(chosen, alt, titlesIn(got.标题)), 镜头写法: style }, say: '；合并、分区两种都写了，提示词里放的是' + style + '这种' };
   }
   /* 写进写稿资料（不记「手写」：流水线照旧当 AI 写的初稿）；早有一份的，别的几样（挂图这些）照留 */

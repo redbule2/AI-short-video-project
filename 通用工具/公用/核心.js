@@ -770,13 +770,26 @@ function newPromptShot(n, title) {
     blocks: ['机位/景别/角度：', '本镜调用：', '画面构图：', '环境音：', '进入状态：', '小节一', '动作/表情：', '音效：', '镜头：', '台词：无', '退出状态：', '切点：', ''].map(blk),
   };
 }
+/* 两种素材分组共用同一句人物介绍。手挂图只给已开口的人补嗓音，保留老稿已经单列的音色。 */
+function pePersonLine(name, ref, { crowd, script, timbre, seg = [], refs = [] } = {}) {
+  const lead = name + '对应' + ref;
+  const first = refs.find(t => t.startsWith(name + '对应@图片'))?.match(/@图片\d+/)?.[0];
+  if (first) return [name + '的〔补充细节〕参考' + ref + '。', first + '、' + ref + '共同定义' + name + (crowd ? '，共〔人数〕人，长相各异。' : '，成片里只有一人。')];
+  if (crowd) return lead + '，〔共同衣着〕，长相各异。';
+  const intro = lead + '，〔年龄〕，〔一两处外貌〕，〔性格特点〕';
+  if (script == null) return intro + '，〔开口才写嗓音〕。';
+  const hasVoice = seg.some(t => t.replace(/\s+/g, '').replace(':', '：').startsWith(name + '的音色：'));
+  const speakers = script.replace(/[〖〗]/g, '').matchAll(/(?:^|[，,。！？!?；;：:}\n])\s*(?:[0-9０-９]{1,3}\s*)?(?:画外音?的?|镜外的?)?([^，,。！？!?；;：:（）(){}\n]+?)\s*(?:[（(][^（）()]*[）)])?\s*[：:]?\s*\{/g);
+  const speaks = !/^\s*唱[词歌][：:]\s*$/m.test(script) && [...speakers].some(m => m[1].trim() === name);
+  return intro + (speaks && !hasVoice ? '，嗓音' + (timbre || '〔声线质感〕') : '') + '。';
+}
 /* 空白模板：sd2.5PE 写法一（带参考素材的生成）。素材多于五份改用写法二：只把【参考素材职责】换成【人物】【道具】【场景】【动作与声音】四组，别的一样；
    挂了没用上的素材，在【基础设定】前面加【未采用素材】逐个列出 */
 const PROMPT_SKELETON = `【生成目标】
 〔这条视频拍什么：谁要什么，所以发生了什么；结束时什么样〕。
 
 【参考素材职责】
-@图片N用于〔称谓〕的五官、发型和服装，不采用图片背景。
+${pePersonLine('〔称谓〕', '@图片N')}
 @图片N用于〔道具〕的〔结构、材质、颜色〕，不采用图中人物和背景。
 @图片N用于〔场景叫法〕的〔空间布局、陈设、材质、灯光〕，不采用图中人物。
 @图片N作为首帧。
@@ -789,11 +802,11 @@ const PROMPT_SKELETON = `【生成目标】
 
 【主体与关系】
 〔场景：照场景描述写方向、锚点、这一条拍得到的场地〕。
-〔画面中共有几个人、各是谁；没有图的写长相和衣着；说话的人写声线〕。
+〔画面中共有几个人、各是谁；没有图的写长相和衣着。只有没挂人物图的说话人另起一行写「称谓的音色：年龄感，声线质感，语速，情绪底色，发声习惯」〕。
 〔开场时谁在哪、朝着谁、隔多远〕。〔道具几个、归谁〕。
 
 【事件脚本】
-镜头1：〔景别、机位〕，〔谁要什么，所以做什么；台词 {}、音效 <> 写在发生处；听的人怎么反应〕。
+镜头1：〔景别、机位〕，〔谁要什么，所以做什么；台词写成 谁（声音状态，停顿方式，重音位置，句尾处理）：{原话}，音效 <> 写在发生处；听的人怎么反应〕。
 镜头2：〔……〕
 声音包括〔配乐或无背景音乐、环境声、音效〕。
 
@@ -808,6 +821,9 @@ function promptTemplate() { const d = parsePrompt(PROMPT_SKELETON.replace(/\n/g,
 function issue(level, msg, loc) { return { level, msg, loc: loc || null }; }
 
 /* PE 稿照 sd25-pe 查：() 音乐、<> 音效、{} 台词、【】字幕都能用；台词别用引号 */
+// 人物台词前的说法里允许引用重读的字。写稿页也用这两条规则，原文里的引号仍要查。
+const PE_QUOTES = /[“”"‘’「」『』](?![^（）(){}\n]*[）)]\s*[：:]?\s*\{)/g;
+const PE_PAREN = /（[^（）]*）(?!\s*[：:]?\s*\{)/g;
 function lintPe(doc) {
   const out = [], table = PROMPT_SECTIONS_PE, keys = doc.sections.map(s => s.key), nameOf = k => (table.find(s => s.key === k) || {}).name || k;
   for (const s of table) if (!s.optional && !keys.includes(s.key)) out.push(issue(s.key === 'keep' ? 'info' : 'warn', '缺少分区：' + s.name, { sec: s.key, missing: true }));
@@ -819,8 +835,8 @@ function lintPe(doc) {
     lines.forEach(b => {
       const t = b.text, loc = { sec: s.key, block: b.id };
       if (/〔[^〕]*〕/.test(t)) { ph++; if (ph <= 6) out.push(issue('warn', '还有没填的〔 〕：' + t.slice(0, 18) + (t.length > 18 ? '…' : ''), loc)); }
-      if (/[“”"‘’「」『』]/.test(t)) out.push(issue('warn', '台词放进 {}，不用引号', loc));
-      if (/（[^（）]*）/.test(t)) out.push(issue('info', '圆括号在 Seedance 里是音乐的记号：音乐写成 (……)，别的说明不加括号', loc));
+      if (t.match(PE_QUOTES)) out.push(issue('warn', '台词放进 {}，不用引号', loc));
+      if (t.match(PE_PAREN)) out.push(issue('info', '圆括号在 Seedance 里是音乐的记号：音乐写成 (……)，别的说明不加括号', loc));
       if (/[0-9０-９]+(?:\.[0-9]+)?\s*秒|[0-9]{1,2}:[0-9]{2}(?![0-9])/.test(t) && !/16:9|9:16/.test(t)) out.push(issue('info', '不写时间码和秒数（时长在生成参数里设）', loc));
       if (/横屏|竖屏|16\s*[:：]\s*9|9\s*[:：]\s*16|720p|1080p|分辨率|画幅/i.test(t)) out.push(issue('warn', '画幅、分辨率这类生成参数不写进提示词', loc));
       if (/首帧参考|参考首帧|首帧构图参考|尾帧参考|参考尾帧/.test(t)) out.push(issue('warn', '固定首帧、尾帧单独写一句「@图片N作为首帧。」「@图片N作为尾帧。」', loc));
@@ -1256,8 +1272,8 @@ const Core = {
   SCRIPT_HEAD, parseScripts, scriptToParas, scriptTemplate, scriptRole, parseLine, parseCast, scriptTitle, newScriptDoc,
   SHOT_MAX, countChars, parseShotList, shotsToParas, shotsTemplate, shotTitle, newShot, newShotDoc, shotOldCount, shotsOverLimit,
   PROMPT_SECTIONS, PROMPT_SECTIONS_NEW, PROMPT_SECTIONS_PE, PE_MARKS, promptFormat, promptTable, PROMPT_BASIC, PROMPT_RULES, PROMPT_SHOT_HEAD, PROMPT_SUB, PROMPT_SHOT_TAIL, RE_SUB,
-  parsePrompt, serializePrompt, splitWithEol, joinLines, wrapPara, isBlank, edgeRange, ensureTrailingBlank, promptTemplate, promptSectionKey, promptShotTitle, renumberPromptShots, newPromptShot, PROMPT_SKELETON,
-  lintPrompt, lintScript, lintShots, decodeText, hasBom, encodeText, cloneDoc,
+  parsePrompt, serializePrompt, splitWithEol, joinLines, wrapPara, isBlank, edgeRange, ensureTrailingBlank, pePersonLine, promptTemplate, promptSectionKey, promptShotTitle, renumberPromptShots, newPromptShot, PROMPT_SKELETON,
+  PE_QUOTES, PE_PAREN, lintPrompt, lintScript, lintShots, decodeText, hasBom, encodeText, cloneDoc,
   units, redline, diffChars, notesToMd, parseNotes,
   nameOk, sceneStem, NO_IMG_KINDS, noImgList, noImg, setNoImg, noGeo, setNoGeo, SCENE_DOC, SCENE_DOC_OLD, SCENE_DOC_SEG, isSceneDoc, sceneDocOld, sceneDocStem, sceneDocAt, SHOT_CODE, RE_VP, vpVer, vpBase, vpVerName, vpNo, vpCode, vpLabel, vpTok, vpFams, vpSort, RE_TASK, vpTask, taskVp, RE_CLIP, clipOld, clipTake, clipName, vpNow, vpWas, vpRenamed,
 };

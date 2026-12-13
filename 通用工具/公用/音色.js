@@ -3,7 +3,7 @@
    · 流水线.json 人物那一行写了「音色」就照它（资产页、设定页挑的，存的是录音的路径；写成 '' 是说这个人不用音色）；
    · 没写就照文件名认：叫法_音色.wav（mp3、m4a…也行），叫法和人物表一字不差。
    一段录音只给一个人（sd25-pe：不同人物用不同的素材）：挑过的那段，别人照文件名也认不走。
-   写提示词时（sd25-pe）：出场的人物有音色、这一条里他有台词，就挂成 @音频N，素材里一人一行；台词照文字，录音只给音色、口音、语速和情绪。
+   人物行的「音色描述」另存平常说话的五项。有图人物只摘声线质感，录音给音色和口音，每句怎么说照事件脚本。
    用到的：流水线 资产.html、设定.html（音色绑定.js：试听、挑一段、不用）、写稿页（资产栏列出来、挂上）、本机服务 jobs.js（AI 写提示词时当能用的素材）。
    旁白（2026-11-17 他要：剧本有旁白就自动挂）：画外音，不出镜、不出图。剧本里有「旁白：」那样的台词行（narrates），资产页人物那一页自动有一张旁白卡，
      音色照上面一样认（旁白_音色.wav；挑过的记在人物表「旁白」那一行）；写提示词时这一条有旁白就挂，写明画外音、画面里的人不开口（narrRule）。
@@ -19,6 +19,31 @@
   const DIR = '资产/人物和道具';
   const TAIL = '_音色';
   const str = v => String(v == null ? '' : v).trim();
+  const FIELDS = Object.freeze(['年龄感', '声线质感', '语速', '情绪底色', '发声习惯']);
+  function profile(row) {
+    const data = row && row.音色描述 || {};
+    return Object.fromEntries(FIELDS.map(k => [k, typeof data[k] === 'string' ? data[k].trim() : '']));
+  }
+  // 表里保留人填的字。放进提示词时，每项里的逗号换成顿号，五项之间才用逗号。
+  const phrase = s => str(s).replace(/[\r\n]+/g, ' ').replace(/[，,。；;！!？?、]+$/g, '').replace(/[,，；;]+/g, '、');
+  const description = row => Object.values(profile(row)).map(phrase).filter(Boolean).join('，');
+  // 人物句已有「嗓音」二字。沿用设定里的原话，去掉重复的引导词。
+  const timbre = s => phrase(s).replace(/^(?:嗓音|声线质感|声线|声音|音色)\s*[：:]?\s*/, '');
+  // 只认人物主图句。保留没有嗓音的名字，交稿时再跟实际说话人对照。
+  function pictureVoices(refs) {
+    const out = new Map();
+    let active = true;
+    for (const row of refs.join('\n').replace(/([，,])\s*\n/g, '$1').split('\n')) {
+      const t = row.replace(/[\s〖〗]/g, '');
+      if (/^【[^】]+】$/.test(t)) { active = t === '【人物】' || t === '【参考素材职责】'; continue; }
+      const m = active && /^([^@，,。；;]+?)对应@图片\d+[，,](.+)$/.exec(t);
+      if (!m || /^只采用/.test(m[2])) continue;
+      const sounds = out.get(m[1]) || [];
+      for (const v of m[2].matchAll(/(?:^|[，,])((?:嗓音|声音|声线|音色).*?)(?=[，,](?:嗓音|声音|声线|音色)|[。；;]|$)/g)) sounds.push(timbre(v[1]));
+      out.set(m[1], sounds);
+    }
+    return out;
+  }
   const norm = p => str(p).replace(/\\/g, '/');
   /* 文件名（或路径、不带后缀的名字）→ 叫法：童爸爸_音色.wav、童爸爸_音色 → 童爸爸；不是音色文件给 '' */
   function whoOf(file) {
@@ -90,13 +115,14 @@
   const NARRATOR = '旁白';
   const NARR_RE = /^[ \t　]*旁白[ \t　]*(?:[（(][^）)\n]{0,12}[）)])?[ \t　]*[：:]/m;
   const narrates = text => NARR_RE.test(String(text == null ? '' : text));
-  /* 素材里那一句（写法一、写法二一样）。sd25-pe：@音频1用于<人物>的<音色……>；台词以文字为准，录音默认只给音色、口音、语速和情绪 */
-  const line = (name, ref) => ref + '用于' + (str(name) === NARRATOR ? '画外旁白' : str(name) || '〔称谓〕') + '的音色、口音、语速和情绪，台词以事件脚本为准。';
+  const line = (name, ref) => str(name) === NARRATOR
+    ? ref + '用于画外旁白的音色、口音、语速和情绪，台词以事件脚本为准。'
+    : (str(name) || '〔称谓〕') + '参考' + ref + '的音色和口音，原话和说法照事件脚本。';
   /* 写提示词时交代旁白的那几句。path：旁白那段录音；after：前面还有人物的音色（旁白接着编号） */
   const narrRule = (path, after) => {
     const ref = after ? '@音频N' : '@音频1';
     return '旁白是画外音、不出镜（「能用的」里写着「旁白」的那一行）：这一条里有旁白就挂这段录音，' + (after ? '和人物的音色接着编号（@音频N）' : '挂成 @音频1') + '，素材里一行「' + line(NARRATOR, ref)
       + '」（写法二放【动作与声音】），【素材登记】里也登记（{"ref": "' + ref + '", "name": "旁白", "path": "' + norm(path) + '"}）。事件脚本里旁白那一句写成「旁白：{台词}」，台词照剧本；画面里的人自然闭口。';
   };
-  return Object.freeze({ AUDIO_RE, DIR, TAIL, NARRATOR, whoOf, mapOf, tableOf, stateOf, ofPeople, ownerOf, narrates, line, narrRule });
+  return Object.freeze({ FIELDS, profile, phrase, timbre, pictureVoices, description, AUDIO_RE, DIR, TAIL, NARRATOR, whoOf, mapOf, tableOf, stateOf, ofPeople, ownerOf, narrates, line, narrRule });
 });

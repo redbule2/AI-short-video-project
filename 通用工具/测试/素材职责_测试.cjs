@@ -1,5 +1,5 @@
 'use strict';
-/* 公用/素材职责.js：素材那几块只写「哪份素材管什么、不要什么」，多出来的戏、没挂素材的行、放错东西的【动作与声音】都点出来 */
+/* 公用/素材职责.js：人物在素材里简短介绍，多出来的戏、没挂素材的行、放错东西的【动作与声音】都点出来 */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const Duty = require('../公用/素材职责.js');
@@ -8,6 +8,23 @@ const codes = text => Duty.check(text).map(x => x.code);
 const parts = text => Duty.check(text).map(x => x.part);
 const wrap = (refs, rel = true) => ['【生成目标】', '直升机赶来救场。', '', ...refs, '', '【基础设定】', '影像风格：写实战争电影。', '',
   ...(rel ? ['【主体与关系】', '这一镜有三架武装直升机，都从我军身后的低空飞来。', ''] : []), '【事件脚本】', '镜头1：直升机压过头顶。', '', '【保持一致】', '保持三架武装直升机稳定。', ''].join('\r\n');
+
+test('交稿时两种分组都用人物短句，旧式用途句只拦人物，改别处不动旧稿', () => {
+  const cast = ['爸爸', '阿明'];
+  const intro = '爸爸对应@图片1，四十来岁，短发蓝衫，嘴硬心软，嗓音低沉微哑。';
+  const old = '@图片1用于爸爸的黑外套，不采用灰底。';
+  for (const head of ['【人物】', '【参考素材职责】']) {
+    assert.deepEqual(Duty.check(wrap([head, intro]), cast), []);
+    for (const bad of [old, '爸爸对应@图片1，只采用外貌和服装。', '阿明对应@图片1，低马尾，不用于背景。']) {
+      assert.deepEqual(Duty.check(wrap([head, bad]), cast).map(x => x.code), ['person']);
+    }
+  }
+  const was = wrap(['【参考素材职责】', old]);
+  assert.deepEqual(Duty.fresh(was.replace('赶来', '前来'), was, '', cast), []);
+  assert.deepEqual(Duty.fresh(was, was.replace(old, intro), old, cast), []);
+  assert.deepEqual(Duty.check(wrap(['【参考素材职责】', '@图片2用于街头的空间和光线，不采用图中人物。', '@图片3用于书的封面，不采用人物和背景。', '爸爸参考@音频1的音色和口音，原话和说法照事件脚本。', '@音频2用于画外旁白的音色。']), cast), []);
+  assert.deepEqual(Duty.check(wrap(['【动作与声音】', '@音频1用于爸爸的音色和口音。']), cast).map(x => x.code), ['person']);
+});
 
 test('写得对的稿不吭声：不分组的、分组的都算', () => {
   assert.deepEqual(codes(wrap(['【参考素材职责】', '@图片1用于老板的五官、短发和深蓝色围裙，不采用图片背景。', '@图片2用于砂锅的外形、颜色和材质，锅里的整鸡、红枣和枸杞；不采用图片背景。'])), []);
@@ -23,8 +40,8 @@ test('素材句后面补的戏点出来：人数、站位、在干什么', () =>
     '武装直升机对应@图片4，只采用机身外形和深灰绿涂装；这一镜有三架，都从我军身后的低空飞来。', '飞碟对应@图片5，只采用碟身外形和冷白光柱；只有这一艘，悬在很远的上空；七道光柱道道都在往下投兵。']);
   assert.deepEqual(codes(t), ['tail', 'tail', 'tail', 'tail', 'tail']);
   assert.deepEqual(parts(t), ['外星战士正全速朝沙袋墙冲锋，多得望不到头', '人人握着大砍刀守在沙袋墙后', '这一镜有三架，都从我军身后的低空飞来', '只有这一艘，悬在很远的上空', '七道光柱道道都在往下投兵']);
-  assert.match(Duty.check(t)[0].msg, /素材句只写哪份素材管什么、不要什么.*【主体与关系】.*【事件脚本】.*：「外星战士正全速朝沙袋墙冲锋，多得望不到头」$/);
-  assert.match(Duty.say(Duty.check(t)), /^素材句只写哪份素材[^；]*：「外星战士正全速朝沙袋墙冲锋，多得望不到头」「人人握着大砍刀守在沙袋墙后」「这一镜有三架，都从我军身后的低空飞来」 等 5 处$/);   // 同一样只说一遍怎么改
+  assert.match(Duty.check(t)[0].msg, /素材句不接戏.*【主体与关系】.*【事件脚本】.*：「外星战士正全速朝沙袋墙冲锋，多得望不到头」$/);
+  assert.match(Duty.say(Duty.check(t)), /^素材句不接戏[^；]*：「外星战士正全速朝沙袋墙冲锋，多得望不到头」「人人握着大砍刀守在沙袋墙后」「这一镜有三架，都从我军身后的低空飞来」 等 5 处$/);   // 同一样只说一遍怎么改
 });
 
 test('人物句照官方：几拨人加「不互相交换」；一群人挂几张图，「共同定义」后面写成片里是多少人、不是复制的——都不吭声；接上站位才点', () => {
@@ -77,5 +94,5 @@ test('只算这一回新出的：老毛病不算，人在批注里整行照抄�
   const worse = before.replace('这一镜有三架，都从我军身后飞来', '这一镜有五架，都从我军身后飞来');
   assert.deepEqual(Duty.fresh(worse, before).map(x => x.part), ['这一镜有五架，都从我军身后飞来']);   // 动了这半句：就得归位
   assert.deepEqual(Duty.fresh(worse, before, '- 原文：……\n- 批注：武装直升机对应@图片4，只采用机身外形；这一镜有五架， 都从我军身后飞来。'), []);   // 人自己这么写的不拦
-  assert.match(Duty.say(Duty.check(before)), /^素材句只写哪份素材.*：「这一镜有三架，都从我军身后飞来」；【动作与声音】只放视频、录音[^；]*；[^；]*$/);
+  assert.match(Duty.say(Duty.check(before)), /^素材句不接戏.*：「这一镜有三架，都从我军身后飞来」；【动作与声音】只放视频、录音[^；]*；[^；]*$/);
 });

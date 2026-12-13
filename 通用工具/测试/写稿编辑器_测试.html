@@ -204,6 +204,63 @@ async function run() {
   let firstId, secondId, structuredText, freeValue;
   try {
     sourceHtml = await productionSource();
+    await check('人物说法写在原话外，标重音的引号、中文括号不误报，保存后原话不变', async () => {
+      peSource = await productionSource(peName);
+      const raw = '【生成目标】\n门外来人。\n\n【主体与关系】\n老李的音色：四十来岁，低沉，语速偏慢，沉稳，咬字扎实。\n\n【事件脚本】\n镜头1：\n机位/景别/角度：中景。\n构图：老李靠左。\n动作：老李抬头。\n';
+      put(pePath, raw); await openEditor(peSource);
+      const how = '老李抬头。老李（声音压低，一口气说完，重读“谁”，“啊”字上扬）：{谁啊？}';
+      typeIn(zbox(0, '动作'), how);
+      await saveNow(); await openEditor(peSource); evalIn('paintMarks()');
+      assert(!evalIn('LINT.some(x=>/引号|圆括号/.test(x.msg))'), '把说法错当成台词或音乐');
+      assert(textAt(pePath).includes(how) && textAt(pePath).includes('老李的音色：四十来岁'), '声音设定或说法丢了');
+      assert(evalIn('Taici.skeleton("对话").at(-1)').includes('〔声音状态〕，〔停顿方式〕，〔重音位置〕，〔句尾处理〕'), '新稿没有逐句提示');
+      reset();
+    });
+    await check('两种素材分组手挂人物图都用剧中称谓、短人设和说话人的嗓音', async () => {
+      for (const head of ['【参考素材职责】', '【人物】']) {
+        reset();
+        const path = '资产/人物和道具/冬装正面.png', home = '项目/' + testProject + '/';
+        const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+        files.set(home + path, { bytes, mime: 'image/png', mtime: ++sequence });
+        put(home + '定稿的剧本/流水线.json', JSON.stringify({ 人物: [{ 名: '老李', 资产: [path], 音色描述: { 年龄感: '青年', 声线质感: '声线低沉微哑' } }] }));
+        put(pePath, '【生成目标】\n门外来人。\n\n' + head + '\n\n【事件脚本】\n镜头1：\n机位/景别/角度：中景。\n构图：老李靠左。\n动作：老李抬头。\n');
+        await openEditor(peSource);
+        evalIn('document.body.classList.remove("norail"); showRail("assets")');
+        const doc = frame.contentDocument, ta = zbox(0, '动作');
+        doc.querySelector('#as-tabs [data-tab="人物道具"]').click();
+        typeIn(ta, '老李抬头。老李（压低声音，一口气，重读“谁”，尾音上扬）：{谁啊？}');
+        ta.dispatchEvent(new frame.contentWindow.FocusEvent('focusin', { bubbles: true }));
+        ta.setSelectionRange(0, 2);
+        clickText(doc.querySelector('#as-list .as-t'), '插入');
+        await waitFor(() => evalIn('activeText().includes("@图片1")'), '人物图没有挂上');
+        await saveNow();
+        const saved = textAt(pePath);
+        assert(saved.includes(head + '\n老李对应@图片1，〔年龄〕，〔一两处外貌〕，〔性格特点〕，嗓音低沉微哑。'), saved);
+        assert(saved.includes('动作：老李抬头。老李（') && !/冬装正面|青年|老李的音色/.test(saved), saved);
+      }
+      reset();
+    });
+    await check('本段人物图按路径认，正文插称谓，关键帧和旧稿不受影响', async () => {
+      const home = '项目/' + testProject + '/', dir = '资产/关键帧/第1段/', person = dir + '参考/店员.png', key = dir + '收尾.png', prop = '资产/人物和道具/茶杯.png';
+      const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+      for (const f of [person, key, prop, dir + '店员.png']) files.set(home + f, { bytes, mime: 'image/png', mtime: ++sequence });
+      put(home + '定稿的剧本/流水线.json', JSON.stringify({ 场: [{ 段: '1', 人物图: [person.replaceAll('/', '\\'), key, prop, '资产/关键帧/第2段/店员.png'], 关键帧: [key] }] }));
+      put(pePath, '【生成目标】\n门外来人。\n\n【人物】\n\n【事件脚本】\n镜头1：\n机位/景别/角度：中景。\n构图：店员靠左。\n动作：路人抬头。\n');
+      const kind = f => evalIn('A[' + JSON.stringify(f) + '].kind');
+      await openEditor();
+      assert(kind(person) === 'scene', '旧稿改了本段图的类别');
+      await openEditor(peSource);
+      assert(kind(person) === 'person' && kind(key) === 'frame' && kind(prop) === 'prop' && kind(dir + '店员.png') === 'scene', '按名字串了图或覆盖关键帧');
+      evalIn('document.body.classList.remove("norail"); showRail("assets")');
+      const doc = frame.contentDocument, ta = zbox(0, '动作');
+      doc.querySelector('#as-tabs [data-tab="未引用"]').click();
+      ta.focus(); ta.dispatchEvent(new frame.contentWindow.FocusEvent('focusin', { bubbles: true })); ta.setSelectionRange(0, 2);
+      clickText([...doc.querySelectorAll('#as-list .as-t')].find(t => t.title.startsWith(person)), '插入');
+      await saveNow();
+      const saved = textAt(pePath);
+      assert(saved.includes('【人物】\n店员对应@图片1，〔年龄〕，〔一两处外貌〕，〔性格特点〕。') && saved.includes('动作：店员抬头。'), saved);
+      reset();
+    });
     await check('旧稿打开零写入，正文和旧作用完整保留', async () => {
       await openEditor(); await sleep(900);
       assert(!requestLog.some(line => line.startsWith('POST ') || line.startsWith('PUT ') || line.startsWith('DELETE ')), '仅打开页面不应该写入文件');

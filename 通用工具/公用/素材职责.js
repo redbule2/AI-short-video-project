@@ -1,6 +1,7 @@
-/* 素材那几块只写「哪份素材管什么、不要什么」（sd25-pe「4. 建立素材职责和主体映射」）。
+/* 人物素材写成简短的人物介绍，其他素材写清参考范围。
  * 2026-11-26 他定：整个流水线不许再把戏补进素材句。AI 交稿时程序先查一遍，不合格的打回去重写。
- * 程序看得出的查三样，只查 sd2.5PE 稿：
+ * 只查 sd2.5PE 稿：
+ *   person 交稿时传入人物名单，查人物图和录音是否还在套用旧句式。单独核对其他规则时不要求老稿改版。
  *   tail  素材句后面多出来的半句（站位、在做什么）：分号、句号后面的，不是「只采用」「不采用」「只属于」「全程只有一台」这类、也没在说这张图的
  *   bare  素材块里没挂素材的行（没图的样子、场景空间、开场站位）
  *   av    【动作与声音】里没有视频、录音（这一组只放它们管什么）
@@ -30,15 +31,28 @@
   const headOf = line => { const t = String(line).trim().replace(/\s+/g, ''); return /^【[^】]+】$/.test(t) ? t : ''; };
   const short = (t, n = 30) => (t.length > n ? t.slice(0, n) + '…' : t);
   const flat = t => String(t == null ? '' : t).replace(/\s+/g, '');
+  // 不分组时只认明确的称谓或人物外貌词，避免把「不采用图中人物」的场景、道具句也点出来。
+  function oldPerson(sec, row, people) {
+    const t = flat(row);
+    if (!/(?:用于|只采用|仅采用|不采用)/.test(t)) return false;
+    if (/^@音频\d+/.test(t)) return /^@音频\d+只?用于(?!.*旁白).+?的音色/.test(t);
+    if (!/@图片\d+/.test(t)) return false;
+    if (sec === '【人物】') return true;
+    if (sec !== '【参考素材职责】') return false;
+    const name = /^@图片\d+只?用于(.+?)的/.exec(t)?.[1] || /^([^@，。]+?)(?:对应|参考)@图片/.exec(t)?.[1];
+    return !!name && (people.has(name) || /五官|发型|脸型|嗓音/.test(t.split(/[，,；;。]不采用/)[0]));
+  }
   /* 每一样怎么改（同一样只说一遍，后面列是哪几句） */
   const HOW = {
-    tail: '素材句只写哪份素材管什么、不要什么（归谁、一共几个可以带一句），后面多出来的半句不算（是样子就并进前面管什么的那一串里，是规模、站位、空间就挪到【主体与关系】，是动作就挪到【事件脚本】）',
+    person: '人物素材直接写人，去掉用途和排除项。例「爸爸对应@图片1，四十来岁，短发蓝衫，嘴硬心软，嗓音低沉微哑。」不开口省掉嗓音，录音另写「爸爸参考@音频1的音色和口音，原话和说法照事件脚本。」',
+    tail: '素材句不接戏。人物的年龄、外貌、性格和嗓音合成一句，规模、站位、空间挪到【主体与关系】，动作挪到【事件脚本】',
     bare: '素材那几块里有没挂素材的行（样子、人数、站位、空间写进【主体与关系】，动作、声音写进【事件脚本】）',
     av: '【动作与声音】只放视频、录音管什么：这一条没挂视频、录音，这一组不写；里面讲动作怎么发生的挪到【事件脚本】，讲整体质感的并进【基础设定】',
   };
 
   /* 给一份稿，回哪几处不对：[{ code, sec 哪一块, line 整行, part 不对的那半句, msg 说给 AI 听的话 }] */
-  function check(text) {
+  function check(text, names) {
+    const people = names && new Set(names.map(flat));
     const whole = String(text == null ? '' : text);
     const lines = (whole.charCodeAt(0) === 0xFEFF ? whole.slice(1) : whole).split(/\r\n|\n|\r/);
     const heads = lines.map(headOf);
@@ -50,6 +64,7 @@
       const body = rows.filter(Boolean);
       if (sec === '【动作与声音】' && !body.some(r => AV.test(r))) { if (body.length) add('av', sec, '', ''); return; }
       for (const row of body) {
+        if (people && !OWN_WAY.test(row) && oldPerson(sec, row, people)) add('person', sec, row, row);
         if (OWN_WAY.test(row) || AV.test(row) || NOTE.test(row)) continue;
         if (!REF.test(row)) { if (!SWAP.test(row)) add('bare', sec, row, row); continue; }
         const parts = row.split(/[；;。]/).map(p => p.trim()).filter(Boolean);
@@ -70,12 +85,13 @@
     flush();
     return out;
   }
-  const keyOf = x => x.code + '|' + x.part;
+  // 批注只换衣服颜色等细节时，同一编号原有的旧句式不算本次新增。
+  const keyOf = x => x.code + '|' + (x.code === 'person' ? flat(x.line.match(REF)[0]) : x.part);
   /* 这一回新出的毛病：改以前就有的不算（按批注改只动批注说到的地方，老毛病不逼着一起改）；
      said：人写的批注——整行照抄在批注里的，是人自己要这么写，也不算 */
-  function fresh(after, before, said) {
-    const old = new Set(check(before).map(keyOf)), dict = flat(said);
-    return check(after).filter(x => !old.has(keyOf(x)) && !(x.line && dict.includes(flat(x.line))));
+  function fresh(after, before, said, names) {
+    const old = new Set(check(before, names).map(keyOf)), dict = flat(said);
+    return check(after, names).filter(x => !old.has(keyOf(x)) && !(x.line && dict.includes(flat(x.line))));
   }
   /* 说给 AI 听：同一样只说一遍怎么改，后面列是哪几句，一样最多列 n 句 */
   function say(list, n = 3) {

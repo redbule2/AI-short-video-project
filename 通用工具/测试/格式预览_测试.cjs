@@ -56,6 +56,28 @@ test('格式图和 PDF 都在 流水线 文件夹：PDF 正好一页；图上的
   assert.ok(!/<script|<img|https?:\/\/|@import|url\(/i.test(html), '格式图不跑脚本、不引外面的东西');
 });
 
+test('格式图与地图一致：有图的人物一句写全，没图的说话人另写五项，台词仍有四项', () => {
+  const html = read('流水线/视频提示词格式.html'), map = read('../.agents/skills/annotate-live/sd25-pe地图.md');
+  const person = '爸爸对应@图片1，四十来岁，短发蓝衫，嘴硬心软，嗓音低沉微哑。';
+  const profile = html.match(/妈妈的音色：([^。]+)。/), line = html.match(/爸爸（[^）]+）：\{[^}]+\}/);
+  assert.ok(html.includes('开口才加音色') && html.includes('没图的说话人'));
+  assert.ok(!html.includes('爸爸的音色：') && !html.includes('人物图只写'));
+  for (const doc of [html, map]) {
+    assert.ok(doc.includes(person), '缺少人物素材短句');
+    assert.ok(doc.includes('年龄感、声线质感、语速、情绪底色、发声习惯'));
+    assert.ok(doc.includes('声音状态、停顿方式、重音位置、句尾处理'));
+    assert.ok(doc.includes('人物录音只管音色和口音'));
+    assert.ok(profile && doc.includes(profile[0]) && line && doc.includes(line[0]));
+  }
+  assert.equal(profile[1].split('，').length, 5);
+  const T = require('../公用/台词写法.js'), draft = '【事件脚本】\n台词：\n01 ' + line[0];
+  const [x] = T.linesOf(draft);
+  assert.equal(x.who, '爸爸');
+  assert.equal(x.how.split('，').length, 4);
+  assert.deepEqual(x.says, ['别怕，有爸在。']);
+  assert.equal(T.count(draft), 5);
+});
+
 test('提示词页：引了 格式预览.js，顶上那一条摆「格式预览」；打安装包时三样都带上', () => {
   const page = read('流水线/提示词.html');
   assert.ok(page.includes('<script src="格式预览.js"></script>'));

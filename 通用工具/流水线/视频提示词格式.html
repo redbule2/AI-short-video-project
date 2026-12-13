@@ -28,13 +28,13 @@
   .page {
     width: 210mm;
     height: 297mm;
-    padding: 11mm 13mm;
+    padding: 9mm 12mm;
     margin: 12px auto;
     background: #FCFCFA;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 3.2mm;
+    gap: 2.2mm;
     box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
     overflow: hidden;
   }
@@ -90,7 +90,7 @@
     flex-direction: column;
     flex: 1;
     justify-content: space-between;
-    gap: 2.2mm;
+    gap: 1.8mm;
   }
 
   .block {
@@ -100,7 +100,7 @@
     border: 1px solid #E5E7EB;
     border-left: 3.5px solid var(--accent, #3B82F6);
     border-radius: 6px;
-    padding: 2.4mm 4mm;
+    padding: 1.4mm 4mm;
   }
 
   .block-label {
@@ -138,6 +138,11 @@
     flex: 1;
     min-width: 0;
     color: #24292F;
+  }
+
+  .voice {
+    color: var(--accent-text);
+    font-weight: 700;
   }
 
   /* 代码样子标签 */
@@ -266,7 +271,6 @@
 
   /* 块 5 事件脚本（核心大块） */
   .block-script {
-    padding: 2.6mm 4mm;
     border-color: #C7D2FE;
     box-shadow: 0 1px 4px rgba(79, 70, 229, 0.06);
   }
@@ -286,7 +290,7 @@
 
   .script-table th,
   .script-table td {
-    padding: 1.3mm 2.5mm;
+    padding: 1.1mm 2.5mm;
     text-align: left;
     vertical-align: top;
     border-bottom: 1px solid #E2E8F0;
@@ -353,9 +357,9 @@
     <header class="header">
       <div class="header-left">
         <h1>视频提示词格式</h1>
-        <p class="subtitle">从上到下六块，每块一句要求；事件脚本一镜五栏，最后一行写声音包括。</p>
+        <p class="subtitle">从上到下共六块。分镜一镜五栏。人物音色每人写一次，台词逐句写怎么说。</p>
       </div>
-      <div class="header-date">2026-12-05</div>
+      <div class="header-date">2026-12-13</div>
     </header>
 
     <main class="sections">
@@ -379,7 +383,7 @@
             <div class="mini-card">
               <div class="mini-card-title">写法一 · 素材五份以内</div>
               <div class="mini-card-text">
-                <span class="code-tag">【参考素材职责】</span> 一份一句：只写这份素材管什么、不要什么。
+                <span class="code-tag">【参考素材职责】</span><br>一份一句，不分组。
               </div>
             </div>
             <div class="mini-card">
@@ -393,7 +397,11 @@
               <div class="mini-card-text">分组写；首帧、尾帧那句放【场景】最前。</div>
             </div>
           </div>
-          <div class="common-rule">人物只写看得见的五官、发型、服装；场景只采用空间、布局和光线。</div>
+          <div class="common-rule">
+            <div><strong class="voice">有图时</strong>，一人一句写年龄、一两处外貌和一个性格特点。没依据就省略，开口才加音色。</div>
+            <div>爸爸对应@图片1，四十来岁，短发蓝衫，嘴硬心软，嗓音低沉微哑。</div>
+            <div>人物录音只管音色和口音。场景图不写哪边是什么，几张图要点明是同一处。</div>
+          </div>
         </div>
       </section>
 
@@ -420,7 +428,9 @@
           <span class="optional-tag">用得上才写</span>
         </div>
         <div class="block-body">
-          几个人、各是谁；开场谁在哪、朝着谁；道具几个、归谁。重点可以再说一遍。
+          场景只写在这里，放最前面：<span class="code-tag">方向：</span><span class="code-tag">锚点：</span><span class="code-tag">要用的场地：</span>再写几个人、各是谁，开场谁在哪、朝着谁，道具几个、归谁。重点可以再说一遍。
+          <div>只给<strong class="voice">没图的说话人</strong>各补一行，依次写年龄感、声线质感、语速、情绪底色、发声习惯。</div>
+          <div>妈妈的音色：三十多岁，清亮，语速偏快，温和，咬字清楚。</div>
         </div>
       </section>
 
@@ -451,11 +461,14 @@
               </tr>
               <tr>
                 <td>灯光</td>
-                <td>（按需填写：协助表达氛围感，写清楚本镜头的光影明暗关系；用不着就不写）</td>
+                <td>按需填写。写清这一镜的光影明暗，配合情绪和氛围。</td>
               </tr>
               <tr>
                 <td>动作</td>
-                <td>说清楚这场戏的前因后果，写清楚演员怎么演，台词用什么语气说，表情怎么表演，周围环境怎么变化，什么时候开始运镜，一定要把情绪和氛围感讲到位，这样演员才知道怎么调动自己的情绪，灯光师也知道咱们的灯光该怎么配合着打！</td>
+                <td>先说前因后果，写清演员的动作和表情、环境变化、什么时候开始运镜。把情绪和氛围讲到位，演员好演，灯光好配合。
+                  <div><strong class="voice">开口时</strong>写清声音状态、停顿方式、重音位置、句尾处理。</div>
+                  <div>爸爸（声音压低，“别怕”后停半拍，重读“爸”，“在”字轻轻落下）：{别怕，有爸在。}</div>
+                </td>
               </tr>
               <tr>
                 <td>音效</td>
@@ -464,7 +477,8 @@
             </tbody>
           </table>
           <div class="script-footer">
-            所有镜头写完，最后一行：<span class="code-tag">声音包括……</span>写一直在响的声音，写明无背景音乐。
+            <div>只念 {原话}。选「台词写法·对话」时，一句一行，人名前加两位编号，从 01 起。</div>
+            最后一行写<span class="code-tag">声音包括……</span>，写一直在响的声音，写明无背景音乐。
           </div>
         </div>
       </section>

@@ -51,7 +51,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   const FaceCard = (() => { try { return require(path.join(TOOLS, '公用', '人物卡.js')); } catch (e) { log('读不了 公用/人物卡.js：' + e.message); return null; } })();   // 人物卡（11-26）：人物图左边脸部特写、右边全身；成群的只要全身
   const AssetEdit = (() => { try { return require(path.join(TOOLS, '公用', '资产改过.js')); } catch (e) { log('读不了 公用/资产改过.js：' + e.message); return null; } })();   // 资产改了，照新资产改提示词（11-17）
   const HardMark = (() => { try { return require(path.join(TOOLS, '公用', '难点标红.js')); } catch (e) { log('读不了 公用/难点标红.js：' + e.message); return null; } })();   // 难点标红（11-29）：〖〗写稿页画红，出片去掉括号
-  const RefDuty = (() => { try { return require(path.join(TOOLS, '公用', '素材职责.js')); } catch (e) { log('读不了 公用/素材职责.js：' + e.message); return null; } })();   // 素材句只写管什么、不要什么（11-26）：AI 交稿时查，不合格打回去重写
+  const RefDuty = (() => { try { return require(path.join(TOOLS, '公用', '素材职责.js')); } catch (e) { log('读不了 公用/素材职责.js：' + e.message); return null; } })();   // 检查人物句和素材分工：AI 交稿时查，不合格打回去重写
   const AP = require(path.join(TOOLS, '公用', '资产路径.js'));   // 资产放哪（2026-11-20：人物和道具、场景、关键帧/第N段）；老路径换新的、画布节点名也照它
   const Scope = (() => { try { return require(path.join(TOOLS, '公用', '资产归类.js')); } catch (e) { log('读不了 公用/资产归类.js：' + e.message); return null; } })();   // 出场的分全局、用在哪几镜，删掉的（11-17）
   const Src = (() => { try { return require(path.join(TOOLS, '公用', '资产照的.js')); } catch (e) { log('读不了 公用/资产照的.js：' + e.message); return null; } })();   // 每张图、每份字照的哪一句描写（11-23）
@@ -300,6 +300,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   };
   const shotsOf = (s, name) => s && SB ? SB.shotsOf(vpCode(name), name, parasOf(s).map(x => x.号)) : null;   // 这份稿拍的是哪几镜：名字是镜头号的照镜头表认，老稿「镜头6-9_视频提示词」照名字里的数认，认不出给 null
   const rowsText = (rows, pick) => (Array.isArray(rows) ? rows : []).filter(e => e && e.名 && (!pick || pick.includes(e.名))).map(e => e.名 + '：' + (str(e.描写).trim() || '（还没写）')).join('\n') || '（没有）';
+  const castText = (flow, s) => s?.人物?.length ? '\n## 本场人物设定（核对年龄和性格，不整段照抄）\n' + rowsText(flow.人物, s.人物) : '';
   async function docText(file) {
     if (/\.txt$/i.test(file)) return unbom(await fsp.readFile(file, 'utf8')).replace(/\r\n/g, '\n').replace(/\n+$/, '');   // 自由稿（先写提示词的段，11-21）
     const r = await node([RW, '读', file]);
@@ -418,6 +419,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
       '', '## 这一段：第' + j.段 + '段｜' + (str(s.名).trim() || '（没起名）'), ...(str(s.表达).trim() ? ['这一段想写什么：' + str(s.表达).trim()] : []),
       '', '## 定稿的剧本', script, '', '## 现在的全片设定', settingText(flow), '', '## 别的段（只为了写全片梗概）', restScenes(flow, s), TAIL].join('\n');
   }
+  const Speech = require('./speech.js')({ Voice, Taici, check: require(path.join(TOOLS, '公用', '台词表达.js')).check, fail });
   const KINDS = {
     补细: {
       title: j => '补细描写 · ' + [...(j.人物 || []), ...(j.道具 || [])].join('、'), key: j => 'all',
@@ -985,7 +987,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         const sc = KINDS.写提示词.scope(vpNo(str(j.名)), others, str(j.写什么).trim(), shots);
         const range = sc.text + (j.白模 ? '这一条挂白模视频 @视频1：它和别的素材一样，管哪几秒、参考它什么照下面「这一条挂的白模视频」写，可以只管其中几秒。' : '') + (frames.length ? '这一条挂 ' + frames.length + ' 张关键帧（见下面「这一条挂的关键帧」），对应镜头的开场照关键帧。' : '');
         const otherText = sc.others.length ? ['', '## 这一段的其他几条提示词（只看，别改；接头处的人物位置、动作、光线要接得上）', ...sc.others.map(o => '### ' + o.f + (o.no ? '（第 ' + o.no + ' 条）' : '') + '\n' + (o.text || '（还是空的）'))].join('\n') : '';
-        const pm = await pePart(j, { voice: vo.length > 0, bm: !!j.白模, frame: frames.length > 0 });
+        const pm = await pePart(j, { voice: vo.length > 0, bm: !!j.白模, frame: frames.length > 0 }, s);
         return ['# 任务：给一段戏写 Seedance 视频提示词', '', '今天 ' + today() + '。这是一个 AI 短视频项目。下面有定稿的剧本、镜头表、全片设定、这一段能用的资产图。请照 sd25-pe 的格式写视频提示词。' + range,
           '', '## 要求', '1. 格式照下面「提示词格式」：这一条挂的素材五份以内用写法一，多于五份用写法二。' + (tai ? '【事件脚本】照最后「台词写法」写，不一镜一行；戏照「写戏规矩」写。' : '镜头由剧情需要来设计，不必和镜头表一一对应，写在【事件脚本】里，一镜一行，一镜只讲一两件事；戏照「写戏规矩」写。' + Styles.writeRule), '2. 素材职责里用 @图片1、@图片2……引用资产图，只能用下面「能用的资产图」里的，镜头里看得见的人物、道具、场景都要挂。' + (txts.length ? TxtWord.PROMPT_RULE : ''),
           '3. 不写总时长（在生成参数里设）；要说清某一段在第几秒（比如白模只管的那几秒），写整秒「第2-4秒」。不写画面里没有的东西。' + (Secs && !tai ? Secs.ASK : ''), '4. ' + gp.rule, '5. 回复' + ['两', '三', '四', '五', '六'][(gp.make ? 1 : 0) + (Secs && !tai ? 1 : 0) + (tai ? 0 : Styles.writeMore)] + '块' + (gp.make ? '（最前面是【场景描述】）' : '') + '，照这个样子：', ...(gp.make ? ['【场景描述】', '（照 scene-desc「写出来的样子」写，一张场景图一份）'] : []), '【提示词】', '（整份提示词，从「【生成目标】」开始）', '【素材登记】', '[{"ref": "@图片1", "name": "叫法", "path": "资产/……png"}]', ...(Secs && !tai ? Secs.ASK_EG : []), ...(tai ? [] : Styles.writeEg()),
@@ -994,7 +996,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
           ...(vo.length ? [(6 + (j.白模 ? 1 : 0) + (frames.length ? 1 : 0)) + '. ' + voiceRule(vo)] : []),
           '', pm.text, '', '## 能用的资产图', assets.join('\n') || '（没有）', ...(txts.length ? ['', TxtWord.promptPart(txts)] : []), bm, fp, '', '## 全片的设定', settingText(flow), look, gp.text,
           '', '## 这一段：第' + j.段 + '段｜' + str(s.名).trim(), sceneText(flow, s),
-          '', '## 定稿的剧本', scriptTx, otherText, lessons ? '\n## 公用教训（写的时候记着）\n' + lessons : '', '', PE_FORMAT, '', PE_DRAMA, ...(tai ? ['', Tai.part(tai)] : []), ...(gp.ref ? ['', gp.ref] : []), TAIL].join('\n');
+          '', '## 定稿的剧本', scriptTx, otherText, lessons ? '\n## 公用教训（写的时候记着）\n' + lessons : '', '', PE_FORMAT, Speech.part(j, flow, tai), '', PE_DRAMA, ...(tai ? ['', Tai.part(tai)] : []), ...(gp.ref ? ['', gp.ref] : []), TAIL].join('\n');
       },
       async apply(j, text) {
         const sz = Styles.takeBlocks(text, ['分区', '标题']), t = sz.rest, a = t.indexOf('【提示词】'), z = t.indexOf('【素材登记】'), q = t.indexOf('【秒数】', a);   // 分区写法那份、标题先掐出来（shot-styles.js），别混进提示词、素材登记
@@ -1002,11 +1004,12 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         const end = Math.min(...[z, q].filter(x => x > a), t.length);
         const prompt = body(t.slice(a + 5, end), /^本段事件|^【生成目标】/);
         if (prompt.length < 80) throw fail('AI 写的提示词太短了');
-        dutyOk(prompt);   // 素材句只写管什么、不要什么（11-26）：新写的稿一处都不许有
+        dutyOk(j, prompt);
         const tai = Tai.kindOfJob(j);
         if (tai) Tai.mustOk(prompt);   // 台词写法（11-30）：没照它写的打回去
         const rel = ['提示词', segDir(j.段), j.名];
         const fx = tai ? Tai.forNew(j, prompt) : await Styles.forNew(j, prompt, sz.got), buf = Buffer.from(fx.text + '\n', 'utf8');   // 分区写进去（这一条拨成合并的照合并），另一种记进写稿资料备选
+        Speech.mustOk(j, prompt);
         await fsp.mkdir(path.dirname(vpPath(j)), { recursive: true });
         try { await fsp.writeFile(vpPath(j), buf, { flag: 'wx' }); }
         catch (e) { if (e.code === 'EEXIST') throw fail('等待 AI 时这份稿已被创建，保留现有内容；AI 答卷可在任务记录里查看'); throw e; }
@@ -1237,22 +1240,24 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   const PE_FORMAT = ['## 提示词格式（照 sd25-pe）',
     '1. 段名独占一行。这一条挂的素材五份以内用写法一「带参考素材的生成」：【生成目标】【参考素材职责】【未采用素材】（挂了没用上的才写）【基础设定】【主体与关系】（用得上才写，见第 4 条）【事件脚本】【保持一致】。',
     '2. 素材多于五份用写法二「多素材组织」：只是把【参考素材职责】换成【人物】【道具】【场景】【动作与声音】四组，别的和写法一一样：【生成目标】【人物】【道具】【场景】【动作与声音】【未采用素材】【基础设定】【主体与关系】（用得上才写，见第 4 条）【事件脚本】【保持一致】；首帧、尾帧那几句放在【场景】最前面。【动作与声音】只放视频、录音管什么，没挂视频、录音就不写这一组。',
-    '3. 素材职责一份一句，只写这份素材管什么、不要什么。写法一：「@图片1用于〔称谓〕的五官、发型和服装，不采用图片背景。」写法二：「〔称谓〕对应@图片1，只采用五官、发型和服装。」人物只写图上看得见的五官、发型、服装、配饰，年纪、身份照剧本、不照图写。同一个人、同一群人挂了几张图的：一张一句说它补哪一样（一群人先对应群像那一张，单人图只补服装这类细节；一张图里画了同一个人的几个视角、几种姿势，写明是同一个人），再加一句「@图片1、@图片2共同定义〔称谓〕」，后面写明成片里是几个人（一群人就写人人长相不同、不是图里那几个人来回重复）。出场的不止一个人、一拨人，人物那几句最后加一句「〔甲〕和〔乙〕的外貌、服装、动作和站位不互相交换。」道具归谁、一共几个可以带在这一句里（「〔道具〕对应@图片3，只属于〔称谓〕，全程只有一台。」）。首帧写「@图片N作为首帧。」，下一句写「该首帧定义……」。规模、站位、场景空间、谁在做什么都不接在素材句后面，也不在素材那几块里另起一行。',
-    '4. 【主体与关系】用得上才写，写法一、写法二一样（sd25-pe：只保留当前任务需要的段落）：整条片子里要钉住的事才写在这里——几个人、各是谁（成群的写规模；没图的写长相衣着，说话的写声线），开场谁在哪、朝着谁，道具几个、归谁，场景空间。别处已经说清的小事不用再说一遍；重点（最怕错的那几样，比如人数、规模、人人长相不同）可以在这里再说一遍。没有要钉住的，这一块就不写。',
-    '5. 【事件脚本】一镜一行「镜头1：……」，镜头号从 1 连着编、不补 0，不写镜头标题；人和道具用称谓，镜头里指人写名字，不写他、她（台词、旁白里的照原文）。台词 {}、音效 <>、音乐 ()、字幕【】写在发生处，不用引号。最后一行写「声音包括〔配乐或无背景音乐、环境声、音效〕。」；整条的影像风格、光色基调不写在这里，写进【基础设定】（第 10 条）；某一镜要交代怎么打光，写在那一镜里（分区写在灯光栏，按需写）。',
+    '3. 一份素材一句。人物按本项目的短句写，优先于 sd25-pe 的人物范例。两种写法都写成「爸爸对应@图片1，四十来岁，短发蓝衫，嘴硬心软，嗓音低沉微哑。」通常三四十字，用逗号连成一句。年纪、身份照剧本、不照图写，外貌选图里最好认的一两处，性格从人物设定或剧本言行里挑最鲜明的一点。没依据就省略，不看脸猜性格，不拿声音年龄当实际年龄。开口才写嗓音。人物句不用「用于／不用于」「只采用／不采用」，不列全身穿戴、灰底和分格。挂了没用上的素材在【未采用素材】逐个列编号，写「未参与本条」即可。',
+    '   群演写共同特征，不逐人编性格。同一人的年龄、性格、嗓音只写在主图那句。同一个人、同一群人挂了几张图的：一张一句说它补哪一样（一群人先对应群像那一张，单人图只补服装这类细节；一张图里画了同一个人的几个视角、几种姿势，写明是同一个人），再加一句「@图片1、@图片2共同定义〔称谓〕」，后面写明成片里是几个人（一群人就写人人长相不同、不是图里那几个人来回重复）。出场的不止一个人、一拨人，人物那几句最后加一句「〔甲〕和〔乙〕的外貌、服装、动作和站位不互相交换。」道具归谁、一共几个可以带在这一句里（「〔道具〕对应@图片3，只属于〔称谓〕，全程只有一台。」）。首帧写「@图片N作为首帧。」，下一句写「该首帧定义……」。规模、站位、场景空间、谁在做什么都不接在素材句后面，也不在素材那几块里另起一行。',
+    '4. 【主体与关系】用得上才写，写法一、写法二一样（sd25-pe：只保留当前任务需要的段落）：整条片子里要钉住的事才写在这里——几个人、各是谁（成群的写规模；没挂人物图的写长相衣着，其中说话的各写一行五项音色；有图的不重复年龄、性格和音色），开场谁在哪、朝着谁，道具几个、归谁，场景空间。别处已经说清的小事不用再说一遍；重点（最怕错的那几样，比如人数、规模、人人长相不同）可以在这里再说一遍。没有要钉住的，这一块就不写。',
+    '5. 【事件脚本】一镜一行「镜头1：……」，镜头号从 1 连着编、不补 0，不写镜头标题；人和道具用称谓，镜头里指人写名字，不写他、她（台词、旁白里的照原文）。台词 {}、音效 <>、音乐 ()、字幕【】写在发生处，原话不用引号包。最后一行写「声音包括〔配乐或无背景音乐、环境声、音效〕。」；整条的影像风格、光色基调不写在这里，写进【基础设定】（第 10 条）；某一镜要交代怎么打光，写在那一镜里（分区写在灯光栏，按需写）。',
     '6. 【保持一致】写「保持……稳定。」，只写最怕错的两三样。',
     '7. 不写总时长、画幅分辨率（在生成参数里设），不写画面里没有的东西。要说清某一段在第几秒（比如白模只管的那几秒），写整秒「第2-4秒」。',
     '8. 稿子已经是旧格式（「本段事件：」开头的，或七分区的）：照它原来的格式改，不改成新格式。',
     '9. 白模视频和别的素材一样（2026-11-15 起）：素材里一句写清它用在第几秒到第几秒（整条都用就写整条）、只采用它的什么，可以只管其中几秒，别的秒数不参考它；关键帧照关键帧的写法，不因为挂了白模换写法。稿子已经一镜一镜写参考哪张的（「@图片…是各镜头的关键帧」），照它原来的写法改。',
     '10. 【基础设定】放在事件脚本前面（2026-11-14 用户定）：一样一行「影像风格：……」「摄影：……」「光色基调：……」，风格名打头，质感、拍法、光色写成看得见的样子；光色基调句末写这一段的时间和主光；它只写整条的底色，哪一镜要交代怎么打光，写在那一镜里（分区写在灯光栏，按需写）。老稿已经写成「最终画面采用……」那一行的，没让改风格就不挪。',
-    '11. 一样东西写在它该在的那一块：挂了图的样子写在素材句管什么的那一串里，人数、规模、站位、空间写进【主体与关系】，动作和变化写进【事件脚本】。重点可以在别的块再说一遍（2026-11-26 用户定：重点允许重复），不是重点的不来回重复。改稿要加话，照这个放进那一块、把原句换掉，不是在后面再接一句；拿掉一份素材，说它的句子一起拿掉；稿里原有的重点句不因为重复就删。',
+    '11. 一样东西写在它该在的那一块：有图的人物照第 3 条写成短句，道具的样子写在道具句里，人数、规模、站位、空间写进【主体与关系】，动作和变化写进【事件脚本】。重点可以在别的块再说一遍（2026-11-26 用户定：重点允许重复），不是重点的不来回重复。改稿要加话，照这个放进那一块、把原句换掉，不是在后面再接一句；拿掉一份素材，说它的句子一起拿掉；稿里原有的重点句不因为重复就删。',
     '12. 难拍、最怕出不来的几句（比如成片中弹倒下、人潮的规模）用〖〗括起来：写稿页把它显示成红字，出片时自动去掉括号。同一个难点反复写到的几处都括上。稿里已有的〖〗照留，改到这一句就连括号一起改。'].join('\n');
   /* 素材那几块查一遍（11-26 他定：整个流水线不许再把戏补进素材句；查什么在 公用/素材职责.js）。不合格的当成「没按要的格式回」：
      交给 AI 等回复的接着等它改好再交（work 里那个圈），别的渠道算没成、把哪几处不对说清。
      before：改以前的稿——按批注改只算这一回新出的，老毛病不逼着一起改；said：人写的批注，整行照抄在里面的是人自己要这么写，不拦 */
-  function dutyOk(text, before, said) {
+  function dutyOk(j, text, before, said) {
     if (!RefDuty) return;
-    const bad = before == null ? RefDuty.check(text) : RefDuty.fresh(text, before, said);
+    const names = j.人物称谓 || [];
+    const bad = before == null ? RefDuty.check(text, names) : RefDuty.fresh(text, before, said, names);
     if (bad.length) throw fail('AI 没按要的格式回：' + RefDuty.say(bad));
   }
   const PE_DRAMA = ['## 写戏规矩',
@@ -1264,7 +1269,9 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
      11-18 晚他定：任务书里只给地图和 sd25-pe 的路径（r.text，放在要求后面），写的 AI 先看地图、照地图去读那几节，不再把原文摘进来；旧格式稿也一样。
      对不上的（地图指的节找不到、sd25-pe 升级过地图没重核）：写明这回通读整份，记日志，任务结果里也报一句（j.摘不到） */
   const PeMap = require('./pe-map.js');
-  async function pePart(j, has) {
+  async function pePart(j, has, s) {
+    // 交稿时按本场的人物名单识别未分组的素材，包含只在本段挂的图。
+    j.人物称谓 = s ? [...(s.人物 || []), ...segRefs(s).filter(x => x.k === '人物').map(x => x.n)] : [];
     const r = PeMap.bookRef(await skill('sd25-pe'), has);
     j.摘不到 = r.missing.length ? '（sd25-pe 地图对不上，这回让 AI 通读整份技能：' + r.missing.slice(0, 2).join('；') + (r.missing.length > 2 ? ' 等 ' + r.missing.length + ' 处' : '') + '）' : '';
     if (r.missing.length) log('sd25-pe 地图对不上：' + r.missing.join('；'));
@@ -1353,7 +1360,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
     }
     return out;
   }
-  const ADD_IMG = '要新挂图的（批注要你挂，或者说这一条该挂上）：素材里加一句，写法照 sd25-pe，写清图里要照的东西，装着东西的写上里面的；编号接着往后编，只挂下面「能挂的图」里的。JSON 后面另起一块【素材登记】，只写新挂的，path 照「能挂的图」里的写，像这样：';
+  const ADD_IMG = '要新挂图的（批注要你挂，或者说这一条该挂上）：人物照「提示词格式」第 3 条写短句。其他素材写法照 sd25-pe，写清图里要照的东西，装着东西的写上里面的；编号接着往后编，只挂下面「能挂的图」里的。JSON 后面另起一块【素材登记】，只写新挂的，path 照「能挂的图」里的写，像这样：';
   /* 这一场的场景描述（12-05 起照 scene-desc 写；老的 GEO 底稿照认，公用/核心.js 的 isSceneDoc）：先找这一段文件夹里的，再找 提示词/全局资产/场景 里的；
      都没有，再看别的段里的（一张场景图几场共用时，常放在头一场的文件夹里）。同一处新的、老的都在：只要新的 */
   const sceneStems = s => s ? [...new Set([...(Array.isArray(s.场景图) ? s.场景图 : []).map(g => stemOf(g)), ...(Array.isArray(s.场景文字) ? s.场景文字 : []).map(sceneStem).filter(Boolean)])] : [];   // 这一场用到的几处地方
@@ -1429,7 +1436,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
     if (nv) out.push({ 名: nv.名, path: nv.path, 音色: true, 旁白: true, line: '旁白（画外音，不出镜）的音色（录音）：' + nv.path });
     return out;
   }
-  /* 挂音色的规矩照 sd25-pe：有台词才挂、一人一段一行；台词照文字，录音只给音色、口音、语速和情绪；说话那一镜写明谁说、别人闭口听。旁白另一句（公用/音色.js 的 narrRule） */
+  /* 挂音色的规矩照 sd25-pe：有台词才挂、一人一段一行；台词照文字，人物录音只给音色和口音；说话那一镜写明谁说、别人闭口听。旁白另一句（公用/音色.js 的 narrRule） */
   const voiceRule = vo => {
     const ppl = vo.filter(v => !v.旁白), nv = vo.find(v => v.旁白);
     return [ppl.length ? '人物' + ppl.map(v => '「' + v.名 + '」').join('') + '指定了音色（「能用的」里写着「的音色」那几行）：这一条里他有台词才挂，不说话就不挂；挂成 @音频1、@音频2……（从 1 连着编，一个人一段），素材里一人一行「' + Voice.line(ppl[0].名, '@音频1') + '」（写法二放【动作与声音】），【素材登记】里也登记（{"ref": "@音频1", "name": "' + ppl[0].名 + '", "path": "' + ppl[0].path + '"}）。事件脚本里他说话那一句写明是他说的（叫法和素材里一样，不用再写 @音频），同一镜别的人自然闭口听；台词照文字，录音不定台词；没写说哪种话就别补普通话、方言。' : '',
@@ -1533,12 +1540,12 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         const side = await sideOf(j), lessons = await lessonsOf();
         const raw = unbom(await fsp.readFile(vpPath(j), 'utf8')), pe = isPeText(raw), regs = await regOf(j), vids = vidsOf(regs), frames = framesOf(j, regs, s);
         const perShot = !!BmKey && BmKey.isBmk(raw);   // 一镜一镜写参考哪张的老稿：关键帧照它的写法批（11-15）
-        const pm = await pePart(j, { voice: /@音频\d/.test(raw) || regs.some(r => /^@音频\d+$/.test(r.ref)), bm: vids.length > 0, frame: frames.length > 0 && !perShot });   // 旧格式稿也只给地图和 sd25-pe 的路径（11-18 晚）
+        const pm = await pePart(j, { voice: /@音频\d/.test(raw) || regs.some(r => /^@音频\d+$/.test(r.ref)), bm: vids.length > 0, frame: frames.length > 0 && !perShot }, s);   // 旧格式稿也只给地图和 sd25-pe 的路径（11-18 晚）
         const bm = await bmPart(j, vids) + framePart(frames, '图已经让你看过。', raw, s, shotsOf(s, j.名));
         j.images = frameImgs(j, frames);
         return ['# 任务：给一份视频提示词写批注（只批不改）', '', '今天 ' + today() + '。这是一个 AI 短视频项目。下面是一段戏的 Seedance 视频提示词（' + (pe ? '生成目标和事件脚本' : '本段事件和分镜') + '多半是人自己写的），和这一段的剧本（老项目有镜头表的也带上）。请你当一个懂 Seedance 的编辑，给它写批注。',
           '', '## 怎么批', '1. 最多 8 条，要紧的排在前面。只批不改：稿子一个字都不动，你只写批注。写得好的地方不用夸，没问题就少写。',
-          '2. 看这几样：和剧本对不对得上（漏戏、加戏、顺序）；人物想干什么、为什么这么反应写清楚没有（前因后果连不连得上）；一镜是不是只讲一两件事；有没有写一直不变的表情姿势、画面里没有的东西、总时长（说清某一段在第几秒的整秒不算）；' + (pe ? '素材句是不是只写了管什么、不要什么（人数、站位、动作接在后面的要提醒挪走）；' : '') + '有没有和现在挂的素材、现在的镜头对不上的旧话。' + (side.写法 === '自由' ? '用户只把分镜写成自由文本，不因分镜未逐镜分栏、缺少编号或作用字段批评格式。素材等公共区仍然共用，照实际内容核对。' : '镜头数量、顺序、标题和作用由用户决定，不要求镜头和镜头表一一对应。') + '人物的戏照「写戏规矩」看。',
+          '2. 看这几样：和剧本对不对得上（漏戏、加戏、顺序）；人物想干什么、为什么这么反应写清楚没有（前因后果连不连得上）；一镜是不是只讲一两件事；有没有写一直不变的表情姿势、画面里没有的东西、总时长（说清某一段在第几秒的整秒不算）；' + (pe ? '人物素材是不是一句写清年龄、外貌、性格和开口时的音色，有没有套话或重复描写，人数、站位、动作接在后面的要提醒挪走；' : '') + '有没有和现在挂的素材、现在的镜头对不上的旧话。' + (side.写法 === '自由' ? '用户只把分镜写成自由文本，不因分镜未逐镜分栏、缺少编号或作用字段批评格式。素材等公共区仍然共用，照实际内容核对。' : '镜头数量、顺序、标题和作用由用户决定，不要求镜头和镜头表一一对应。') + '人物的戏照「写戏规矩」看。',
           ...(vids.length ? ['   这一条挂了白模（见下面「这一条挂的白模视频」）：白模和别的素材一样，可以只管其中几秒。看素材里有没有照 sd25-pe 写白模那几句（用在哪几秒、只采用什么、不采用白模外观材质场景、几何体各对应谁），还留着〔〕没填的要提醒；没写清它管哪几秒的，提醒补上。'] : []),
           ...(frames.length ? [perShot ? '   这一条挂了关键帧，是一镜一镜写参考哪张的（见下面「这一条挂的关键帧」）：看每一镜参考的那张和这一镜的戏对不对得上，每一镜开头的秒数是不是整数、一镜接着一镜；不要提醒改成 sd25-pe 的锚点句；图里画了爆炸、烟、火这类会动的东西，挂上会被钉住不动，也要提醒。'
             : '   这一条挂了关键帧（见下面「这一条挂的关键帧」）：看关键帧那几句照 sd25-pe 写了没有（顺序句、首帧尾帧的角色句、第几个关键帧），定义的状态和图、和事件脚本那一镜的开场对不对得上，还留着〔〕没填的要提醒；每张绑在镜头表哪一镜哪一刻（括号里写着），看它用的位置对不对得上那一镜那一刻，绑的是别的镜头、没绑的也提醒；图里画了爆炸、烟、火这类会动的东西，挂上会被钉住不动，也要提醒。'] : []),
@@ -1552,7 +1559,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
           '', pm.text,
           '', '## 提示词（文件：' + j.名 + '）', raw, bm, await lookPart(j.项目, flow, s, '批', '全片的光影总基调（【基础设定】的影像风格、光色基调照它写）'),
           s ? '\n## 这一段出场的和镜头表\n' + sceneText(flow, s) : '', (await exists(sp)) ? '\n## 剧本\n' + await docText(sp) : '', (await exists(hp)) ? '\n## 老的镜头表（Word 文件）\n' + await docText(hp) : '', lessons ? '\n## 公用教训（批的时候记着）\n' + lessons : '',
-          '', ...(pe ? [PE_FORMAT, ''] : []), PE_DRAMA, ...Tai.partFor(raw), TAIL].join('\n');
+          '', ...(pe ? [castText(flow, s), PE_FORMAT, Speech.part(j, flow, Tai.kindOf(raw, side)), ''] : []), PE_DRAMA, ...Tai.partFor(raw), TAIL].join('\n');
       },
       async apply(j, text) {
         const t = body(text).replace(/\r\n/g, '\n'), sum = (/^总评[：:][ \t]*(.+)$/m.exec(t) || [])[1] || '';
@@ -1600,7 +1607,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         const regs = await regOf(j), vids = vidsOf(regs), vpText = unbom(await fsp.readFile(vpPath(j), 'utf8'));
         const flow = (await readFlow(j.项目).catch(() => null)) || {}, s = sceneOf(flow, j.段), sp = srcPath(j.项目, s, j.段), frames = framesOf(j, regs, s), imgs = s ? sceneImgs(flow, s) : [];
         const note = opt.note != null ? opt.note : unbom(await fsp.readFile(pj(j.项目, ...j.rel), 'utf8'));   // 地图点名哪几行：稿里挂了的，加上批注说到的；旧格式稿也只给路径（11-18 晚）
-        const pm = await pePart(j, { voice: /@音频\d|音色/.test(vpText + note) || regs.some(r => /^@音频\d+$/.test(r.ref)), bm: vids.length > 0 || /白模/.test(note), frame: (frames.length > 0 || /关键帧|首帧|尾帧/.test(note)) && !(BmKey && BmKey.isBmk(vpText)) });
+        const pm = await pePart(j, { voice: /@音频\d|音色/.test(vpText + note) || regs.some(r => /^@音频\d+$/.test(r.ref)), bm: vids.length > 0 || /白模/.test(note), frame: (frames.length > 0 || /关键帧|首帧|尾帧/.test(note)) && !(BmKey && BmKey.isBmk(vpText)) }, s);
         return [...(opt.head || ['# 任务：按批注改视频提示词', '', '今天 ' + today() + '。下面是一份 Seedance 视频提示词的原文，和人写的批注。请照批注改。']),
           '', '## 要求', '1. 只改批注说到的地方，别的一个字都不动。批注里的「原文」照抄了要改的那一行；「原文（第N处）」指全文第 N 处一样的文字；「整体」是对整份的意见。',
           '2. 批注要是把原文抄下来改过的，就是要这一行改成批注里写的样子，照抄批注，不要再润色；批注里那句话末尾没打标点的，沿用原句末尾的标点。',
@@ -1612,7 +1619,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
           '', pm.text,
           '', '## 原文（文件：' + j.名 + '）', vpText, ...await Styles.fixPart(j, vpText), await bmPart(j, vids),
           framePart(frames, '关键帧那几句的编号和先后、每一镜开头的秒数和参考哪张，批注没说到的不动。', vpText, s, shotsOf(s, j.名)), await lookPart(j.项目, null, s, '改', '全片的光影总基调（批注说到画面味道时照它改）'), '', '## 能挂的图（这一场的）', imgs.map(x => x.行).join('\n') || '（没有）', '', '## 批注', note,
-          (await exists(sp)) ? '\n## 这一段的剧本（对照用）\n' + await docText(sp) : '', '', PE_FORMAT, '', PE_DRAMA, ...Tai.partFor(vpText), TAIL].join('\n');
+          (await exists(sp)) ? '\n## 这一段的剧本（对照用）\n' + await docText(sp) : '', castText(flow, s), '', PE_FORMAT, Speech.part(j, flow, Tai.kindOf(vpText), '改稿'), '', PE_DRAMA, ...Tai.partFor(vpText), TAIL].join('\n');
       },
       async apply(j, text, opt = {}) {   // opt.must：一定要改出新东西（照审片批注另存，review-fork.js）：没改就说这一句，不另存
         const alt = Styles.takeBlocks(text, ['另一种']);   // 另一种写法跟着改的几镜（shot-styles.js）：先掐出来，别混进 JSON、素材登记
@@ -1644,9 +1651,11 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
         if (miss.length) throw fail('有 ' + miss.length + ' 处在稿子里没找到原话（「' + miss[0] + '…」），这回没改。稿子可能刚改过，再交一次');
         const out = (bom ? BOMCH : '') + lines.filter(l => l !== null).join(eol), add = await newRefs(j, raw, out, reg);   // 新挂的图登记不全就不改（11-18）
         const notep = j.rel ? pj(j.项目, ...j.rel) : '';
-        dutyOk(out, raw, notep && await exists(notep) ? unbom(await fsp.readFile(notep, 'utf8')) : '');   // 这一回新补进素材句的戏不收（11-26）：打回去放进该在的那一块
+        dutyOk(j, out, raw, notep && await exists(notep) ? unbom(await fsp.readFile(notep, 'utf8')) : '');   // 这一回新补进素材句的戏不收（11-26）：打回去放进该在的那一块
         Styles.lenOk(out, raw);   // 这一回新写的机位、构图超字数的打回去（12-05），原来就有的不算
         if (Tai.kindOf(raw)) Tai.mustOk(out, raw);   // 台词写法（11-30）：改坏了格式的打回去，原来就有的毛病不算
+        Speech.mustOk(j, out, raw);
+        if (j.另一种 && alt.got.另一种) Speech.mustOk(j, '【事件脚本】\n' + alt.got.另一种, raw, { skipVoice: true });
         const f = await filmedOf(j), was = f && f.出过片 ? j.名 : '';   // 出过片的（11-22 他定）：原稿不动，先另存成下一版，改的是新的这一版
         if ((was || opt.must) && sameText(out, raw)) throw fail(opt.must || '改出来和原稿一字不差：出过片的要改出新的一版，原样照抄不算（11-23 他定），这回没另存');
         if (was) {
@@ -1676,7 +1685,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   const plainText = t => unbom(String(t)).split(/\r\n|\n|\r/).map(l => l.trimEnd()).join('\n').trim();
   const sameText = (a, b) => plainText(a) === plainText(b);
   /* ---------- 分镜两种写法（11-20 他定；11-21 分区为主、合并备选）：另写一种，写提示词、按批注改提示词、交给 AI 写完里的几处钩子。都在 shot-styles.js ---------- */
-  const Styles = require('./shot-styles.js')({ fsp, str, fail, segDir, unbom, today, TAIL, PromptDraft, exists, vpNeed, vpPath, vpLabel, withFileLocks, sideOf, writeFile, isPeText });
+  const Styles = require('./shot-styles.js')({ Speech, Taici, fsp, str, fail, segDir, unbom, today, TAIL, PromptDraft, exists, vpNeed, vpPath, vpLabel, withFileLocks, sideOf, writeFile, isPeText });
   const Tai = require('./taici.js')({ fsp, pj, fail, unbom, str, Secs, Taici });   // 台词写法接进写提示词、交给 AI 写完、按批注改、批注、秒数（11-30）
   Object.assign(KINDS, Styles.KINDS);
   /* ---------- 出过片的提示词（11-22 他定：「已经出片的提示词不能改，只能新增提示词」）：认法、另存都在 filmed.js ---------- */
@@ -1688,7 +1697,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   const Chat = require('./chat-edit.js')({ str, fail, exists, today, nameOk, RE_VP, vpPath, pj, segDir, filmed, edit: KINDS.按批注改提示词 });
   Object.assign(KINDS, Chat.KINDS);
   /* ---------- 交给 AI 写完（11-21 他定：没有「AI 铺底」，人写好事件脚本，剩下的 AI 一次写完；以前的直接铺底、整理分镜并进来了）。都在 pe-finish.js ---------- */
-  Object.assign(KINDS, require('./pe-finish.js')({ fsp, pj, str, fail, segDir, exists, unbom, oneLine, today, TAIL, PromptDraft, Secs, Taici, Tai, Voice, BmKey, isNarr,
+  Object.assign(KINDS, require('./pe-finish.js')({ Speech, fsp, pj, str, fail, segDir, exists, unbom, oneLine, today, TAIL, PromptDraft, Secs, Taici, Tai, Voice, BmKey, isNarr,
     readFlow, sceneOf, scriptPath, srcPath, isPF: PF.isPF, finalOk, isPeText, vpNeed, vpPath, vpLabel, regOf, vidsOf, framesOf, frameImgs, framePart, bmPart,
     geoPart, saveGeo, lookPart, lessonsOf, pePart, PE_FORMAT, PE_DRAMA, sceneImgs, txtsOf, TxtWord, voiceAssets, voiceRule, settingText, sceneText, docText, shotsOf,
     refsIn, withFileLocks, sideOf, writeFile, resha, putSecs, secsSay, Styles, noFilmed, dutyOk }).KINDS);

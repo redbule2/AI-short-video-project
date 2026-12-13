@@ -5,6 +5,28 @@ const { test } = require('node:test');
 const Core = require('../公用/核心.js');
 const PromptDraft = require('../公用/写稿状态.js');
 
+test('空白模板和手挂图的人物句相同，单列的五项音色只留给没挂图的说话人', () => {
+  const blank = Core.serializePrompt(Core.promptTemplate());
+  assert.ok(blank.includes(Core.pePersonLine('〔称谓〕', '@图片N')));
+  assert.match(blank, /〔称谓〕对应@图片N，〔年龄〕，〔一两处外貌〕，〔性格特点〕，〔开口才写嗓音〕。/);
+  assert.match(blank, /只有没挂人物图的说话人另起一行写「称谓的音色：年龄感，声线质感，语速，情绪底色，发声习惯」/);
+  const line = (script, rest) => Core.pePersonLine('爸爸', '@图片1', { script, timbre: '低沉微哑', ...rest });
+  const speech = '动作：爸爸回头。爸爸（压低声音，一口气，重读“我”，轻收）：{我来！}';
+  assert.equal(line(speech), '爸爸对应@图片1，〔年龄〕，〔一两处外貌〕，〔性格特点〕，嗓音低沉微哑。');
+  assert.match(line('01 爸爸：{我来！}', { timbre: '' }), /，嗓音〔声线质感〕。$/);
+  for (const script of ['爸爸回头。', '童爸爸：{我来！}', '唱词：\n01 爸爸：{我来！}']) assert.doesNotMatch(line(script), /嗓音/);
+  assert.doesNotMatch(line(speech, { seg: ['爸爸的音色：四十岁，低沉，语速慢，沉稳，咬字重。'] }), /嗓音/);
+  assert.equal(Core.pePersonLine('路人', '@图片2', { crowd: true }), '路人对应@图片2，〔共同衣着〕，长相各异。');
+  assert.deepEqual(Core.pePersonLine('爸爸', '@图片2', { refs: [line(speech)] }), ['爸爸的〔补充细节〕参考@图片2。', '@图片1、@图片2共同定义爸爸，成片里只有一人。']);
+});
+
+test('说法里点重音用的引号和括号不报错，原话单用引号仍报错', () => {
+  const issues = line => Core.lintPrompt(Core.parsePrompt('【生成目标】\n甲接话。\n【事件脚本】\n镜头1：' + line)).map(x => x.msg);
+  assert.ok(!issues('甲（声音放轻，一口气说完，重读“我”，尾音上扬）：{我来？}').some(m => /圆括号|不用引号/.test(m)));
+  assert.ok(issues('甲问“我来？”').some(m => /不用引号/.test(m)));
+  assert.ok(issues('甲（往前走）').some(m => /圆括号/.test(m)));
+});
+
 test('splitLabel：标签 1–10 个字，只认汉字、字母、/、｜、·', () => {
   const cases = [
     ['风格 ： 写实', { label: '风格', value: ' 写实' }],
