@@ -241,22 +241,24 @@ test('「已出片 / 没出片」筛选和标签照「审片」能不能点同�
   assert.match(script.slice(script.indexOf('function oldRowOf('), script.indexOf('async function diffDlg(')), /ReviewPop\.tag\(made, false, ReviewPop\.finalOf\(s, e\)\)/, '前几版那一行也标');
 });
 
-test('历史记录里也能筛「已出片 / 没出片」（11-25）：数法照 HistView.made，列表照同一个筛子摆', () => {
-  const r = script.slice(script.indexOf('function render(')), fb = script.slice(script.indexOf('function filterBar('), script.indexOf('function render('));
-  assert.match(fb, /HistView\.made\(s\)/);
-  assert.match(fb, /出片时用的是这一版就算/);
-  assert.match(r, /HistView\.promptView\(s, hc, pf, /);
-  assert.match(r, /filterBar\(s, rows, st, pf, hc\)/);   // 11-26 起一版一行：数的是摆出来的几行；11-28 起带着各行算哪一栏
+test('历史记录只列有样片的版本，不再出现「没出片」筛选，数量和列表共用同一份记录', () => {
+  const ctx = filterPage(true), hc = { items: [{ name: '1.txt' }, { name: '2.txt' }] };
+  ctx.HistView.count = c => c.items.length;
+  ctx.HistView.chip = n => '历史记录 ' + n;
+  const bar = ctx.filterBar({}, [{}, {}], new Map(), '没出片', hc);
+  assert.equal(textOf(bar), '历史记录 2');
+  assert.equal(bar.children.some(x => x.tag === 'chips'), false);
+  assert.match(script, /HistView\.promptView\(s, hc\)/);
 });
 
 /* 11-28 他定：定稿的单独一栏「已定稿」，不出现在「已出片」里；定稿的那一版删不了 */
 const filterCode = script.slice(script.indexOf('/* ---------- 筛选'), script.indexOf('function render('));
-function filterPage(histOn = false, hm = null) {
+function filterPage(histOn = false) {
   const ctx = {
     h: (tag, attrs, ...children) => ({ tag, attrs: attrs || {}, children: children.flat(Infinity).filter(x => x != null) }),
     window: { addEventListener() {}, UI: { chips: (opts, v) => ({ tag: 'chips', attrs: {}, opts, v, children: [] }), pinUnder() {} } },
     localStorage: { getItem: () => '' }, store() {}, rerender() {}, setTimeout() {}, document: { getElementById: () => null },
-    HistView: { on: histOn, made: () => hm, chip: () => null, count: () => 0 },
+    HistView: { on: histOn, chip: () => null, count: () => 0 },
     ReviewPop: { finalHere: (s, e, made) => (e.fin && made.some(x => x.vid === e.fin) ? e.fin : '') },
   };
   vm.createContext(ctx);
@@ -276,12 +278,8 @@ test('筛选「全部 / 已定稿 / 已出片 / 没出片」：定稿的那一�
   assert.match(textOf(bar.children.find(x => x.attrs && /已定稿：审片里点了「定稿」/.test(x.attrs.title || ''))), /成片、历史记录里有这一版的样片就算/);
   const none = filterPage().filterBar(s, rows.slice(2), new Map([['4-5_改2.txt', '已出片'], ['5.txt', '没出片']]), '全部', null).children.find(x => x.tag === 'chips');
   assert.deepEqual(JSON.parse(JSON.stringify(none.opts))[1], ['已定稿', '已定稿 0'], '没有定稿的也摆、写 0');
-  const hc = { items: [{ name: 'a__1.txt' }, { name: 'b__1.txt' }] }, h = filterPage(true, new Map([['a__1.txt', [{ vid: 'a.mp4' }]]]));
-  const hist = h.filterBar(s, rows, st, '全部', hc).children.find(x => x.tag === 'chips');
-  assert.deepEqual(JSON.parse(JSON.stringify(hist.opts)), [['全部', '全部 2'], ['已出片', '已出片 1'], ['没出片', '没出片 1']], '历史记录里没有「已定稿」那一栏');
   const r = script.slice(script.indexOf('function render('));
   assert.match(r, /rows\.filter\(e => st\.get\(e\.name\) === pf\)/);
-  assert.match(r, /HistView\.on && pf0 === '已定稿' \? '全部' : pf0/, '看历史记录时选着「已定稿」：照全部摆');
   assert.match(r, /这一段还没有定稿的提示词/);
 });
 
@@ -387,4 +385,65 @@ test('写法标签（11-30 他要）：那一行摆这一版是哪种写法；�
   assert.match(got[0].attrs.style, /--zhu/);
   context.X.way = new Map();
   assert.equal(chips(context.rowOf(scene, entry, [])).length, 0, '读不了字的不摆');
+});
+
+/* 删除只看实际样片。任务书、估计的归属和以前带时间删走的片都不算。 */
+async function delRun({ made = [], here = [], hist = [], ents = ['1-5.txt', '1-5_写稿.json', '1-5_批注.md'], svc = null } = {}) {
+  const Core = require('../公用/核心.js'), Hist = require('../公用/历史记录.js');
+  const at0 = script.indexOf('async function removePrompt('), code = script.slice(at0, script.indexOf('}' + String.fromCharCode(10) + '/* ---------- 写稿页里加减镜头', at0) + 1);
+  const log = { posts: [], moves: [], toast: [], drops: 0 };
+  const s = { 段: '1', 选定: { '1-5.txt': '1-5.mp4' }, 沿用: {} }, e = { name: '1-5.txt', key: '1-5.txt', label: '镜头1-5', vers: ['1-5.txt'] };
+  const ctx = {
+    taskOf: Core.vpTask, segName: x => '第' + x + '段', AI: { jobs: [] }, jobLive: () => true, promptsOf: () => [{ name: '1-5.txt' }],
+    ReviewPop: { madeOf: () => made, finalHere: () => '' }, toast: (t, k) => log.toast.push([t, k || '']),
+    lister: () => async dir => (dir.startsWith('提示词') ? ents : dir.startsWith('历史记录') ? hist : here).map(name => ({ name, kind: 'file' })),
+    Hist, HistView: { drop() { log.drops++; } }, ClipOf: { ...require('../公用/样片归属.js'), scene: () => ({ made: () => made.map(x => x.vid) }) }, VIDEO_RE: Core.RE_CLIP,
+    own: (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k), vpNo: () => 0, vpLabel: n => n,
+    dialog: async () => true, dlgShell: () => null, h: () => null, flush: async () => {}, F: { name: '试', err: '' }, stampNow: () => '20261208-120000',
+    at: p => p.join('/'), FS: { move: async (a, b) => { log.moves.push([a, b]); }, write: async () => {} }, LINK: { url: p => '/api/fs/' + p },
+    fetch: async (url, opts) => { log.posts.push([url, JSON.parse(opts.body)]); return svc; },
+    touch() {}, hasFile: async () => false, readJson: async () => ({}), C: { encodeText: t => t }, X: { open: new Set() },
+    loadSides: async () => {}, loadExtra: async () => {}, rerender() {},
+  };
+  vm.createContext(ctx);
+  vm.runInContext(script.match(/const FIN_KEEP = [^\n]*/)[0] + String.fromCharCode(10) + code, ctx, { filename: page });
+  await ctx.removePrompt(s, e);
+  return { log, s };
+}
+const sent = names => ({ ok: true, status: 200, json: async () => ({ 送走: names, 没送走: [] }) });
+
+test('删没出过片的（12-08）：连写稿资料、批注一起送回收站，不进历史记录；选定那些照旧去掉', async () => {
+  const { log, s } = await delRun({ svc: sent(['1-5.txt', '1-5_写稿.json', '1-5_批注.md']) });
+  assert.deepEqual(log.posts, [['/api/fs/试/提示词/第1段?recycle', { names: ['1-5.txt', '1-5_写稿.json', '1-5_批注.md'] }]]);
+  assert.deepEqual(log.moves, []);
+  assert.deepEqual(log.toast.at(-1), ['删了，在回收站里（没出过片，不进历史记录）', '']);
+  assert.equal('1-5.txt' in s.选定, false);
+  const part = await delRun({ svc: sent(['1-5.txt', '1-5_批注.md']) });
+  assert.deepEqual(part.log.toast.at(-1), ['删了，可这几样没送走：写稿资料', 'err']);
+});
+
+test('删出过片的一版，样片和批注跟着归档。样片已在历史里也认', async () => {
+  const filmed = await delRun({ here: ['1-5.mp4', '1-5_批注.md', '1-5_改1.mp4'] });
+  assert.deepEqual(filmed.log.posts, []);
+  assert.equal(filmed.log.drops, 1, '收进去之后立即重读历史记录');
+  assert.deepEqual(filmed.log.moves[0], ['试/提示词/第1段/1-5.txt', '试/历史记录/提示词/第1段/1-5__20261208-120000.txt']);
+  assert.deepEqual(filmed.log.moves.slice(3), [
+    ['试/成片/第1段/1-5.mp4', '试/历史记录/成片/第1段/1-5__20261208-120000.mp4'],
+    ['试/成片/第1段/1-5_批注.md', '试/历史记录/成片/第1段/1-5__20261208-120000_批注.md']]);
+  const reviewed = await delRun({ hist: ['1-5_2.webm'] });
+  assert.deepEqual(reviewed.log.posts, []);
+  assert.equal(reviewed.log.moves.length, 3);
+});
+test('只有任务书、猜测、其他版本或带日期的旧片，删除送回收站。老服务不支持时原稿保留', async () => {
+  const Core = require('../公用/核心.js');
+  const ents = ['1-5.txt', Core.vpTask('1-5.txt')];
+  for (const mock of [{}, { here: ['1-5_改1.mp4', '别的片.mp4'], made: [{ vid: '别的片.mp4' }], hist: ['1-5__20261201-100000.mp4'] }]) {
+    const tasked = await delRun({ ...mock, ents, svc: sent(ents) });
+    assert.deepEqual(tasked.log.posts, [['/api/fs/试/提示词/第1段?recycle', { names: ents }]]);
+    assert.deepEqual(tasked.log.moves, []);
+    assert.equal(tasked.log.drops, 0);
+  }
+  const old = await delRun({ svc: { ok: false, status: 405, text: async () => '不支持' } });
+  assert.deepEqual(old.log.toast.at(-1), ['没删成：本机服务是老版本，还不会送回收站：重开本机服务再删', 'err']);
+  assert.deepEqual(old.log.moves, []); assert.equal(old.s.选定['1-5.txt'], '1-5.mp4');
 });

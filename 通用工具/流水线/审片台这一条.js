@@ -32,7 +32,7 @@ async function load() {
   let got;
   if (HIST) {
     const cur = D.prompts.map(p => p.name), rn = sc && sc.改名, mine = (await files('历史记录/提示词/' + SEGD)).filter(e => RE_VP.test(Hist.parse(e.name).orig));
-    const m = Hist.made({ olds: mine, curs: cur, here, hist: olds, now: o => window.Core.vpNow(rn, o, n => cur.includes(n)) }).old;
+    const m = Hist.made({ olds: mine, curs: cur, here, hist: olds, rn }).old;
     ONE.fam = { key: HIST.orig, name: HIST.orig, vers: [HIST.orig] };
     got = (m.get(HIST.name) || []).map(x => ({ vid: x.vid, ver: '', old: x.old }));
   } else {

@@ -148,40 +148,18 @@ test('回滚失败明确报错，不假成功也不删可恢复内容', async ()
   io.hook = async (op, from, to) => { if (op !== 'rename') return; if (to === TARGET && ++textRenames > 1) throw new Error('模拟无法回滚'); if (to === SIDE) throw new Error('模拟侧写失败'); };
   await assert.rejects(store(io).save(TARGET, body()), /无法自动恢复/); assert.equal(io.text(TARGET), '新文'); assert.equal(io.side().分镜稿, '原文'); io.noTemps();
 });
-test('保存前归档两份原文件，重复归档不覆盖', async () => {
-  const io = new MemoryFS(), oldSide = io.text(SIDE), s = store(io);
-  await s.save(TARGET, body({ archive: true }));
-  await s.save(TARGET, body({ baseText: '新文', text: '再改', baseEditor: pickEditor(io.side()), archive: true }));
-  const hist = [...io.files].filter(([p]) => p.includes(path.sep + '历史记录' + path.sep));
-  assert.equal(hist.length, 4); assert.ok(hist.some(([, v]) => v.buf.toString() === '原文')); assert.ok(hist.some(([, v]) => v.buf.toString() === oldSide)); io.noTemps();
+const histOf = io => [...io.files].filter(([p]) => p.includes(path.sep + '历史记录' + path.sep));
+test('不留历史记录（12-08 他定：没出片之前不存）：带不带 archive 都直接盖，回的结果里没有 archived', async () => {
+  for (const over of [{}, { archive: true }, { archive: true, archiveOnlyChanged: true }]) {
+    const io = new MemoryFS(), s = store(io);
+    const r = await s.save(TARGET, body(over));
+    await s.save(TARGET, body({ ...over, baseText: '新文', text: '再改', baseEditor: pickEditor(io.side()) }));
+    assert.equal(io.text(TARGET), '再改'); assert.equal(histOf(io).length, 0); assert.equal('archived' in r, false); io.noTemps();
+  }
 });
-test('无内容变化不生成历史版本', async () => {
+test('无内容变化不写', async () => {
   const io = new MemoryFS(), before = io.snapshot();
   await store(io).save(TARGET, body({ text: '原文', sidePatch: base, archive: true })); io.unchanged(before);
-});
-const histOf = io => [...io.files].filter(([p]) => p.includes(path.sep + '历史记录' + path.sep));
-test('留底（11-30）：字、挂图都没变，只是写稿资料变了，不留底、回 archived:false；没刷新的老页面（不带 archiveOnlyChanged）照旧留', async () => {
-  const only = { text: '原文', sidePatch: { ...base, 镜头信息: [{ id: 's1', no: '01', 作用: '新作用' }] }, archive: true };
-  const io = new MemoryFS();
-  const r = await store(io).save(TARGET, body({ ...only, archiveOnlyChanged: true }));
-  assert.equal(r.archived, false); assert.equal(histOf(io).length, 0);
-  assert.equal(io.side().镜头信息[0].作用, '新作用'); assert.equal(io.text(TARGET), '原文'); io.noTemps();
-  const old = new MemoryFS();
-  assert.equal((await store(old).save(TARGET, body(only))).archived, true); assert.equal(histOf(old).length, 2);
-});
-test('留底（11-30）：换了挂图、改了字都留底，回 archived:true；没要留底的回 false', async () => {
-  const io = new MemoryFS();
-  const r = await store(io).save(TARGET, body({ text: '原文', sidePatch: { ...base, 挂图: { '@图片1': '资产/场景/x.png' } }, archive: true, archiveOnlyChanged: true }));
-  assert.equal(r.archived, true); assert.equal(histOf(io).length, 2); assert.ok(histOf(io).some(([, v]) => v.buf.toString() === '原文'));
-  const io2 = new MemoryFS();
-  assert.equal((await store(io2).save(TARGET, body({ archive: true, archiveOnlyChanged: true }))).archived, true); assert.equal(histOf(io2).length, 2);
-  const io3 = new MemoryFS();
-  assert.equal((await store(io3).save(TARGET, body())).archived, false); assert.equal(histOf(io3).length, 0);
-});
-test('留底（11-30）：原来是空的，改了字不留空白的一版，算留过了', async () => {
-  const io = new MemoryFS('');
-  const r = await store(io).save(TARGET, body({ baseText: '', archive: true, archiveOnlyChanged: true }));
-  assert.equal(r.archived, true); assert.equal(io.text(TARGET), '新文'); assert.equal(histOf(io).length, 0); io.noTemps();
 });
 test('坏 JSON 停止保存，不吞错误和重置侧写', async () => {
   const io = new MemoryFS(); io.put(SIDE, '{broken'); const before = io.snapshot();
@@ -200,12 +178,12 @@ test('普通写入与草稿保存共享同一个路径锁', async () => {
   const result = await saving; assert.deepEqual(result.side.关键词, { 1: ['排队更新'] }); io.noTemps();
 });
 
-function routeFor(io, frozen = async () => '', twin = async () => '') {   // frozen：出过片的稿给拦下的话（11-22，filmed.js），默认都没出过片；twin：另存出来的一版改回和出过片的上一版一样（11-23 晚），默认都不一样
+function routeFor(io, frozen = async () => '', twin = async () => '', sent = [], checkArchive = async () => {}) {   // sent：送回收站的记在这里（12-08，recycle.js 换成假的：从内存里删掉）   // frozen：出过片的稿给拦下的话（11-22，filmed.js），默认都没出过片；twin：另存出来的一版改回和出过片的上一版一样（11-23 晚），默认都不一样
   const serverPath = path.join(ROOT, '.agents', 'skills', 'annotate-live', 'server.js');
   const src = fs.readFileSync(serverPath, 'utf8').split('const [cmd, arg] = process.argv.slice(2);')[0] + '\nmodule.exports = handle;';
   const context = { module: { exports: {} }, Buffer, URL, JSON, console: { log() {}, error() {} }, __dirname: path.dirname(serverPath),
     process: { env: { ANTOU_ROOT: ROOT, ANTOU_PORT: '18761' } },
-    require: name => name === 'fs' ? { promises: io } : name === './jobs.js' || name === './pc-files.js' || name === './prompt-lib.js' || name === './pair-keeper.js' || name === './naming-patrol.js' ? () => ({}) : name === './filmed.js' ? () => ({ frozen, twin }) : name === './draft-store.js' ? opts => makeStore({ ...opts, io }) : require(name) };
+    require: name => name === 'fs' ? { promises: io } : name === './jobs.js' || name === './pc-files.js' || name === './prompt-lib.js' || name === './pair-keeper.js' || name === './naming-patrol.js' ? () => ({}) : name === './filmed.js' ? () => ({ frozen, twin, checkArchive }) : name === './recycle.js' ? { send: async list => { for (const p of list) { sent.push(p); await io.unlink(p); } return { 送走: list, 没送走: [] }; } } : name === './draft-store.js' ? opts => makeStore({ ...opts, io }) : require(name) };
   vm.runInNewContext(src, context, { filename: serverPath });
   return async (url, payload, headers = {}, method = 'POST') => {
     const req = Readable.from([Buffer.from(typeof payload === 'string' ? payload : JSON.stringify(payload))]);
@@ -232,6 +210,22 @@ test('HTTP 条件创建：已有文件 412，缺失文件原样写入，均无�
   assert.equal(io.text(path.join(path.dirname(TARGET), '段落2_视频提示词.txt')), '新建\r\n');
   assert.equal([...io.files.keys()].some(p => p.endsWith('.antou-tmp')), false);
 });
+test('HTTP 通用 PUT 和移动都先核对能否进历史记录，拒绝时原稿不动，出片后能移动', async () => {
+  const io = new MemoryFS(), before = io.snapshot(), seen = [];
+  const rel = '项目/测试/历史记录/提示词/第1段/视频提示词__20261212-190527.txt', dest = path.join(ROOT, rel);
+  const move = API + '?move=' + encodeURIComponent(rel);
+  let filmed = false;
+  const call = routeFor(io, undefined, undefined, [], async (to, from) => {
+    seen.push([to, from]);
+    if (!filmed) throw Object.assign(new Error('没出过片'), { status: 409 });
+  });
+  assert.equal((await call('/api/fs/' + encodeURI(rel), '原文', {}, 'PUT')).status, 409);
+  assert.equal((await call(move, '')).status, 409);
+  assert.deepEqual(seen, [[dest, undefined], [dest, TARGET]]); io.unchanged(before);
+  filmed = true;
+  assert.equal((await call(move, '')).status, 200);
+  assert.equal(io.text(TARGET), undefined); assert.equal(io.text(dest), '原文');
+});
 test('HTTP 出过片的稿（11-22）：PUT 改了字回 423、字一样照存，DELETE 回 423，草稿保存改字回 423；文件都不动', async () => {
   const io = new MemoryFS(), call = routeFor(io, async abs => abs === TARGET ? '这一版出过片，原稿不能改' : ''), before = io.snapshot();
   const put = await call(API, '改了', {}, 'PUT');
@@ -241,6 +235,19 @@ test('HTTP 出过片的稿（11-22）：PUT 改了字回 423、字一样照存�
   io.unchanged(before);
   assert.equal((await call(API, '原文', {}, 'PUT')).status, 200);   // 字一样：照存
   assert.equal(io.text(TARGET), '原文');
+});
+test('HTTP 送回收站（12-08）：没出过片的连跟着的几样一起送；出过片的回 423、名字带斜杠回 400、不在了回 404，都不送', async () => {
+  const DIR = API.slice(0, API.lastIndexOf('/')), names = ['视频提示词.txt', '视频提示词_写稿.json'];
+  const io = new MemoryFS(), sent = [], call = routeFor(io, async abs => abs === TARGET ? '这一版出过片，原稿不能改' : '', undefined, sent), before = io.snapshot();
+  assert.equal((await call(DIR + '?recycle', { names })).status, 423);
+  assert.equal((await call(DIR + '?recycle', { names: ['../x.txt'] })).status, 400);
+  assert.equal((await call(DIR + '?recycle', { names: [] })).status, 400);
+  assert.equal((await call(DIR + '?recycle', { names: ['没有.txt'] })).status, 404);
+  assert.deepEqual(sent, []); io.unchanged(before);
+  const io2 = new MemoryFS(), sent2 = [], call2 = routeFor(io2, undefined, undefined, sent2);
+  const r = await call2(DIR + '?recycle', { names });
+  assert.equal(r.status, 200); assert.deepEqual(JSON.parse(r.body), { 送走: names, 没送走: [] });
+  assert.deepEqual(sent2, [TARGET, SIDE]); assert.equal(io2.text(TARGET), undefined); assert.equal(io2.text(SIDE), undefined);
 });
 test('HTTP 另存出来的一版（11-23 晚）：PUT、草稿保存改回和出过片的上一版一样回 422，文件不动；字没变的 PUT 照存', async () => {
   const SAME = '提示词和素材都和出过片的「视频提示词」一样：一处没改的不存成新的一版';

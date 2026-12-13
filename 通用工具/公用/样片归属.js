@@ -66,8 +66,9 @@ function kinCarries(vid, name) {
   if (t) { if (!t[1]) return false; r = t[1]; }   // 1-5_改1_2 是再出的第 2 条（clipTake 认）；它后来做的看后面那一截
   return !!r && !STEM_NOT_KIN.test(r);
 }
-/* 这一版（name）自己出的样片，只认名字（1-5_改1.mp4、1-5_改1_2.mp4、老名字里的记号，改名以前的名字也认）。删这一版时跟着走的就是它们 */
-const ownOf = (e, name, vids) => vids.filter(v => Core.RE_CLIP.test(v) && namesOf(e, name).some(m => carries(v, m)));
+/* 归档只认这一版的样片，原片已经挪走时也认后期补片。不能靠「这一段只有一条提示词」猜。 */
+const matches = (vid, name) => Core.RE_CLIP.test(vid) && (carries(vid, name) || kinCarries(vid, name));
+const ownOf = (e, name, vids) => vids.filter(v => namesOf(e, name).some(m => matches(v, m)));
 /* 一条提示词（e，几版）出过的样片：审片弹窗只摆这些。vids：成片里的名字（照 promptOf、verOf 认，和「已出片」一样）；
    olds：历史记录/成片 里的名字（只认名字：审完收进去的名字不改；带「__时间」的是删掉的那一版的，认不上）。片子后来做的（后期补的）也算它那一版的。
    给 [{ vid, ver, old }]：ver 是哪一版出的（认不出给 ''）；成片里的在前，新的一版在前 */
@@ -84,7 +85,7 @@ function ofPrompt(e, list, sel, vids, olds, recOf) {
 }
 /* 删一版提示词时，它出的样片跟着进 历史记录/成片/第N段，和提示词用同一个时间：给 [[原名, 新名]]。
    片子叫 原名__时间.mp4（和删掉的 原名__时间.txt 对得上，以后写回同一个名字也不会算出过片）；跟着它的照它的新名字起（1-5__时间_批注.md、1-5__时间_批注截图），审片台认得回来。
-   vids：这一版自己出的（ownOf）；names：成片/第N段 里的名字（文件、文件夹）；片子后来做的跟着走 */
+   vids：这一版出的（ownOf）；names：成片/第N段 里的名字（文件、文件夹）；片子后来做的跟着走 */
 function retireAs(vids, names, stamp) {
   const all = [...names], vs = [];
   for (const v of vids) for (const x of [v, ...kinOf(v, all).filter(n => Core.RE_CLIP.test(n))]) if (!vs.includes(x)) vs.push(x);
@@ -107,7 +108,7 @@ function scene(s) {
     of: (e, list, olds) => ofPrompt(e, list, sel, c.vids, olds, rec),   // 审片弹窗摆的（olds：历史记录/成片 里的名字）
   };
 }
-const ClipOf = Object.freeze({ carries, namesOf, promptOf, byName, verOf, madeOf, noOf, scene, kinOf, ownKin, kinCarries, ownOf, ofPrompt, retireAs });
+const ClipOf = Object.freeze({ carries, namesOf, promptOf, byName, verOf, madeOf, noOf, scene, kinOf, ownKin, kinCarries, matches, ownOf, ofPrompt, retireAs });
 if (typeof module !== 'undefined' && module.exports) module.exports = ClipOf;
 G.ClipOf = ClipOf;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -2,7 +2,7 @@
    你只写事件脚本（新稿在自由模式写一大段；分镜模式一镜一镜写的也行），点它：AI 照定稿的剧本和这一段的资产，
    把你写的拆成一镜一镜、扩写（分区写法放进提示词，合并的另存一份备选；已经一镜一镜的，镜头一个字不动），
    再写生成目标、素材、基础设定、主体与关系、保持一致和「声音包括」那一行。写过的几块 AI 先判断要不要改，对得上一个字不动；
-   原来那一版先进历史记录（本机服务「写完提示词」，.agents/skills/annotate-live/pe-finish.js）。以前的「AI 铺底」「AI 整理成分镜」并进来了。
+   原来那一版直接盖掉、不留历史记录（12-08 他定没出片之前不存；本机服务「写完提示词」，.agents/skills/annotate-live/pe-finish.js）。以前的「AI 铺底」「AI 整理成分镜」并进来了。
    交给 AI 照 11-15 的规矩一律复制：点了就把要交代的话备好，贴进你自己开的对话；它写好，这里整页换上。
    AI 写的时候这一页锁着（改了也写不进去）：进度和「停掉」在左下角，要改先停掉。
    写稿页过了 1500 行，新功能放这里；用的是写稿页的东西（DOC、SIDE、save、poll、tellAI……），只在点按钮、任务走完时用，载入时不碰。写稿页里调的是 window.Finish 的几样 */
@@ -63,7 +63,7 @@
     if (SVC == null) { try { SVC = (await (await fetch('/api/ping', { headers: HDR })).json()).v || 0; } catch (e) { SVC = 0; } }
     if (SVC < 20) return toast('本机服务是老版本，没有「交给 AI 写完」：重开本机服务再试');
     const had = (DOC.shots || []).filter(s => s.lines && s.lines.length).length;   // 分镜模式里已经有的镜头：这回重新拆，会换掉
-    if ((MODE === '自由' || loose(d)) && had && !confirm('AI 照你写的这一段重新拆镜头，换掉分镜模式里现在的 ' + had + ' 镜（原来那一版先进历史记录）。')) return;
+    if ((MODE === '自由' || loose(d)) && had && !confirm('AI 照你写的这一段重新拆镜头，换掉分镜模式里现在的 ' + had + ' 镜（没出片的稿不留历史记录，换掉就没了）。')) return;
     try {
       clearTimeout(ST); if (!await save()) return toast('稿子还没存上，先存好再交给 AI');
       const r = await tellAI('写完提示词 ' + OPENPATH);

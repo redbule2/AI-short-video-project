@@ -3,7 +3,7 @@
    合并＝一镜一段；分区＝「镜头N：」下面一栏一行、几个小节（栏名照 公用/写稿状态.js 的 Zoned）。
    ① 分区的镜头一栏一个小框：小节能加、删、挪；整段分区的字贴进来自动分到各栏；存进提示词还是一栏一行。
    ② 一条提示词的分镜两种都留着，整条一起挑（拨「合并｜分区」）：提示词里放挑中的那种、拿去出片；另一种存在写稿资料「镜头信息」里
-      （另一种、另一种据）。改了挑中那种，另一种标「旧了」，点「照X重写Y」AI 才重写（本机服务「另写一种」）。换一种时，原来那一版先进历史记录。
+      （另一种、另一种据）。改了挑中那种，另一种标「旧了」，点「照X重写Y」AI 才重写（本机服务「另写一种」）。换一种时，原来那种换进「另一种」，换得回来（不留历史记录：12-08 他定没出片之前不存）。
    ③ 拆镜头：人写的一大段（自由模式写的），点「交给 AI 写完」时 AI 拆成一镜一镜、扩写，两种一起写（公用/写稿写完.js，本机服务「写完提示词」）。
    11-21 他定分区为主、合并备选：新稿一律先用分区；拨成合并的记进「镜头写法」，这一条以后照合并。老稿没记，照镜头写成的样子认。
    11-27 白模那种稿每一镜开头写几秒到几秒、参考哪张（「镜头1：0-2秒。」）：各栏上面摆一个「秒数」框，存回去还接在「镜头N：」后面。
@@ -211,10 +211,10 @@
     }
     DOC = collect();
     for (const s of DOC.shots) if (s.lines.length && s.alt) { const was = s.lines; s.lines = s.alt; s.alt = was; s.altKey = Z().key(s.lines); }
-    S.style = to; S.picked = true; SIDE.镜头写法 = to; ARCHIVED = false;   // 换之前的那一版照例先留一份进历史记录（存盘时归档）
+    S.style = to; S.picked = true; SIDE.镜头写法 = to;
     refreshShotList(); paint();
     clearTimeout(ST);
-    if (await save()) toast('换成' + to + '了：拿去出片的是' + to + '这种，原来那一版进了历史记录');
+    if (await save()) toast('换成' + to + '了：拿去出片的是' + to + '这种，原来那种留在「另一种」里，换得回来');
   }
   /* 照挑中的那种，把另一种还没有、旧了的几镜交给 AI 写 */
   async function rewrite() {
@@ -299,7 +299,7 @@
     }
     const n = needs(), to = other(S.style);
     const seg = h('span', { class: 'zseg', role: 'tablist', 'aria-label': '分镜写法' }, ...STYLES.map(s => h('button', { type: 'button', tabindex: '-1', role: 'tab', class: s === S.style ? 'on' : '', 'aria-selected': String(s === S.style),
-      title: s === S.style ? '提示词里放的是这种，拿去出片' : '整条换成' + s + '写法（另一种都写好了才换；原来那一版先进历史记录）', disabled: off || null, onclick: () => switchTo(s) }, s)));
+      title: s === S.style ? '提示词里放的是这种，拿去出片' : '整条换成' + s + '写法（另一种都写好了才换；原来那种留着，换得回来）', disabled: off || null, onclick: () => switchTo(s) }, s)));
     const kids = [seg, h('span', { class: 'zhint' }, '拿去出片的是 ', h('b', null, S.style), ' 这种')];
     if (n.had.length) kids.push(chip('对照着看', () => { S.compare = !S.compare; try { localStorage.setItem(CMP_KEY, S.compare ? '1' : '0'); } catch (e) { /* 记不住就算了 */ } S.sig = ''; paint(); }, S.compare ? 'on' : '', '两种并排摆：左边是另一种（只看），右边是拿去出片的'));
     if (writing) kids.push(h('span', { class: 'zhint' }, h('i', { class: 'wt-ring' }), 'AI 在写' + to + '的'));

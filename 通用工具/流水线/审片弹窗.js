@@ -76,7 +76,7 @@ function open(s, e, list, want) {
   show(s, q, e.label, e);
 }
 /* 历史记录里的一版（11-25 他要的：历史记录里也看片）：it 是 HistView 列的那一版（{ file: 历史记录/提示词/第N段/原名__时间.txt, label, name }），
-   items：它出的样片 [{ vid, old, mtime }]（HistView.made）。审片台照网址的 hp 摆这一版的字、只摆这一版出的样片 */
+   items：它出的样片 [{ vid, old, mtime }]（HistView.prompts）。审片台照网址的 hp 摆这一版的字、只摆这一版出的样片 */
 function oldBtn(s, it, items) {
   const here = items.filter(x => !x.old).length, old = items.length - here, say = [here ? '成片里 ' + here + ' 条' : '', old ? '历史记录里 ' + old + ' 条' : ''].filter(Boolean).join('、');
   return h('button', { class: 'btn sm', type: 'button', disabled: !items.length,

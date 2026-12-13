@@ -55,6 +55,7 @@ function setup(sc, more = {}) {   // more：{ 路径: { text, mtime } }
       },
       async writeFile(p, data, opts) { if (opts && opts.flag === 'wx' && files.has(p)) throw Object.assign(new Error('EEXIST'), { code: 'EEXIST' }); put(p, data); },
       async rename(from, to) { if (!files.has(from)) throw enoent(); put(to, files.get(from)); files.delete(from); },
+      async unlink(p) { if (!files.delete(p)) throw enoent(); },   // 没出片那一版用过的批注删掉（12-08）
       async copyFile(from, to) { if (!files.has(from)) throw enoent(); put(to, files.get(from)); },
       async unlink(p) { files.delete(p); },
     },

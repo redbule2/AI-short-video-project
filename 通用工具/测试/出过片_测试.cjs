@@ -64,7 +64,7 @@ async function setup(t, { live = [] } = {}) {
   return { root, P, put, F, read: rel => fs.readFileSync(P(...rel.split('/')), 'utf8'), has: rel => fs.existsSync(P(...rel.split('/'))) };
 }
 
-test('哪一版出过片：成片、历史记录里有这一版出的样片（老名字、改名以前的也认），后期补、别的版出的不算', async t => {
+test('哪一版出过片：成片、历史记录里有这一版出的样片（老名字、改名以前的也认），有原片时不混入后期补和别的版', async t => {
   const { F } = await setup(t);
   const s = n => F.state('试', '1', n);
   assert.deepEqual(await s('11.txt'), { 名: '11.txt', 出过片: true, 片: ['11.mp4'], 历史: [], 在出: false, 下一版: '11_改1.txt', 最新: '11.txt', 不能另存: '', 批注: ['成片/第1段/11_批注.md', '提示词/第1段/11_批注.md'] });
@@ -90,17 +90,52 @@ test('一段里出过片的几版（GET /api/filmed）：没出过片的不列',
   await assert.rejects(F.handle({ method: 'GET' }, null, new URL('http://x/api/filmed?p=a/b&s=1'), { json() {} }), e => e.status === 400);
 });
 
-test('新建一条叫什么（GET /api/filmed?new=1）：没用过的照用；改名走的旧名字、还有样片认的、已经有文件的往下排 _改N', async t => {
+test('新建一条叫什么（GET /api/filmed?new=1）：没用过的照用；改名走的旧名字、还有样片认的往下排 _改N', async t => {
   const { F } = await setup(t);
   assert.deepEqual(await F.fresh('试', '1', '20.txt'), { 名: '20.txt', 用过: '' });
   const old = await F.fresh('试', '1', '9b-9d.txt');   // 改名成 9b-9e 了，9b-9d.mp4 还认这个名字（11-23 镜头11 就是这样被锁的）
   assert.equal(old.名, '9b-9d_改1.txt'); assert.match(old.用过, /改名成「9b-9e\.txt」/);
   const clip = await F.fresh('试', '1', '12_改1.txt');   // 文件删了，样片还在历史记录里
   assert.equal(clip.名, '12_改2.txt'); assert.match(clip.用过, /12_改1\.mp4/);
-  assert.equal((await F.fresh('试', '1', '7.txt')).名, '7_改1.txt');
   let out = null;
   await F.handle({ method: 'GET' }, null, new URL('http://x/api/filmed?p=' + encodeURIComponent('试') + '&s=1&n=' + encodeURIComponent('9b-9d.txt') + '&new=1'), { json: (res, o) => { out = o; } });
   assert.equal(out.名, '9b-9d_改1.txt');
+});
+
+test('新建同一条：有原稿或改稿还没出片就回那一版改，任务书和已删除旧稿的样片都不算', async t => {
+  const { F, put } = await setup(t);
+  await put('提示词/第1段/7_出片任务.txt', '任务书');
+  await put('历史记录/成片/第1段/7__20261212-190527.mp4', '旧片');
+  await put('提示词/第1段/11_改1.txt', '已出片后另存的稿');
+  await put('提示词/第1段/1-4_改1.txt', '原版已收走');
+  for (const [名, 原稿] of [['7.txt', '7.txt'], ['11.txt', '11_改1.txt'], ['11_改1.txt', '11_改1.txt'], ['1-4.txt', '1-4_改1.txt']]) {
+    const r = await F.fresh('试', '1', 名);
+    assert.equal(r.名, ''); assert.ok(r.用过.includes(原稿)); assert.match(r.用过, /原稿/);
+  }
+  await put('成片/第1段/11_改1.mp4', '片');
+  assert.equal((await F.fresh('试', '1', '11.txt')).名, '11_改2.txt');
+});
+
+test('进历史记录只认这一版的实际样片，原片改名、只剩后期补的也认', async t => {
+  const { F, P, put } = await setup(t, { live: [{ 事: '出片', 项目: '试', 段: '1', 名: '14_出片任务.txt' }] });
+  const archive = (n, src) => F.checkArchive(P('历史记录', '提示词', '第1段', n), src && P('提示词', '第1段', src));
+  await put('提示词/第1段/7_出片任务.txt', '任务书');
+  await put('成片/第1段/7_改1.mp4', '别的版');
+  await put('历史记录/成片/第1段/7__20261212-190527.mp4', '已删除的旧稿');
+  await put('历史记录/成片/第1段/7_后期补__20261212-190527.mp4', '已删除的旧稿');
+  await assert.rejects(archive('7__20261212-191111.txt', '7.txt'), /没出过片/);
+  await assert.rejects(archive('7.txt'), /没出过片/);
+  await assert.rejects(archive('14.txt'), /没出过片/);
+  await assert.rejects(archive('11__20261212-191111.txt', '7.txt'), /保留原项目/);
+  await archive('11__20261212-191111.txt', '11.txt');
+  await archive('8-9_改1.txt');
+  await archive('9b-9e__20261212-191111.txt');
+  await archive('初步剧本__20261212-191111.txt');
+  await F.checkArchive(P('提示词', '第1段', '1-4.txt'), P('提示词', '第1段', '7.txt'));
+  assert.equal((await F.state('试', '1', '7.txt')).出过片, false);
+  await put('历史记录/成片/第1段/7_2_后期补.mp4', '后期补');
+  assert.deepEqual((await F.state('试', '1', '7.txt')).历史, ['7_2_后期补.mp4']);
+  await archive('7__20261212-191111.txt', '7.txt');
 });
 
 test('正在出片的也算出过片：等出完才能另存', async t => {
@@ -228,6 +263,8 @@ test('存稿前问一声（frozen）：出过片的视频提示词给拦下的�
   assert.match(await F.frozen(P('提示词', '第1段', '11.txt')), /出过片（11\.mp4）.*另存成「11_改1\.txt」/);
   assert.match(await F.frozen(P('提示词', '第1段', '8-9_改1.txt')), /历史记录里/);
   assert.equal(await F.frozen(P('提示词', '第1段', '7.txt')), '');
+  assert.match(await F.frozen(P('提示词', '第1段', '7_改1.txt')), /7\.txt.*原稿直接改/);
+  assert.equal(await F.frozen(P('提示词', '第1段', '11_改1.txt')), '', '11.txt 有样片，允许另存');
   assert.equal(await F.frozen(P('提示词', '第1段', '11_写稿.json')), '');   // 不是视频提示词
   assert.equal(await F.frozen(P('提示词', '第1段', '20.txt')), '');   // 还没有这个文件：新建不拦
 });

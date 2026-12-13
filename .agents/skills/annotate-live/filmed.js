@@ -28,6 +28,7 @@ const { checkSide } = require('./draft-store.js');   // 页面能存的写稿资
 module.exports = function makeFilmed({ ROOT, TOOLS, live = () => [], withLocks = (paths, fn) => fn(), log = () => {} }) {
   const Core = require(path.join(TOOLS, '公用', '核心.js'));
   const ClipOf = require(path.join(TOOLS, '公用', '样片归属.js'));
+  const Hist = require(path.join(TOOLS, '公用', '历史记录.js'));
   const HOME = path.join(ROOT, '项目');
   const pj = (p, ...parts) => path.join(HOME, p, ...parts);
   const segDir = s => '第' + s + '段';
@@ -41,9 +42,14 @@ module.exports = function makeFilmed({ ROOT, TOOLS, live = () => [], withLocks =
   const vpOk = n => Core.nameOk(n) && Core.RE_VP.test(n);
   const REF_RE = /^@(图片|视频|音频)[0-9]+$/;
 
-  /* 总文件夹里的路径是不是 项目/项目名/提示词/第N段/ 里的视频提示词：是给 { p, s, n }，不是给 null */
-  function promptAt(abs) {
+  /* 在用的或历史记录里的视频提示词，给 { p, s, n }（历史记录里的去掉 __时间）。 */
+  function promptAt(abs, old = false) {
     const parts = path.relative(ROOT, path.resolve(abs)).split(path.sep);
+    if (old) {
+      if (parts.length !== 6 || parts[2] !== '历史记录') return null;
+      parts.splice(2, 1);
+      parts[4] = Hist.parse(parts[4]).orig;
+    }
     if (parts.length !== 5 || parts[0] !== '项目' || parts[2] !== '提示词' || !Core.nameOk(parts[1])) return null;
     const m = /^第([0-9]+(?:-[0-9]+)*)段$/.exec(parts[3]);
     return m && vpOk(parts[4]) ? { p: parts[1], s: m[1], n: parts[4] } : null;
@@ -72,9 +78,21 @@ module.exports = function makeFilmed({ ROOT, TOOLS, live = () => [], withLocks =
     const jobs = (live() || []).filter(j => j && j.项目 === p && String(j.段) === s);
     return { seg: s, files, clips, notes, rn, jobs };
   }
-  /* 这一版出的样片：现在的名字，加上改名以前叫过的 */
+  /* 带 __时间 的片只认当时删掉的旧稿。先看原片，原片不在了才看后期补的。 */
   const namesOf = (st, n) => [n, ...(st.rn ? Core.vpWas(st.rn, n, x => st.files.has(x)) : [])];
-  const clipsOf = (st, n) => { const ns = namesOf(st, n); return st.clips.filter(c => ns.some(m => ClipOf.carries(c.name, m))); };
+  function clipsOf(st, n) {
+    const ns = namesOf(st, n), hits = st.clips.filter(c => !Hist.parse(c.name).stamp && ns.some(m => ClipOf.matches(c.name, m)));
+    const direct = hits.filter(c => ns.some(m => ClipOf.carries(c.name, m)));
+    return direct.length ? direct : hits;
+  }
+  /* 通用写入、移动也必须有这一版的实际样片，只有任务书或正在排队都不算。 */
+  async function checkArchive(dest, from) {
+    const to = promptAt(dest, true);
+    if (!to) return;
+    const src = from && promptAt(from);
+    if (src && (src.p !== to.p || src.s !== to.s || src.n !== to.n)) throw err(409, '提示词进历史记录时要保留原项目、段和原名');
+    if (!clipsOf(await segState(to.p, to.s), to.n).length) throw err(409, '「' + to.n + '」没出过片，直接改原稿，不能放进历史记录');
+  }
   const filming = (st, n) => st.jobs.some(j => (j.事 === '出片任务书' && j.名 === n) || (j.事 === '出片' && Core.taskVp(str(j.名)) === n));
   const famOf = (st, n) => { const b = Core.vpBase(n); return [...st.files].filter(x => vpOk(x) && Core.vpBase(x) === b).sort((a, c) => Core.vpVer(a) - Core.vpVer(c)); };
   /* 这一条里比 n 早的最近一版：另存出来的一版，上一版就是它出自的那一版 */
@@ -95,9 +113,14 @@ module.exports = function makeFilmed({ ROOT, TOOLS, live = () => [], withLocks =
       : own(st.rn, c) ? '以前的「' + c + '」改名成「' + st.rn[c] + '」了'
       : clips.length ? '它以前出的样片还在：' + clips.map(x => x.name).join('、') : '';
   }
-  /* 新建一条叫什么（11-23 他问镜头11「没有出片，为什么无法编辑」：新稿用了改名走的旧名字，旧样片 11.mp4 就算到新稿头上）：
-     名字没用过就用它；用过的接着往下排 _改N，让开的和另存同一套 */
+  /* 新建前、真正落盘时各查一次。已有没出片的稿就接着写，不再新开一版。 */
+  function existingDraft(st, n) {
+    const draft = famOf(st, n).reverse().find(x => !clipsOf(st, x).length);
+    return draft ? '「' + draft + '」' + (filming(st, draft) ? '正在出片，请等出片结束' : '还没出片，请打开原稿直接改') : '';
+  }
   function freshOf(st, n) {
+    const draft = existingDraft(st, n);
+    if (draft) return { 名: '', 用过: draft };
     const why = usedOf(st, n);
     return { 名: why ? nextOf(st, n) : n, 用过: why };
   }
@@ -132,8 +155,8 @@ module.exports = function makeFilmed({ ROOT, TOOLS, live = () => [], withLocks =
   async function frozen(abs) {
     const at = promptAt(abs);
     if (!at) return '';
-    try { await fsp.stat(abs); } catch (e) { return ''; }   // 还没有这个文件（新建）不拦
-    return say(await state(at.p, at.s, at.n));
+    const st = await segState(at.p, at.s);
+    return st.files.has(at.n) ? say(stateOf(st, at.n)) : existingDraft(st, at.n);
   }
 
   /* ---------- 两份稿一样不一样：字和素材 ---------- */
@@ -260,5 +283,5 @@ module.exports = function makeFilmed({ ROOT, TOOLS, live = () => [], withLocks =
     }
     throw err(405, '只能问，或者带着改好的字另存（POST，写 n）');
   }
-  return { promptAt, seg: segState, state, fresh: async (p, s, n) => freshOf(await segState(p, s), n), say, frozen, twin, fork, handle };   // seg：这一段现在什么样（提示词和样片同进同出 pair-keeper.js 也用）
+  return { promptAt, seg: segState, state, fresh: async (p, s, n) => freshOf(await segState(p, s), n), say, checkArchive, frozen, twin, fork, handle };   // seg：这一段现在什么样（提示词和样片同进同出 pair-keeper.js 也用）
 };

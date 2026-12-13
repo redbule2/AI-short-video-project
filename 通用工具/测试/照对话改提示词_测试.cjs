@@ -1,7 +1,7 @@
 'use strict';
 /* 照对话改提示词（2026-11-28 他定：「我希望 codex 能直接回写流水线，然后每次修改都直接改流水线」；.agents/skills/annotate-live/chat-edit.js）：
    交给 AI 的话末尾说清之后每回改都自己交回来（Codex 那条路、给我提示词），别的事照旧只读、只回复；
-   AI 跑 node server.js 改 开「照对话改提示词」，照任务书回改动清单、跑 reply。落盘借按批注改提示词：原来那一版进历史记录，
+   AI 跑 node server.js 改 开「照对话改提示词」，照任务书回改动清单、跑 reply。落盘借按批注改提示词：没出过片的就地改、不留历史记录（12-08），
    出过片的另存成下一版，点的不是最新一版改最新那一版，人写了没交的批注不碰；等的是 AI，不催人去交。
    读写都在临时文件夹里，不碰真项目；最后一条真开一个试验服务（随机端口）走一遍命令行。node --test 通用工具/测试/照对话改提示词_测试.cjs */
 const test = require('node:test');
@@ -113,7 +113,7 @@ test('给我提示词：话的末尾也说清之后每回改都自己交回来',
   await s.call('POST', '/api/job/' + j.id + '?cancel');
 });
 
-test('照对话改提示词：AI 自己开、等的是 AI；照改动清单改好，原来那一版进历史记录，人写了没交的批注不碰', async t => {
+test('照对话改提示词：AI 自己开、等的是 AI；照改动清单改好，没出过片的不留历史记录（12-08），人写了没交的批注不碰', async t => {
   const { root, read } = await setup(t);
   const s = jobsOf(root);
   const j = await s.call('POST', '/api/job', ask('7.txt', '甲走得慢一点'));
@@ -131,7 +131,7 @@ test('照对话改提示词：AI 自己开、等的是 AI；照改动清单改�
   assert.equal(r.状态, '做完', r.错误);
   assert.match(r.结果, /改了 1 处/);
   assert.equal(read('提示词/第1段/7.txt'), '【事件脚本】\r\n镜头1：甲慢慢走进来。\r\n');
-  assert.ok(fs.readdirSync(path.join(root, '项目', '试', '历史记录', '提示词', '第1段')).some(n => /^7__\d{8}-\d{6}\.txt$/.test(n)));   // 原来那一版进了历史记录
+  assert.equal(fs.existsSync(path.join(root, '项目', '试', '历史记录', '提示词', '第1段')), false);   // 没出过片：原来那一版不留历史记录（12-08 他定）
   assert.equal(read('提示词/第1段/7_批注.md'), '# 批注｜人写的，还没交\n');   // 人写了没交的批注不碰
 });
 

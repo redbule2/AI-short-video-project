@@ -102,14 +102,22 @@ test('删提示词时跟着收进去的样片（名字带同一个「__时间」
   assert.deepEqual(m.old.get('2-1__20261118-000000.txt'), []);
 });
 
-test('现在没有这一条了：收进去以后出的归最后收进去的那一版；改过名的照 now() 归现在那个名字', () => {
+test('现在没有这一条了：收进去以后出的归最后收进去的那一版；改过名的照改名表归现在那个名字', () => {
   const a = H.made({ olds: [{ name: '3-1__20261110-000000.txt' }, { name: '3-1__20261112-000000.txt' }], here: [{ name: '3-1.mp4', mtime: T('20261113-000000') }] });
   assert.deepEqual(names(a.old.get('3-1__20261112-000000.txt')), ['3-1.mp4']);
   const olds = [{ name: '4-1__20261110-000000.txt' }], here = [{ name: '4-1.mp4', mtime: T('20261111-000000') }];
-  const b = H.made({ olds, curs: ['4-2.txt'], here, now: o => (o === '4-1.txt' ? '4-2.txt' : o) });
+  const b = H.made({ olds, curs: ['4-2.txt'], here, rn: { '4-1.txt': '4-2.txt' } });
   assert.deepEqual(names(b.cur.get('4-2.txt')), ['4-1.mp4']);
   assert.deepEqual(b.old.get('4-1__20261110-000000.txt'), []);
-  assert.deepEqual(names(H.made({ olds, curs: ['4-2.txt'], here }).old.get('4-1__20261110-000000.txt')), ['4-1.mp4'], '没给 now：认不出改名，归最后收进去的那一版');
+  assert.deepEqual(names(H.made({ olds, curs: ['4-2.txt'], here }).old.get('4-1__20261110-000000.txt')), ['4-1.mp4'], '没给改名表：认不出改名，归最后收进去的那一版');
+});
+
+test('改名后的历史稿也能认出旧名的片；同名别次归档的片不能算给这一版或新稿', () => {
+  const old = '1-4__20261212-190527.txt', vid = '1-3__20261212-190527.mp4';
+  const m = H.made({ olds: [{ name: old }], curs: ['1-4.txt'], rn: { '1-3.txt': '1-4.txt' },
+    hist: [{ name: vid }, { name: '1-4__20261210-190527.mp4' }, { name: '1-4__20261213-190527.mp4', mtime: T('20261213-190527') }] });
+  assert.deepEqual(names(m.old.get(old)), [vid]);
+  assert.deepEqual(m.cur.get('1-4.txt'), []);
 });
 
 test('名字认不上的后期补、混剪照片子后来做的认；名字里没带时间的老文件照它的修改时间；成片里的在前、新的在前', () => {

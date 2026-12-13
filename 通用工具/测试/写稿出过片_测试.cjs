@@ -412,7 +412,7 @@ function saver({ pend = '', base = null } = {}) {
   const res = (status, body) => ({ status, ok: status >= 200 && status < 300, text: async () => typeof body === 'string' ? body : JSON.stringify(body), json: async () => body });
   const box = {
     READY: true, CONFLICT: false, RECOVERY_PENDING: false, PULLING: false, SAVE_PROMISE: null, AGAIN: false, SAVING: false, SAVE_RETRY: false,
-    VER: 0, SAVEDVER: 0, LASTTEXT: '原文', MTIME: 1, SIDE_MT: 1, SIDE: { 挂图: {} }, BASE_EDITOR: { 写法: '分镜' }, ARCHIVED: false, SAVED_AT: null, ST: 0,
+    VER: 0, SAVEDVER: 0, LASTTEXT: '原文', MTIME: 1, SIDE_MT: 1, SIDE: { 挂图: {} }, BASE_EDITOR: { 写法: '分镜' }, SAVED_AT: null, ST: 0,
     SNAP: { 写法: '分镜' }, TEXT: '原文', next: null, HDR: {},
     editorSnapshot: () => JSON.parse(JSON.stringify(box.SNAP)), activeText: () => box.TEXT, editorPart: s => ({ 写法: s.写法 }),
     dirty: () => box.VER !== box.SAVEDVER, api: () => '/api/fs/x?draft', PROMPT: [], save: () => {},
@@ -456,7 +456,7 @@ test('存稿：另存还没存成、改了字：POST 另存，成了换成新的
   assert.deepEqual(calls.draft, []);   // 不走普通存稿
   assert.deepEqual(calls.made.map(r => r.名), ['11_改1.txt']);
   assert.equal(box.LASTTEXT, '新字'); assert.equal(box.MTIME, 9); assert.equal(box.SIDE_MT, 10);
-  assert.equal(box.SAVEDVER, 1); assert.equal(box.ARCHIVED, true);
+  assert.equal(box.SAVEDVER, 1);
   assert.equal(store.has('k'), false);
 });
 test('存稿：提示词、素材都没变（服务回 422）：不存、不挡着离开，说一句；恢复草稿清掉', async () => {
@@ -474,40 +474,34 @@ test('存稿：提示词、素材都没变（服务回 422）：不存、不挡�
   assert.equal(after.box.SAVEDVER, 2);
   assert.equal(after.calls.draft.length, 1);
 });
-test('存稿留底（11-30）：服务回 archived:false（字没变）下回接着要留；回 true、老服务不回这一项，算留过了', async () => {
+test('存稿不留历史记录（12-08 他定：没出片之前不存）：存稿的请求里不带 archive', async () => {
   const { box, calls, res } = saver();
-  box.VER = 1; box.next = res(200, { side: { 写法: '分镜', 挂图: {} }, mtime: 2, sideMtime: 3, archived: false });
+  box.VER = 1; box.TEXT = '改了字'; box.next = res(200, { side: { 写法: '分镜', 挂图: {} }, mtime: 2, sideMtime: 3 });
   assert.equal(await box.saveEditor(), true);
-  assert.equal(calls.draft[0].archive, true); assert.equal(calls.draft[0].archiveOnlyChanged, true); assert.equal(box.ARCHIVED, false);
-  box.VER = 2; box.TEXT = '改了字'; box.next = res(200, { side: { 写法: '分镜', 挂图: {} }, mtime: 4, sideMtime: 5, archived: true });
-  assert.equal(await box.saveEditor(), true);
-  assert.equal(calls.draft[1].archive, true); assert.equal(box.ARCHIVED, true);
-  box.VER = 3; box.TEXT = '再改'; box.next = res(200, { side: { 写法: '分镜', 挂图: {} }, mtime: 6, sideMtime: 7, archived: false });
-  assert.equal(await box.saveEditor(), true);
-  assert.equal(calls.draft[2].archive, false); assert.equal(box.ARCHIVED, true);   // 留过了就不再留
-  const old = saver();
-  old.box.VER = 1; old.box.next = old.res(200, { side: { 写法: '分镜', 挂图: {} }, mtime: 2, sideMtime: 3 });
-  assert.equal(await old.box.saveEditor(), true); assert.equal(old.box.ARCHIVED, true);
+  assert.equal(calls.draft.length, 1); assert.equal('archive' in calls.draft[0], false); assert.equal('archiveOnlyChanged' in calls.draft[0], false);
 });
-test('请 AI 批（11-30）：没有上一轮批注的不另留一版；有的连着这会儿的字留一版，这一回再改字不用再留', async () => {
+test('请 AI 批（12-08）：不留历史记录：上一轮的 AI 批注送回收站（老服务不会送就删掉），字不另存一版', async () => {
   const src = fs.readFileSync(path.join(__dirname, '..', '项目管理_写稿试用.html'), 'utf8');
   const fn = src.match(/\nasync function askAI\(\) \{[\s\S]*?\n\}\n/)[0];
-  const run = async notes => {
-    const box = { AI: { busy: false }, READY: true, ARCHIVED: false, LASTTEXT: '现在的字', HIST: ['历史记录'], STEM: '1-2', NOTESF: ['批注.md'], OPENPATH: 'x', ST: 0,
-      NOTES: [], NOTES_MT: 0, NOTES_SUM: '', writes: [], moves: [] };
+  const run = async (notes, svc) => {
+    const box = { AI: { busy: false }, READY: true, LASTTEXT: '现在的字', HIST: ['历史记录'], STEM: '1-2', NOTESF: ['提示词', '第1段', '1-2_AI批注.md'], OPENPATH: 'x', ST: 0,
+      NOTES: [], NOTES_MT: 0, NOTES_SUM: '', writes: [], moves: [], removes: [], posts: [], HDR: { 'X-Antou': '1' } };
     Object.assign(box, {
       $$: () => [{ value: '有字' }], evName: () => '生成目标', isPe: () => true, toast() {}, setAsk() {}, clearTimeout() {}, save: async () => true, stampNow: () => '20261130-120000',
-      FS: { write: async (p, t) => { box.writes.push([p.join('/'), t]); }, move: async (a, b) => { box.moves.push(b.join('/')); } }, has: async () => notes,
+      api: (parts, q) => '/api/fs/' + parts.join('/') + (q || ''), fetch: async (url, opts) => { box.posts.push([url, JSON.parse(opts.body)]); return svc; },
+      FS: { write: async (p, t) => { box.writes.push([p.join('/'), t]); }, move: async (a, b) => { box.moves.push(b.join('/')); }, remove: async p => { box.removes.push(p.join('/')); } }, has: async () => notes,
       renderNotes() {}, paintMarks() {}, tellAI: async () => ({ online: true }), showRail() {}, paintAi() {}, paintSteps() {},
     });
     vm.createContext(box); vm.runInContext(fn + 'globalThis.p = askAI();', box); await box.p;
     return box;
   };
-  const none = await run(false);
-  assert.deepEqual(none.writes, []); assert.deepEqual(none.moves, []); assert.equal(none.ARCHIVED, false);
-  const some = await run(true);
-  assert.deepEqual(some.writes, [['历史记录/1-2__20261130-120000.txt', '现在的字']]);
-  assert.deepEqual(some.moves, ['历史记录/1-2_AI批注__20261130-120000.md']); assert.equal(some.ARCHIVED, true);
+  const none = await run(false, null);
+  assert.deepEqual([none.writes, none.moves, none.removes, none.posts], [[], [], [], []]);
+  const sent = await run(true, { ok: true, json: async () => ({ 送走: ['1-2_AI批注.md'], 没送走: [] }) });
+  assert.deepEqual(sent.posts, [['/api/fs/提示词/第1段?recycle', { names: ['1-2_AI批注.md'] }]]);
+  assert.deepEqual([sent.writes, sent.moves, sent.removes], [[], [], []]);
+  const old = await run(true, { ok: false, status: 405, json: async () => ({}) });   // 老服务：不会送，直接删
+  assert.deepEqual(old.removes, ['提示词/第1段/1-2_AI批注.md']); assert.deepEqual([old.writes, old.moves], [[], []]);
 });
 test('存稿：另存撞上名字刚被占（409）：交给 Filmed.miss，字记进恢复草稿，这回没存上', async () => {
   const { box, calls, res } = saver({ pend: '11_改1.txt' });

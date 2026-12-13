@@ -24,6 +24,9 @@ function fixture() {
   const early = new Date(2026, 10, 18, 8, 0, 0);
   fs.utimesSync(path.join(root, '项目/甲/历史记录/成片/第1-1段/1-5_3.mp4'), early, early);
   put('项目/乙/提示词/第2段/视频提示词.txt', '雪地里站着一个人。');
+  put('项目/乙/历史记录/提示词/第2段/1-4__20261212-190527.txt', '未出片的旧草稿。');
+  put('项目/乙/历史记录/提示词/第2段/1-4_改1__20261212-190527.txt', '未出片的旧草稿改了一次。');
+  put('项目/乙/历史记录/提示词/第2段/1-4_出片任务__20261212-190527.txt', '只有任务书。');
   put('项目/乙/提示词/不是段/视频提示词.txt', '不在段落文件夹里');
   return root;
 }
@@ -49,6 +52,37 @@ test('列出各项目现在的和历史记录里的视频提示词，新的在�
     assert.ok(!('abs' in old) && !('mtime' in old), '不把电脑上的完整路径给网页');
     assert.equal(all.find(x => x.file === '提示词/第1-1段/1-5.txt').lead, '炮阵同一瞬间齐射。', '一句话说它拍什么：生成目标那一句');
     assert.equal(all.find(x => x.p === '乙').lead, '雪地里站着一个人。', '没分区的：头一句');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('没出片的当前稿仍可参考，历史里的无片稿连正文搜索也不显示，原文件保留', async () => {
+  const root = fixture();
+  try {
+    const L = lib(root);
+    assert.deepEqual(await L.search('旧草稿'), []);
+    assert.deepEqual((await L.search('乙')).map(x => x.file), ['提示词/第2段/视频提示词.txt']);
+    assert.ok(fs.existsSync(path.join(root, '项目/乙/历史记录/提示词/第2段/1-4__20261212-190527.txt')));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('改名后的稿仍能认回原名样片，改名前没出片的历史稿不显示', async () => {
+  const root = fixture();
+  try {
+    const base = path.join(root, '项目/乙');
+    fs.mkdirSync(path.join(base, '定稿的剧本'));
+    fs.writeFileSync(path.join(base, '定稿的剧本/流水线.json'), '\uFEFF' + JSON.stringify({ 场: [{ 段: '2', 改名: { '1-4.txt': '1-5.txt', '6.txt': '6-7.txt' } }] }));
+    fs.writeFileSync(path.join(base, '提示词/第2段/1-5.txt'), '当前稿。');
+    fs.writeFileSync(path.join(base, '历史记录/提示词/第2段/6-7__20261212-190527.txt'), '改名后归档。');
+    fs.mkdirSync(path.join(base, '历史记录/成片/第2段'), { recursive: true });
+    fs.writeFileSync(path.join(base, '历史记录/成片/第2段/6__20261212-190527.mp4'), 'x');
+    fs.mkdirSync(path.join(base, '成片/第2段'), { recursive: true });
+    const vid = path.join(base, '成片/第2段/1-4.mp4'), later = new Date(2026, 11, 13);
+    fs.writeFileSync(vid, 'x');
+    fs.utimesSync(vid, later, later);
+    const L = lib(root);
+    assert.deepEqual(await L.search('旧草稿'), []);
+    assert.deepEqual((await L.search('当前稿'))[0].clips, [{ file: '成片/第2段/1-4.mp4', old: false }]);
+    assert.deepEqual((await L.search('改名后归档'))[0].clips, [{ file: '历史记录/成片/第2段/6__20261212-190527.mp4', old: true }]);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 

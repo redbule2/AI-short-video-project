@@ -42,6 +42,7 @@ function setup(raw, side, opts = {}) {   // opts.spawn：要读剧本 Word 的�
       },
       async writeFile(p, data, opts) { if (opts && opts.flag === 'wx' && files.has(p)) throw Object.assign(new Error('EEXIST'), { code: 'EEXIST' }); put(p, data); },
       async rename(from, to) { if (!files.has(from)) throw enoent(); put(to, files.get(from)); files.delete(from); },
+      async unlink(p) { if (!files.delete(p)) throw enoent(); },   // 没出片那一版用过的批注删掉（12-08）
       async copyFile(from, to) { if (!files.has(from)) throw enoent(); put(to, files.get(from)); },
     },
   };
@@ -110,7 +111,7 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     assert.equal(j.拆, true); assert.equal(j.已写, false); assert.match(j.底, /^[0-9a-f]{8}$/);
   });
 
-  await check('交给 AI 写完（拆镜头）：分区放进提示词、合并记进写稿资料备选，别的几块一起写上；写稿资料换成分镜模式、人写的那段留在自由稿；留历史、记秒数、换校验值', async () => {
+  await check('交给 AI 写完（拆镜头）：分区放进提示词、合并记进写稿资料备选，别的几块一起写上；写稿资料换成分镜模式、人写的那段留在自由稿；不留历史记录（12-08）、记秒数、换校验值', async () => {
     const s = setupFree(), j = job();
     await s.K.写完提示词.book(j);
     const r = await s.K.写完提示词.apply(j, fullReply()), out = s.raw(), doc = PromptDraft.parse(out);
@@ -125,7 +126,7 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     const m = s.map();
     assert.equal(m.prompt_sha256, shaOf(out)); assert.deepEqual(m.references.map(x => x.ref + ' ' + x.path), ['@图片1 ' + manImg]);
     assert.deepEqual(m.秒数.镜头, { 1: 3, 2: 4 }); assert.equal(Secs.state(m.秒数, out).st, 'fresh');
-    assert.equal(s.hist('.txt').length, 1); assert.equal(s.hist('.json').length, 1);
+    assert.equal(s.hist('.txt').length, 0); assert.equal(s.hist('.json').length, 0);   // 没出片：原来那一版直接盖，不留历史记录（12-08 他定）
     assert.match(r.结果, /^写好了：拆成 2 镜（提示词里放的是分区，合并的另存一份备选），写了生成目标、素材、基础设定、主体与关系、保持一致、「声音包括」那一行，你写的那一段留在自由模式里，登记了 1 个素材.*共 7 秒/);
   });
 
@@ -203,7 +204,7 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     assert.equal(meta[1].另一种据, Z.key(PromptDraft.parse(now).shots[1].lines));
     assert.deepEqual(meta[0].另一种, M1, '没让写的那一镜不动');
     assert.equal(s.raw(), now, '提示词不动');
-    assert.ok(s.hist('.json').some(p => s.files.get(p).toString() === before), '改之前的写稿资料留了一份'); assert.match(r.结果, /照分区重写好了合并那种（镜头2）/);
+    assert.notEqual(s.files.get(sidePath).toString(), before); assert.equal(s.hist('.json').length, 0, '写稿资料直接盖，不留历史记录（12-08）'); assert.match(r.结果, /照分区重写好了合并那种（镜头2）/);
     await assert.rejects(s.K.另写一种.prep(job()), /不用重写/);
   });
 
@@ -307,20 +308,19 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     assert.equal(k.另一种, undefined);
   });
 
-  await check('按批注改提示词（11-30）：写稿资料里的分镜稿跟着换成改好的字；改出来一字不差的不多留一版；自由模式的不动', async () => {
+  await check('按批注改提示词（11-30）：写稿资料里的分镜稿跟着换成改好的字；没出片的不留历史记录（12-08）；自由模式的不动', async () => {
     const s = await tidied(), j = { ...job(), rel: ['提示词', '第1段', '1-2_批注.md'] }, before = s.raw();
     const copies = () => s.hist('.txt').filter(p => path.basename(p).startsWith('1-2__'));
     s.put(at('提示词', '第1段', '1-2_批注.md'), '# 批注\n');
     await s.K.按批注改提示词.book(j);
     await s.K.按批注改提示词.apply(j, JSON.stringify([{ 原文: '切点：甲转身时切。', 第几处: 1, 改成: '切点：别处切。' }]));
     assert.notEqual(s.raw(), before); assert.equal(s.side().分镜稿, s.raw());
-    assert.ok(copies().some(p => s.files.get(p).toString() === before));   // 改之前那一版留了一份
-    for (const p of copies()) s.files.delete(p);
+    assert.equal(copies().length, 0);   // 没出片：改之前那一版不留（12-08 他定）
     const k = { ...job(), rel: ['提示词', '第1段', '1-2_批注.md'] };
     s.put(at('提示词', '第1段', '1-2_批注.md'), '# 批注\n');
     await s.K.按批注改提示词.book(k);
     await s.K.按批注改提示词.apply(k, JSON.stringify([{ 原文: '切点：别处切。', 第几处: 1, 改成: '切点：别处切。' }]));
-    assert.equal(copies().length, 0);   // 一字不差：不再留一版
+    assert.equal(copies().length, 0);   // 一字不差：也不留
     const t = setup(handRaw, { ...handSide(), 写法: '自由', 分镜稿: '分镜那边的老稿' }), m = { ...job(), rel: ['提示词', '第1段', '1-2_批注.md'] };
     t.put(at('提示词', '第1段', '1-2_批注.md'), '# 批注\n');
     await t.K.按批注改提示词.book(m);
@@ -332,7 +332,7 @@ function setupFree(raw = freeRaw, side = freeSide()) {   // 交给 AI 写完要�
     await u.K.按批注改提示词.book(w);
     await u.K.按批注改提示词.apply(w, JSON.stringify([{ 原文: '切点：甲转身时切。', 第几处: 1, 改成: '切点：别处切。' }]));
     assert.ok(u.raw().includes('切点：别处切。'));
-    assert.equal(u.hist('.txt').filter(p => path.basename(p).startsWith('1-2__') && u.files.get(p).toString() === now).length, 1);   // 和历史记录里最新那一份一样：不再留
+    assert.equal(u.hist('.txt').filter(p => path.basename(p).startsWith('1-2__') && u.files.get(p).toString() === now).length, 1);   // 不留历史记录：只有事先放的那一份
   });
 
   /* 12-05 晚他定：机位 30 字、构图 200 字以内（Zoned.LIMIT），AI 交稿时数，超了打回去；五栏言简意赅，但情绪、氛围词照写 */

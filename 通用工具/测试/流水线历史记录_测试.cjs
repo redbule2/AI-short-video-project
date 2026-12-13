@@ -1,5 +1,5 @@
 'use strict';
-/* 流水线/历史记录.js（HistView）：11-25 起历史记录里的视频提示词也筛「已出片 / 没出片」，出过片的能「审片」（左边放片、右边那一版的字） */
+/* 流水线/历史记录.js（HistView）：历史记录只展示有样片的版本，点「审片」（左边放片、右边那一版的字） */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -41,53 +41,66 @@ const DIRS = { [PD]: { '1-5__20261120-100000.txt': 1, '1-5__20261122-100000.txt'
 const HERE = { '1-5_2.mp4': T('20261121-090000'), '1-5.mp4': T('20261123-090000') };
 const rowsOf = v => all(v).filter(x => x.attrs && x.attrs['data-hist']).map(x => x.attrs['data-hist']);
 
-test('哪一版出过片（made）：历史记录还没读好给 null；读好了照 公用/历史记录.js 的 made 认（成片、历史记录里的都算）', async () => {
+test('先等两边读完，按钮的数、行和「审片」都只认有对应样片的版本', async () => {
   const { HV, s } = page({ dirs: DIRS, cur: ['1-5.txt'], here: HERE });
-  assert.equal(HV.made(s), null);
+  assert.equal(HV.count(HV.prompts(s)), null);
   await tick();
-  const m = HV.made(s);
-  assert.deepEqual([...m.keys()].sort(), ['1-5__20261120-100000.txt', '1-5__20261122-100000.txt', '2-1__20261121-000000.txt'], '写稿资料不算提示词');
-  assert.deepEqual(plain(m.get('1-5__20261120-100000.txt').map(x => [x.vid, x.old])), [['1-5_3.mp4', true]]);
-  assert.deepEqual(plain(m.get('1-5__20261122-100000.txt').map(x => [x.vid, x.old])), [['1-5_2.mp4', false]]);
-  assert.deepEqual(plain(m.get('2-1__20261121-000000.txt')), []);
-  assert.equal(HV.made(s), m, '没变：不重算');
-  HV.drop();
-  assert.equal(HV.made(s), null, '文件夹里变了：重读');
-});
-
-test('历史记录那一页筛「已出片 / 没出片」：出过片的标「已出片」、「审片」带它出的那几条，没出过的灰', async () => {
-  const { HV, s } = page({ dirs: DIRS, cur: ['1-5.txt'], here: HERE });
-  const c = HV.prompts(s);
-  HV.made(s);
-  await tick();
-  const v = HV.promptView(s, c, '全部');
-  assert.deepEqual(rowsOf(v), [PD + '/1-5__20261122-100000.txt', PD + '/1-5__20261120-100000.txt', PD + '/2-1__20261121-000000.txt']);
-  assert.match(textOf(v), /历史记录里的 3 版：.*出过片的点「审片」，左边放片、右边是那一版的字/);
+  const c = HV.prompts(s), v = HV.promptView(s, c);
+  assert.equal(HV.count(c), 2);
+  assert.deepEqual(rowsOf(v), [PD + '/1-5__20261122-100000.txt', PD + '/1-5__20261120-100000.txt']);
+  assert.match(textOf(v), /共 2 版/);
   assert.deepEqual(plain(all(v).filter(x => x.tag === 'button' && textOf(x) === '审片').map(b => [b.attrs.hp.split('/').pop(), b.attrs.disabled, b.attrs.vids])), [
-    ['1-5__20261122-100000.txt', false, ['1-5_2.mp4']], ['1-5__20261120-100000.txt', false, ['1-5_3.mp4']], ['2-1__20261121-000000.txt', true, []]]);
+    ['1-5__20261122-100000.txt', false, ['1-5_2.mp4']], ['1-5__20261120-100000.txt', false, ['1-5_3.mp4']]]);
   assert.equal(all(v).filter(x => x.attrs && x.attrs.class === 'fs-state ok' && x.attrs.inHist === true).length, 2);
-  const yes = HV.promptView(s, c, '已出片');
-  assert.deepEqual(rowsOf(yes), [PD + '/1-5__20261122-100000.txt', PD + '/1-5__20261120-100000.txt']);
-  assert.match(textOf(yes), /筛出 2 版（一共 3 版）/);
-  assert.deepEqual(rowsOf(HV.promptView(s, c, '没出片')), [PD + '/2-1__20261121-000000.txt']);
+  assert.equal(HV.prompts(s), c, '没变就复用');
+  HV.drop();
+  assert.equal(HV.count(HV.prompts(s)), null);
 });
 
-test('筛完一条不剩：说一声，给「看全部」；样片还没读好照全部摆、不摆「审片」', async () => {
-  const one = page({ dirs: { [PD]: { '1-5__20261120-100000.txt': 1 }, [CD]: { '1-5_3.mp4': T('20261119-090000') } }, cur: ['1-5.txt'] });
-  const c = one.HV.prompts(one.s);
-  one.HV.made(one.s);
+test('只有两版没出片的稿时显示零条，补进改1的片以后只显示改1', async () => {
+  const name = '1-4_改1__20261212-190527.txt';
+  const dirs = { [PD]: { '1-4__20261212-190527.txt': 1, [name]: 2, '1-4_写稿__20261212-190527.json': 3, '1-4_出片任务__20261212-190527.txt': 4 } };
+  const { HV, s } = page({ dirs });
+  HV.prompts(s);
   await tick();
-  let back = 0;
-  const v = one.HV.promptView(one.s, c, '没出片', () => { back++; });
-  assert.match(textOf(v), /历史记录里的这几版都出过片/);
-  all(v).find(x => x.tag === 'button' && textOf(x) === '看全部').attrs.onclick();
-  assert.equal(back, 1);
-  const two = page({ dirs: DIRS, cur: ['1-5.txt'], here: HERE }), ls = two.ctx.lister;
-  two.ctx.lister = name => dir => (dir === CD ? new Promise(() => {}) : ls(name)(dir));   // 样片的历史记录一直没读好
-  const c2 = two.HV.prompts(two.s);
+  const c = HV.prompts(s);
+  assert.equal(HV.count(c), 0);
+  assert.deepEqual(rowsOf(HV.promptView(s, c)), []);
+  assert.match(textOf(HV.promptView(s, c)), /还没有出过片的历史稿/);
+  dirs[CD] = { '1-4_改1__20261212-190527.mp4': 1 };
+  HV.drop(); HV.prompts(s);
   await tick();
-  const w = two.HV.promptView(two.s, c2, '已出片');
-  assert.equal(two.HV.made(two.s), null);
-  assert.equal(rowsOf(w).length, 3, '认不出哪一版出过片：先都摆上');
-  assert.ok(!all(w).some(x => x.tag === 'button' && textOf(x) === '审片'));
+  assert.deepEqual(rowsOf(HV.promptView(s, HV.prompts(s))), [PD + '/' + name]);
+});
+
+test('样片还没读好时不闪现没出片的旧版，目录读取出错时也不显示错误数字', async () => {
+  const { HV, ctx, s } = page({ dirs: DIRS, cur: ['1-5.txt'], here: HERE }), ls = ctx.lister;
+  ctx.lister = name => dir => dir === CD ? new Promise(() => {}) : ls(name)(dir);
+  HV.prompts(s);
+  await tick();
+  const c = HV.prompts(s);
+  assert.equal(HV.count(c), null);
+  assert.deepEqual(rowsOf(HV.promptView(s, c)), []);
+  assert.match(textOf(HV.promptView(s, c)), /正在看历史记录/);
+  HV.drop();
+  ctx.lister = () => Object.assign(async () => [], { failed: true });
+  HV.prompts(s);
+  await tick();
+  assert.match(textOf(HV.promptView(s, HV.prompts(s))), /历史记录读不了/);
+});
+
+test('批注右栏同样只列本项目本段这条提示词出过片的历史版本，不把 1 和 10 混在一起', async () => {
+  const html = read('项目管理.html'), begin = html.indexOf('async function historyView()');
+  const it = { old: true, p: '试验', seg: '1', orig: '1.txt', name: '1__20261210-120000.txt', clips: ['1.mp4'] };
+  const list = [it, { ...it, old: false }, { ...it, p: '其他' }, { ...it, seg: '2' }, { ...it, orig: '10.txt' }, { ...it, clips: [] }];
+  const ctx = {
+    S: { ed: { target: ['试验', '提示词', '第1段', '1.txt'], kind: 'prompt', entry: { seg: '1' } } },
+    LINK: { req: async () => ({ json: async () => ({ list }) }) }, C: require('../公用/核心.js'), RE_VIDEO_PROMPT: require('../公用/核心.js').RE_VP,
+    archiveOf: () => ({ dir: ['旧'], ext: '.txt', base: '1' }), fmtStamp: s => s,
+    h: (tag, attrs, ...children) => ({ tag, attrs, children, append(x) { this.children.push(x); } }),
+  };
+  vm.runInNewContext(html.slice(begin, html.indexOf('async function compareVersion', begin)), ctx);
+  const v = await ctx.historyView();
+  assert.equal(all(v).filter(x => x.tag === 'button').length, 1);
+  assert.match(textOf(v), /20261210-120000/);
 });

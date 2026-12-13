@@ -11,10 +11,9 @@
    ============================================================ */
 'use strict';
 const crypto = require('crypto');
-const path = require('path');
 
 module.exports = function (d) {
-  const { fsp, str, fail, segDir, unbom, today, TAIL, PromptDraft, exists, vpNeed, vpPath, vpLabel, withFileLocks, sideOf, keepCopy, writeFile, isPeText } = d;
+  const { fsp, str, fail, segDir, unbom, today, TAIL, PromptDraft, exists, vpNeed, vpPath, vpLabel, withFileLocks, sideOf, writeFile, isPeText } = d;
   const Z = PromptDraft ? PromptDraft.Zoned : null;
   const STYLES = ['合并', '分区'];
   const otherOf = s => s === '合并' ? '分区' : '合并';
@@ -160,8 +159,7 @@ module.exports = function (d) {
           m.另一种 = s.lines; m.另一种据 = j.据[s.no]; took.add(s.no); done.push(no);   // 挪过的，照现在的号报
         }
         if (!done.length) throw fail('AI 写的镜头和要写的对不上');
-        await keepCopy(j.项目, [...rel.slice(0, -1), path.basename(sp)]);
-        await writeFile(sp, JSON.stringify({ ...side, 镜头信息: meta }, null, 2) + '\n');   // 「镜头写法」不添：没记的照旧由镜头的样子认（只记挑过的）
+        await writeFile(sp, JSON.stringify({ ...side, 镜头信息: meta }, null, 2) + '\n');   // 写稿资料直接盖，不留历史记录（12-08 他定：没出片之前不存）   // 「镜头写法」不添：没记的照旧由镜头的样子认（只记挑过的）
       });
       return { 结果: '照' + j.从 + '重写好了' + to + '那种（镜头' + done.join('、') + '）', 产出: [rel.join('/')] };
     },

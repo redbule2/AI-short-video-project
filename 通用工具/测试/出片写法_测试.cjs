@@ -82,7 +82,7 @@ test('认现在是哪种：照镜头真写成的样子，不照「镜头写法�
   assert.deepEqual({ cur: st.cur, to: st.to, ok: st.ok }, { cur: '合并', to: '分区', ok: true });
   assert.ok(!st.text.includes('\r') && !st.text.startsWith(BOM), '原来 LF、没 BOM 的照旧');
   assert.deepEqual(PromptDraft.parse(st.text).shots.map(s => s.lines), [Z1, Z2]);
-  assert.match(ShotWay.say(st, '分区'), /先把这一条整条换成分区.*历史记录/);
+  assert.match(ShotWay.say(st, '分区'), /先把这一条整条换成分区/); assert.doesNotMatch(ShotWay.say(st, '分区'), /历史记录/);   // 没出片的稿不留历史记录（12-08）
   assert.match(ShotWay.say(st, '合并'), /照提示词里现在的合并出.*要出分区，在这里换/);
   const noDraft = ShotWay.of(merged, { 镜头信息: side.镜头信息 });   // 写稿资料没有分镜稿（AI 写的老一点的）：不添这一样
   assert.ok(noDraft.ok && !('分镜稿' in noDraft.patch));

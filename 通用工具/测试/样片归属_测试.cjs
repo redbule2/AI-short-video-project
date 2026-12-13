@@ -158,6 +158,7 @@ test('这一版自己出的：只认名字，不照「只有一条提示词」�
   assert.deepEqual(C.ownOf(L4[1], '11-13_改2.txt', DIR), ['11-13_改2.mp4', '11-13_改2_2.mp4']);
   assert.deepEqual(C.ownOf(L4[1], '11-13_改1.txt', DIR), []);
   assert.deepEqual(C.ownOf(P('1.txt'), '1.txt', ['随便起的名字.mp4', '1.mp4', '1_批注.md']), ['1.mp4']);
+  assert.deepEqual(C.ownOf(P('1.txt'), '1.txt', ['1_改1.mp4', '1_2_混剪.mp4', '1_2_批注.md', '1_出片任务.txt']), ['1_2_混剪.mp4']);
   const e = { key: '2-4.txt', name: '2-4_改1.txt', vers: ['2-4.txt', '2-4_改1.txt'], was: { '2-4_改1.txt': ['2-3_改1.txt'] } };
   assert.deepEqual(C.ownOf(e, '2-4_改1.txt', ['2-3_改1.mp4', '2-4_改1_2.mp4', '2-4.mp4']), ['2-3_改1.mp4', '2-4_改1_2.mp4']);   // 改名以前的名字也认
 });

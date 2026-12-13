@@ -180,13 +180,13 @@ function reportConflict(message) {
     btn('查看我的草稿', previewDraft),
     btn('查看文件内容', async () => { try { showEditorDialog('文件里的最新内容', (await FS.text(PROMPT)).text); } catch (e) { toast(e.message); } }),
     btn('以我的草稿保存', async () => {
-      if (!confirm('先将文件里的最新版本归入历史记录，再保存当前页面草稿？')) return;
+      if (!confirm('用你的草稿盖掉文件里的那一份？（没出片的稿不留历史记录，盖掉就没了）')) return;
       try {
         const [r, state] = await Promise.all([FS.text(PROMPT), readSideState()]);
         const binding = editorSnapshot().挂图;
         LASTTEXT = r.text; MTIME = r.mtime; BASE_EDITOR = structuredClone(editorPart(state.side));
         SIDE = { ...state.side, 挂图: { ...state.side.挂图, ...binding } }; SIDE_MT = state.mtime;
-        CONFLICT = false; ARCHIVED = false; box.remove(); touch(); await save();
+        CONFLICT = false; box.remove(); touch(); await save();
       } catch (e) { toast(e.message); }
     }));
   $('#canvas').prepend(box);
@@ -207,7 +207,7 @@ async function saveEditor() {
       const fork = !!(window.Filmed && Filmed.pending());   // 出过片的另存还没存成：这一回存就另存成下一版（公用/写稿出过片.js）；没改过的不存
       if (!dirty() && JSON.stringify(snapshot) === (fork ? Filmed.base() : JSON.stringify(BASE_EDITOR))) break;   // 另存的：和点另存那一刻比（页面读进来时补的几样不算改过）
       try {
-        const r = fork ? await Filmed.post(text, snapshot) : await fetch(api(PROMPT, '?draft'), { method: 'POST', headers: { ...HDR, 'Content-Type': 'application/json' }, body: JSON.stringify({ text, baseText: LASTTEXT, sidePatch: snapshot, baseEditor: BASE_EDITOR, archive: !ARCHIVED, archiveOnlyChanged: true }) });
+        const r = fork ? await Filmed.post(text, snapshot) : await fetch(api(PROMPT, '?draft'), { method: 'POST', headers: { ...HDR, 'Content-Type': 'application/json' }, body: JSON.stringify({ text, baseText: LASTTEXT, sidePatch: snapshot, baseEditor: BASE_EDITOR }) });   // 不留历史记录（12-08 他定：没出片之前不存）
         if (r.status === 422) {   // 提示词、素材都和出过片的那一版一样（11-23 晚他定）：不存，也不挡着离开；页面上的字都在出过片的那一版里
           SAVEDVER = version;
           try { localStorage.removeItem(draftKey()); } catch (e) { /* 下次打开会比较内容 */ }
@@ -224,7 +224,6 @@ async function saveEditor() {
         LASTTEXT = text; MTIME = result.mtime; SIDE_MT = result.sideMtime; BASE_EDITOR = structuredClone(editorPart(result.side));
         const pendingBindings = SIDE.挂图; SIDE = result.side;
         if (VER !== version) SIDE.挂图 = { ...SIDE.挂图, ...pendingBindings };
-        if (result.archived !== false) ARCHIVED = true;   // 服务说这回没留底（字、挂图都没变）：等真改了再留；老服务不回这一项，照旧算留过了
         SAVEDVER = version; SAVED_AT = new Date();
         if (!dirty()) { try { localStorage.removeItem(draftKey()); } catch (e) { /* 下次打开会比较内容 */ } }
         setStatus(dirty() ? '正在保存…' : savedText());

@@ -34,6 +34,7 @@ function setup(raw, side, opts = {}) {   // opts.spawn：要读剧本 Word 的�
         writes.push(p); files.set(p, Buffer.from(data));
       },
       async rename(from, to) { if (!files.has(from)) throw fail('ENOENT'); files.set(to, files.get(from)); files.delete(from); writes.push(to); },
+      async unlink(p) { if (!files.delete(p)) throw fail('ENOENT'); },   // 没出片那一版用过的批注删掉（12-08）
       async copyFile(from, to) { if (!files.has(from)) throw fail('ENOENT'); files.set(to, Buffer.from(files.get(from))); writes.push(to); },
     },
   };
@@ -41,7 +42,7 @@ function setup(raw, side, opts = {}) {   // opts.spawn：要读剧本 Word 的�
     require: name => name === 'fs' ? mockFs : name === 'child_process' ? { spawn: opts.spawn || (() => { throw Error('测试不能调用外部 AI'); }) } : require(name.startsWith('.') ? path.resolve(path.dirname(backend), name) : name),   // jobs.js 里的 ./canvas.js 这种照 jobs.js 那边找
   };
   vm.runInNewContext(source, box, { filename: backend });
-  const api = box.module.exports({ ROOT: root, TOOLS: path.resolve(__dirname, '..'), log() {}, withFileLocks: async (paths, fn) => { locks.push(paths); return fn(); } });
+  const api = box.module.exports({ ROOT: root, TOOLS: path.resolve(__dirname, '..'), log() {}, withFileLocks: async (paths, fn) => { locks.push(paths); return fn(); }, recycle: opts.recycle });   // opts.recycle：送回收站（12-08），不给就直接删
   return { K: api.KINDS, files, writes, locks, side: () => JSON.parse(files.get(sidePath).toString()), raw: () => files.get(promptPath).toString() };
 }
 
@@ -75,6 +76,20 @@ const sideData = () => ({ 写法: '分镜', 分镜稿: structured, 自由稿: '�
     assert.ok(s.raw().includes('\r\n镜头1：甲把书递过去，标价 $& 元。\r\n'));
     assert.ok(s.raw().includes('\r\n镜头2：乙接过。\r\n'));
   });
+  await check('用过的批注（12-08）：没出片的送回收站（本机服务传了 recycle 就用它）；送不走的直接删，都不进历史记录', async () => {
+    const AssetEdit = require('../公用/资产改过.js'), Core = require('../公用/核心.js');
+    const notePath = path.join(root, '项目', '测试', '提示词', '第1段', '视频提示词_批注.md'), j = () => ({ ...job(), rel: ['提示词', '第1段', '视频提示词_批注.md'] });
+    const note = () => Buffer.from(AssetEdit.noteMd(Core, { title: 't', file: 'f', list: [{ 类别: '道具', 名称: '书', 改了: '文字描写', 字: '一本蓝皮线装书' }], old: '' }));
+    const sent = [], s = setup(pe, peSide(), { recycle: async list => { for (const p of list) { sent.push(p); s.files.delete(p); } return { 送走: list, 没送走: [] }; } });
+    s.files.set(notePath, note());
+    await s.K.按批注改提示词.apply(j(), '都对得上。' + String.fromCharCode(10) + '[]');
+    assert.deepEqual(sent, [notePath]); assert.equal(s.files.has(notePath), false);
+    const t = setup(pe, peSide(), { recycle: async list => ({ 送走: [], 没送走: list.map(p => ({ path: p, why: '回收站没收下' })) }) });
+    t.files.set(notePath, note());
+    await t.K.按批注改提示词.apply(j(), '都对得上。' + String.fromCharCode(10) + '[]');
+    assert.equal(t.files.has(notePath), false);   // 送不走：直接删
+    for (const x of [s, t]) assert.equal([...x.files.keys()].some(k => k.includes('历史记录')), false);
+  });
   await check('照新资产改（11-17）：AI 回 []，稿子一字不动、只更新时间，批注收走；人写的批注回 [] 照旧算没改成', async () => {
     const AssetEdit = require('../公用/资产改过.js'), Core = require('../公用/核心.js');
     const notePath = path.join(root, '项目', '测试', '提示词', '第1段', '视频提示词_批注.md'), j = { ...job(), rel: ['提示词', '第1段', '视频提示词_批注.md'] };
@@ -82,7 +97,7 @@ const sideData = () => ({ 写法: '分镜', 分镜稿: structured, 自由稿: '�
     s.files.set(notePath, Buffer.from(AssetEdit.noteMd(Core, { title: 't', file: 'f', list: [{ 类别: '道具', 名称: '书', 改了: '文字描写', 字: '一本蓝皮线装书' }], old: '' })));
     const r = await s.K.按批注改提示词.apply(j, '都对得上。\n[]');
     assert.equal(s.raw(), pe); assert.ok(s.writes.includes(promptPath));   // 写回原样：时间新了
-    assert.equal(s.files.has(notePath), false);   // 批注收进历史记录
+    assert.equal(s.files.has(notePath), false);   // 用过的批注删掉（没出片，12-08）
     assert.match(r.结果, /一字没动/);
     const t = setup(pe, peSide());
     t.files.set(notePath, Buffer.from(Core.notesToMd({ title: 't', file: 'f', general: '', items: [{ where: '分镜', text: '甲递书', n: 1, note: '改成双手递' }] })));
@@ -295,7 +310,7 @@ const sideData = () => ({ 写法: '分镜', 分镜稿: structured, 自由稿: '�
     assert.equal(j.已写, false); assert.equal(j.拆, false); assert.deepEqual(j.空, ['event', 'basic', 'keep']);
     assert.deepEqual(j.assets, [manImg, bookImg]); assert.match(j.底, /^[0-9a-f]{8}$/);
   });
-  await check('交给 AI 写完：AI 写的几块（连生成目标）写进正文，人写的镜头一字不动；登记素材、记秒数、原稿留一版', async () => {
+  await check('交给 AI 写完：AI 写的几块（连生成目标）写进正文，人写的镜头一字不动；登记素材、记秒数、原稿不留历史记录（12-08）', async () => {
     const s = setupFin(), j = await booked(s);
     const r = await s.K.写完提示词.apply(j, finReply), out = s.raw(), at = t => out.indexOf(t);
     assert.ok(at('【生成目标】\r\n甲给乙递书。') === 0 && at('【参考素材职责】') > 0 && at('【基础设定】') > at('【参考素材职责】') && at('【主体与关系】') > at('【基础设定】') && at('【事件脚本】') > at('【主体与关系】'));
@@ -304,7 +319,7 @@ const sideData = () => ({ 写法: '分镜', 分镜稿: structured, 自由稿: '�
     const m = JSON.parse(s.files.get(mapPath).toString()).prompts['提示词/第1段/视频提示词.txt'];
     assert.deepEqual(m.references.map(x => x.ref + ' ' + x.path), ['@图片1 ' + manImg, '@图片2 ' + bookImg]);
     assert.deepEqual(m.秒数.镜头, { 1: 2, 2: 3 }); assert.equal(Secs.state(m.秒数, out).st, 'fresh');
-    assert.ok([...s.files.keys()].some(p => p.includes('历史记录') && p.endsWith('.txt')));
+    assert.equal([...s.files.keys()].some(p => p.includes('历史记录')), false);   // 没出片：原稿直接盖，不留历史记录（12-08 他定）
     assert.deepEqual(s.locks[0], [promptPath, sidePath]);   // 和写稿页存盘同一把锁
     assert.match(r.结果, /^写好了：写了生成目标、素材、基础设定、主体与关系、保持一致、「声音包括」那一行，你写的镜头没动，登记了 2 个素材.*共 5 秒/);
   });

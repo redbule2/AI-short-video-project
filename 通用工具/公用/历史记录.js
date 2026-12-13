@@ -2,6 +2,7 @@
    公用 · 历史记录（Hist）：提示词、审片、资产三页的「历史记录」筛选共用（2026-11-19 他要的：默认不摆历史记录，点一下只看历史记录里的）。
    收进去的文件：历史记录/同样的路径/原名__年月日-时分秒.后缀（有的时间后面还带几位随机字：__20261111-075528-9139db.json）；
    审完没选上的样片收进去名字不改。
+   视频提示词：出了片、不满意的那一版才进历史记录；没出片的改稿直接盖，删掉送回收站（2026-12-08 他定）。
      Hist.parse(name)：{ name, orig: 原名（带后缀）, stamp: '20261119-163701', when: '11-19 16:37' }；名字里没带时间的 stamp、when 是空串，orig 就是它。
      Hist.newer(a, b)：排先后用，新的在前（带时间的照时间；没带的照修改时间 mtime）。
      Hist.promptSha(text)：提示词的 SHA-256（去掉 BOM、换行统一成 \n，和 通用工具/核对参考素材.py 一样），给 Promise。
@@ -82,23 +83,27 @@ async function refsFor(io, maps, it, text) {
    收进历史记录的那一版管到它被收进去的那一刻，之后出的归现在这一版，现在没有了归最后收进去的那一版；
    删提示词时跟着收进去的样片（名字带同一个「__时间」）就是那一版的。
    olds：历史记录/提示词/第N段 里的视频提示词 [{ name, mtime }]；curs：提示词/第N段 里的视频提示词文件名；
-   here、hist：成片/第N段、历史记录/成片/第N段 里的文件 [{ name, mtime }]（毫秒；不是视频的跳过）；now(原名)：改过名的现在叫什么（不给照原名）。
+   here、hist：成片/第N段、历史记录/成片/第N段 里的文件 [{ name, mtime }]（毫秒；不是视频的跳过）；rn：流水线里这一场的「改名」。
    给 { old: Map(历史记录里的文件名 → 样片), cur: Map(现在的文件名 → 样片) }，样片 [{ vid, old, mtime }]：成片里的在前、新的在前 */
 const VID = /\.(mp4|m4v|mov|webm)$/i;
-function made({ olds = [], curs = [], here = [], hist = [], now = n => n } = {}) {
-  const C = CO(), cur = new Set(curs), fams = new Map(), out = { old: new Map(olds.map(x => [x.name, []])), cur: new Map(curs.map(n => [n, []])) };
-  const fam = o => fams.get(o) || fams.set(o, { olds: [], cur: '' }).get(o);
-  for (const x of olds) { const p = parse(x.name); fam(p.orig).olds.push({ name: x.name, stamp: p.stamp, t: ms(p.stamp) || x.mtime || 0 }); }   // 名字里没带时间的老文件：照它的修改时间
+function made({ olds = [], curs = [], here = [], hist = [], rn = null } = {}) {
+  const C = CO(), K = CORE(), cur = new Set(curs), fams = new Map(), out = { old: new Map(olds.map(x => [x.name, []])), cur: new Map(curs.map(n => [n, []])) };
+  // 改镜头后稿子换了名，样片还叫原名。两边先归到同一条，再分辨是哪一次收进去的。
+  const now = o => K.vpNow(rn, o, n => cur.has(n));
+  const fam = o => fams.get(o) || fams.set(o, { olds: [], cur: cur.has(o) ? o : '' }).get(o);
+  for (const x of olds) { const p = parse(x.name); fam(now(p.orig)).olds.push({ name: x.name, stamp: p.stamp, t: ms(p.stamp) || x.mtime || 0 }); }
   for (const n of curs) fam(n);
-  for (const [o, f] of fams) { const n = now(o); f.cur = cur.has(n) ? n : cur.has(o) ? o : ''; f.olds.sort((a, b) => a.t - b.t); }
+  for (const f of fams.values()) f.olds.sort((a, b) => a.t - b.t);
+  const all = [...fams.keys(), ...Object.keys(rn || {}).filter(o => !fams.has(o) && fams.has(now(o)))];
   const put = (to, c) => { if (to && !to.some(y => y.vid === c.name && y.old === c.old)) to.push({ vid: c.name, old: c.old, mtime: c.mtime || 0 }); };
   for (const c of [...here.map(x => ({ ...x, old: false })), ...hist.map(x => ({ ...x, old: true }))]) {
     if (!VID.test(c.name)) continue;
-    const p = parse(c.name), vid = p.orig, all = [...fams.keys()];   // 跟着删掉的那一版收进去的（1-5__时间.mp4）：照原名认
+    const p = parse(c.name), vid = p.orig;
     let hit = all.filter(o => C.carries(vid, o));
     if (!hit.length) hit = all.filter(o => C.kinCarries(vid, o));
     for (const o of hit) {
-      const f = fams.get(o), at = (p.stamp && f.olds.find(x => x.stamp === p.stamp)) || f.olds.find(x => x.t > (c.mtime || 0));
+      const f = fams.get(now(o)), at = p.stamp ? f.olds.find(x => x.stamp === p.stamp) : f.olds.find(x => x.t > (c.mtime || 0));
+      if (p.stamp && !at) continue;   // 删稿带走的旧片只认同一次归档，不能算给重新写的同名稿
       put(at ? out.old.get(at.name) : f.cur ? out.cur.get(f.cur) : f.olds.length ? out.old.get(f.olds[f.olds.length - 1].name) : null, c);
     }
   }
@@ -129,7 +134,7 @@ const stampOf = (d = new Date()) => d.getFullYear() + two(d.getMonth() + 1) + tw
 function pairs({ curs = [], olds = [], here = [], hist = [], rn = null } = {}) {
   const C = CO(), K = CORE(), cur = curs.filter(n => K.RE_VP.test(n)), has = new Set(cur);
   const was = n => [n, ...(rn && typeof rn === 'object' ? K.vpWas(rn, n, x => has.has(x)) : [])];
-  const of = (v, n) => was(n).some(m => C.carries(v, m) || C.kinCarries(v, m));
+  const of = (v, n) => was(n).some(m => C.matches(v, m));
   const vids = (list, old) => list.filter(v => VID.test(v) && !(old && parse(v).stamp));
   const now = vids(here, false), gone = vids(hist, true), legacy = v => K.clipOld(v);
   const a = [], b = [];

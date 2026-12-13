@@ -2237,15 +2237,21 @@ function compareView() {
   return box;
 }
 async function historyView() {
-  const a = archiveOf(S.ed.target);
+  const { target, kind, entry } = S.ed, a = archiveOf(target), cur = target[target.length - 1];
+  const video = kind === 'prompt' && RE_VIDEO_PROMPT.test(cur);
   let ents = [];
-  try { ents = await FS.list(a.dir); } catch (e) { /* 还没有旧版本 */ }
-  const cur = S.ed.target[S.ed.target.length - 1];
-  const old = n => { const m = /^(.*)__\d{8}-\d{6}$/.exec(n.slice(0, n.length - a.ext.length)); return !!m && shortName(S.ed.target, m[1] + a.ext) === cur; };   // 改短名以前存的长名旧版
-  const items = ents.filter(e => e.kind === 'file' && e.name !== cur && e.name.endsWith(a.ext) && (e.name.startsWith(a.base) || old(e.name)))
+  if (video) {
+    try {
+      const { list } = await (await LINK.req('GET', '/api/prompts')).json();   // 和写稿页的「参考」共用，只列有样片的历史稿
+      ents = list.filter(it => it.old && it.p === target[0] && it.seg === String(entry.seg) && it.clips.length && C.vpBase(it.orig) === C.vpBase(cur))
+        .map(it => ({ kind: 'file', name: it.name }));
+    } catch (e) { return h('p', { class: 'faint small' }, '历史记录读不了，请稍后再试。'); }
+  } else try { ents = await FS.list(a.dir); } catch (e) { /* 还没有旧版本 */ }
+  const old = n => { const m = /^(.*)__\d{8}-\d{6}$/.exec(n.slice(0, n.length - a.ext.length)); return !!m && shortName(target, m[1] + a.ext) === cur; };   // 改短名以前存的长名旧版
+  const items = ents.filter(e => video || (e.kind === 'file' && e.name !== cur && e.name.endsWith(a.ext) && (e.name.startsWith(a.base) || old(e.name))))
     .map(e => { const m = /__(\d{8}-\d{6})$/.exec(e.name.slice(0, e.name.length - a.ext.length)); return { name: e.name, st: m ? m[1] : '', path: [...a.dir, e.name] }; })
     .sort((x, y) => (y.st || '').localeCompare(x.st || '') || x.name.localeCompare(y.name, 'zh'));
-  const box = h('div', { class: 'history' }, h('p', { class: 'faint small' }, 'AI 改版前，原文件移进 ' + rel(a.dir) + '。点「对照」，红批就和那一版比。'));
+  const box = h('div', { class: 'history' }, h('p', { class: 'faint small' }, video ? '这里只列出过片的历史稿。点「对照」就能看到改了哪里。' : 'AI 改版前，原文件移进 ' + rel(a.dir) + '。点「对照」，红批就和那一版比。'));
   if (!items.length) { box.append(h('p', { class: 'hist-empty' }, '还没有旧版本。')); return box; }
   for (const it of items) {
     box.append(h('div', { class: 'hist-i' }, h('span', null, it.st ? fmtStamp(it.st) : it.name), h('button', { class: 'btn sm', onclick: () => compareVersion(it), title: '红批改成和这一版比' }, '对照')));

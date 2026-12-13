@@ -24,7 +24,7 @@ const path = require('path');
 const os = require('os');
 const { spawn } = require('child_process');
 
-module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (paths, fn) => fn(), filmed = null }) {   // filmed：出过片的提示词（11-22，filmed.js）
+module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (paths, fn) => fn(), filmed = null, recycle = null }) {   // filmed：出过片的提示词（11-22，filmed.js）；recycle：送回收站（12-08，recycle.js 的 send）
   const SKILLS = path.resolve(__dirname, '..');   // .agents/skills
   const HOME = path.join(ROOT, '项目');
   const RW = path.join(TOOLS, '剧本读写.js');
@@ -1151,8 +1151,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
           '', '六、等待与下载', '提交后等它出完。等待查询超时不算失败，用同一个提交编号接着查，不重新提交。生成失败就停下把原因告诉我，不重试。', '成功后用 CLI 下载到 ' + abs(...out) + '。这个文件已经存在就停下告诉我，不覆盖。',
           '', '七、做完回复', '节点A 的编号、实际扣了多少积分、下载到的完整路径。'];
         const tf = ['提示词', segDir(j.段), taskOfVp(j.名)], book = lines.join('\n') + '\n';
-        await archive(j.项目, tf);
-        await writeFile(pj(j.项目, ...tf), book);
+        await writeFile(pj(j.项目, ...tf), book);   // 旧的直接盖（12-08 他定：没出片之前不存历史记录；出过片的这一版出不了第二回，盖掉的都是没出成片的）
         /* 同一份任务书的机器读版本（11-21 起出片由流水线自己做，jm-video.js 照它跑）：放这一回的任务文件夹，出片时照任务书的 SHA-256 认 */
         await writeFile(path.join(j.dir, '出片计划.json'), JSON.stringify({ 说明: '出片任务书的机器读版本：流水线自己出片照它做（jm-video.js），和任务书同一回写的', 任务书: tf.join('/'), 任务书SHA: sha256(Buffer.from(book, 'utf8')), 写于: nowText(),
           项目: j.项目, 段: j.段, 画布: str(set.画布), 画布号: cid ? cid.toLowerCase() : '', 登录位: prof, 账号: JMOK.nick, 画布名: JMOK.name, 节点名: nodeA,
@@ -1293,20 +1292,12 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   const vpLatest = names => core('vpFams')(names).map(f => f.vers[f.vers.length - 1]);   // 一条只留最新那一版（接力稿比整条稿新的，整条稿不算：公用/核心.js vpFams）
   const byNo = (a, b) => (a.no || 1e9) - (b.no || 1e9) || a.f.localeCompare(b.f, 'zh', { numeric: true });   // 几条提示词照第几条排，老稿排后面
   async function vpNeed(j) { if (!nameOk(str(j.名)) || !RE_VP.test(j.名) || !(await exists(vpPath(j)))) throw fail('没有这份提示词'); }
-  /* 改之前留一版（复制，不挪走：他可能正开着页面写）：历史记录/同样的路径/原名__时间.后缀。
-     和历史记录里这个名字最新的那一份一模一样的不再留（11-30：请 AI 批时留过的，接着让 AI 改又留一份，就重复了） */
-  async function keepCopy(name, relParts) {
-    const src = pj(name, ...relParts);
-    if (!(await exists(src))) return;
-    const base = relParts[relParts.length - 1], dot = base.lastIndexOf('.'), stem = dot > 0 ? base.slice(0, dot) : base, ext = dot > 0 ? base.slice(dot) : '';
-    const dir = pj(name, '历史记录', ...relParts.slice(0, -1));
-    let names = [];
-    try { names = await fsp.readdir(dir); } catch (e) { names = []; }
-    const last = names.filter(n => n.startsWith(stem + '__') && n.endsWith(ext) && /^\d{8}-\d{6}$/.test(n.slice(stem.length + 2, n.length - ext.length))).sort().pop();
-    if (last && (await fsp.readFile(path.join(dir, last))).equals(await fsp.readFile(src))) return;
-    const dst = path.join(dir, stem + '__' + stampOf() + ext);
-    await fsp.mkdir(dir, { recursive: true });
-    await fsp.copyFile(src, dst);
+  /* 视频提示词改之前不再留一版（12-08 他定：「没有出片之前，不要存到历史记录，出片了，不满意，才能算历史记录」）：
+     出过片的稿改不了、只能另存下一版（filmed.js），能就地改的都是没出片的，直接盖。用过的批注：出过片那一版的收进历史记录，没出片的送回收站 */
+  async function dropNote(name, rel, filmedVer) {
+    if (filmedVer) return archive(name, rel);
+    const p = pj(name, ...rel), r = recycle ? await recycle([p]).catch(() => null) : null;   // recycle：本机服务传进来的 recycle.js；测试不传，直接删
+    if (!r || r.没送走.length) await fsp.unlink(p).catch(e => { if (e.code !== 'ENOENT') throw e; });
   }
   /* 稿子改过以后：参考素材映射里这份稿的校验值跟着换（页面核对过校验值才肯显示 @图片 对的是哪张）。
      正文指纹和 通用工具/核对参考素材.py 同一算法：去掉开头的 BOM、换行统一成 LF 再算（11-19：以前照原样字节算，CRLF 的稿 Codex 一核就对不上）。
@@ -1586,8 +1577,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
           return g.批注 ? KEYS.filter(k => g[k]).map(k => '- ' + k + '：' + g[k]).join('\n') : '';
         }).filter(Boolean).slice(0, 8);
         if (!sum && !parts.length) throw fail('AI 没按要的格式回（要「总评」和一条一节的批注）');
-        const rel = ['提示词', segDir(j.段), j.名.replace(/\.txt$/, '') + '_AI批注.md'];
-        await archive(j.项目, rel);   // 上一轮的批注收进历史记录
+        const rel = ['提示词', segDir(j.段), j.名.replace(/\.txt$/, '') + '_AI批注.md'];   // 上一轮的批注直接盖（12-08 他定：没出片之前不存历史记录；出过片的不让请 AI 批）
         await writeFile(pj(j.项目, ...rel), '总评：' + (sum || '见下面几条。') + '\n\n' + parts.map((p, i) => '## ' + (i + 1) + '\n' + p).join('\n\n') + '\n\n（' + nowText() + '　' + chLabel(j) + ' 批的）\n');
         await resha(j.项目, ['提示词', segDir(j.段), j.名]);
         return { 结果: 'AI 批了 ' + parts.length + ' 条，稿子没动', 产出: [rel.join('/')] };
@@ -1634,7 +1624,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
           const note = pj(j.项目, ...j.rel), md = (await exists(note)) ? unbom(await fsp.readFile(note, 'utf8')) : '';
           if (!AssetEdit || !AssetEdit.onlyAuto(md)) throw fail('AI 说没有要改的地方');
           await writeFile(vpPath(j), await fsp.readFile(vpPath(j)));
-          await archive(j.项目, j.rel);
+          if (j.rel) await dropNote(j.项目, j.rel, false);   // 自动写的批注，用过就删
           const secs = await putSecs(j.项目, rel, text);   // 回的【秒数】照样记（11-17 晚他要）：不记的话，稿子估完以后改过的，出片弹窗一直说「估完以后改过」
           return { 结果: '对过改了的资产：这一条没有要改的，提示词一字没动，不再标待核对' + secsSay(secs), 产出: [rel.join('/')] };
         }
@@ -1663,11 +1653,11 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
           if (f.不能另存) throw fail(f.在出 ? '这一版正在出片：出完再交给 AI 改' : '这一版出过片，原稿不能改，也另存不了：' + f.不能另存);
           try { j.名 = (await filmed.fork(j.项目, j.段, j.名, { text: out })).名; } catch (e) { throw fail('这一版出过片，要另存成新的一版，没存成：' + e.message); }   // 带着改好的字另存（filmed.js 再比一遍，和原稿一样的不另存）
           rel[2] = j.名;
-        } else if (!sameText(out, raw)) await keepCopy(j.项目, rel);   // 改出来一字不差的不多留一版
+        }
         await writeFile(vpPath(j), out);
         const side = await sideOf(j).catch(() => ({}));   // 写稿资料里的分镜稿跟着换（11-30）：不换的话一打开写稿页就得先对齐、多存一回
         if (side.写法 !== '自由' && typeof side.分镜稿 === 'string' && side.分镜稿 !== unbom(out)) await Styles.putSide(j, { 分镜稿: unbom(out) }).catch(e => log('分镜稿没跟着换：' + e.message));
-        if (j.rel) await archive(j.项目, j.rel);   // 照审片批注另存的：这一版提示词上没写批注就没有（审片批注留在样片旁边）
+        if (j.rel) await dropNote(j.项目, j.rel, was);   // 照审片批注另存的：这一版提示词上没写批注就没有（审片批注留在样片旁边）
         await resha(j.项目, rel, undefined, add.length ? add : undefined);
         const secs = await putSecs(j.项目, rel, text), altSay = await Styles.fixApply(j, alt.got.另一种, out);
         const grew = plainText(out).length - plainText(raw).length, grewSay = grew > 0 ? '（比原来多 ' + grew + ' 字）' : grew < 0 ? '（比原来少 ' + -grew + ' 字）' : '';   // 越改越长要看得见（11-26）
@@ -1686,7 +1676,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   const plainText = t => unbom(String(t)).split(/\r\n|\n|\r/).map(l => l.trimEnd()).join('\n').trim();
   const sameText = (a, b) => plainText(a) === plainText(b);
   /* ---------- 分镜两种写法（11-20 他定；11-21 分区为主、合并备选）：另写一种，写提示词、按批注改提示词、交给 AI 写完里的几处钩子。都在 shot-styles.js ---------- */
-  const Styles = require('./shot-styles.js')({ fsp, str, fail, segDir, unbom, today, TAIL, PromptDraft, exists, vpNeed, vpPath, vpLabel, withFileLocks, sideOf, keepCopy, writeFile, isPeText });
+  const Styles = require('./shot-styles.js')({ fsp, str, fail, segDir, unbom, today, TAIL, PromptDraft, exists, vpNeed, vpPath, vpLabel, withFileLocks, sideOf, writeFile, isPeText });
   const Tai = require('./taici.js')({ fsp, pj, fail, unbom, str, Secs, Taici });   // 台词写法接进写提示词、交给 AI 写完、按批注改、批注、秒数（11-30）
   Object.assign(KINDS, Styles.KINDS);
   /* ---------- 出过片的提示词（11-22 他定：「已经出片的提示词不能改，只能新增提示词」）：认法、另存都在 filmed.js ---------- */
@@ -1701,7 +1691,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   Object.assign(KINDS, require('./pe-finish.js')({ fsp, pj, str, fail, segDir, exists, unbom, oneLine, today, TAIL, PromptDraft, Secs, Taici, Tai, Voice, BmKey, isNarr,
     readFlow, sceneOf, scriptPath, srcPath, isPF: PF.isPF, finalOk, isPeText, vpNeed, vpPath, vpLabel, regOf, vidsOf, framesOf, frameImgs, framePart, bmPart,
     geoPart, saveGeo, lookPart, lessonsOf, pePart, PE_FORMAT, PE_DRAMA, sceneImgs, txtsOf, TxtWord, voiceAssets, voiceRule, settingText, sceneText, docText, shotsOf,
-    refsIn, withFileLocks, sideOf, keepCopy, writeFile, resha, putSecs, secsSay, Styles, noFilmed, dutyOk }).KINDS);
+    refsIn, withFileLocks, sideOf, writeFile, resha, putSecs, secsSay, Styles, noFilmed, dutyOk }).KINDS);
   /* 11-16 加的「对剧本」（审片、定稿后项目自己调 Codex 拿片子对剧本、写剧本批注）11-22 删了：他定以后都先写提示词，不再对剧本 */
   /* ---------- 与AI沟通剧本（11-17 他定）：剧本页「与AI继续沟通」，先和人商量，他说「定稿」才写回来。都在 script-talk.js ---------- */
   Object.assign(KINDS, require('./script-talk.js')({ fsp, pj, str, fail, exists, unbom, nameOk, docText, writeDoc, archive, body, today, mmdd }).KINDS);

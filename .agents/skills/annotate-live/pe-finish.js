@@ -5,19 +5,17 @@
      分镜：自由模式写的一大段照人写的拆成一镜一镜、扩写；分区、合并两种一起写，提示词里放分区（这一条拨成合并的照合并），另一种记进写稿资料备选（shot-styles.js）。
        已经是一镜一镜的（分镜模式，人写的或改过的），镜头一个字不动。
      生成目标（11-21 起归 AI）、素材、基础设定、主体与关系、保持一致、事件脚本最后「声音包括……」那一行。顺手登记素材、估每一镜几秒。
-   写过的几块先判断要不要改：对得上一个字不动（11-14 他定的规矩）；还空着的一定要写。原来那一版先留一份进历史记录。
+   写过的几块先判断要不要改：对得上一个字不动（11-14 他定的规矩）；还空着的一定要写。原来那一版直接盖、不留历史记录（12-08 他定：没出片之前不存；出过片的不让写）。
    素材里白模、关键帧那几句一字照抄，只有说到的第几镜可以照事件脚本的镜头号改（拆成新镜头以后号会变）。
    写稿页（通用工具/公用/写稿写完.js）点「交给 AI 写完」开；和别的 AI 任务一样复制给你自己的 AI（11-15 起流水线不直接调 AI）。
    以前分两步：「AI 铺底」（直接铺底，pe-lay.js）和「AI 整理成分镜」（整理分镜，shot-styles.js），11-21 并成这一个，那两个删了。
    测试：通用工具/测试/分镜提示词_任务测试.js（写完的几块）、分镜两种写法_任务测试.js（拆镜头）
    ============================================================ */
-const path = require('path');
-
 module.exports = function makeFinish(d) {
   const { fsp, pj, str, fail, segDir, exists, unbom, oneLine, today, TAIL, PromptDraft, Secs, Voice, BmKey, isNarr,
     readFlow, sceneOf, scriptPath, srcPath, isPF, finalOk, isPeText, vpNeed, vpPath, vpLabel, regOf, vidsOf, framesOf, frameImgs, framePart, bmPart,
     geoPart, saveGeo, lookPart, lessonsOf, pePart, PE_FORMAT, PE_DRAMA, sceneImgs, txtsOf, TxtWord, voiceAssets, voiceRule, settingText, sceneText, docText, shotsOf,
-    refsIn, withFileLocks, sideOf, keepCopy, writeFile, resha, putSecs, secsSay, Styles, Taici = null, Tai = null, noFilmed = async () => {}, dutyOk = () => {} } = d;   // noFilmed：出过片的稿不写（11-22，filmed.js）；dutyOk：素材句只写管什么、不要什么，不合格打回去（11-26，jobs.js）
+    refsIn, withFileLocks, sideOf, writeFile, resha, putSecs, secsSay, Styles, Taici = null, Tai = null, noFilmed = async () => {}, dutyOk = () => {} } = d;   // noFilmed：出过片的稿不写（11-22，filmed.js）；dutyOk：素材句只写管什么、不要什么，不合格打回去（11-26，jobs.js）
   const Z = PromptDraft ? PromptDraft.Zoned : null;
   const PE_HEAD_SET = new Set(PromptDraft ? Object.values(PromptDraft.PE_HEADS) : []);   // sd2.5PE 的几个段名
   /* 人写的那一块：事件脚本（不含最后「声音包括」那一行），一行一项。和写稿页 公用/写稿写完.js 一个算法 */
@@ -202,10 +200,8 @@ module.exports = function makeFinish(d) {
         if (lack.length) throw fail('AI 没写全（缺' + lack.join('、') + '），没存。再点一次「交给 AI 写完」');
         dutyOk(out);   // 素材句只写管什么、不要什么（11-26）：不合格不存，打回去重写
         changed = PARTS.filter(([k]) => p0[k] !== p1[k]).map(([, name]) => name);
-        if (!changed.length && !j.拆) return -1;   // 和现在一字不差：不写，也不多留一版历史记录
-        await keepCopy(j.项目, rel);   // 原来那一版先留一份进历史记录
-        if (Object.keys(side).length) await keepCopy(j.项目, [...rel.slice(0, -1), path.basename(sidep)]);
-        await writeFile(txt, out);
+        if (!changed.length && !j.拆) return -1;   // 和现在一字不差：不写
+        await writeFile(txt, out);   // 原来那一版直接盖，不留历史记录（12-08 他定：没出片之前不存；出过片的 noFilmed 拦在前面）
         if (j.台词) {   // 台词写法（11-30）：写稿资料记台词写法，没有镜头、不分合并分区；人写的那一大段留在「自由稿」
           const { 镜头写法: _w, ...rest } = side, free = j.拆 ? (typeof side.自由稿 === 'string' && side.自由稿.trim() ? side.自由稿 : human.join('\n')) : String(side.自由稿 || '');
           await writeFile(sidep, JSON.stringify({ ...rest, 写法: '台词', 写法范围: '分镜', 台词: j.台词, 分镜稿: out, 自由稿: free, 镜头信息: [] }, null, 2) + '\n');
@@ -229,7 +225,7 @@ module.exports = function makeFinish(d) {
       const say = j.拆 && j.台词 ? '写好了：照台词写法写好了事件脚本（' + j.台词 + '）' + (changed.length ? '，写了' + changed.join('、') : '') + '，你写的那一段留在写稿资料里'
         : j.拆 ? '写好了：拆成 ' + nShots + ' 镜（提示词里放的是' + style + '，' + (style === '分区' ? '合并' : '分区') + '的另存一份备选）' + (changed.length ? '，写了' + changed.join('、') : '') + '，你写的那一段留在自由模式里'
         : '写好了：' + (changed.length ? '写了' + changed.join('、') : '') + (same ? '（' + (why || '别的对得上') + '）' : '') + '，你写的镜头没动';
-      return { 结果: say + (n ? '，登记了 ' + n + ' 个素材' : '') + '，原来那一版进了历史记录' + geoSay + secsSay(secs), 产出: [rel.join('/'), ...(geoAt ? [geoAt] : [])] };
+      return { 结果: say + (n ? '，登记了 ' + n + ' 个素材' : '') + geoSay + secsSay(secs), 产出: [rel.join('/'), ...(geoAt ? [geoAt] : [])] };
     },
   };
   return { KINDS: { 写完提示词 } };

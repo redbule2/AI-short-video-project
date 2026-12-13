@@ -1,6 +1,6 @@
 'use strict';
 /* ============================================================
-   提示词库（2026-11-19 他要的：写提示词时点「参考」，哪个项目的视频提示词都能挑一条摆在旁边，现在用的、历史记录里收进去的老版本都算）。
+   提示词库（写提示词时点「参考」）：列各项目现在用的稿，以及历史记录里有对应样片的版本。
    页面那头在 通用工具\公用\写稿参考.js。只读：不改、不挪。
    接口（server.js 转过来，已经查过 Host、X-Antou 头）：
      GET /api/prompts            各项目 提示词/第N段 里现在的、历史记录/提示词/第N段 里收进去的视频提示词，新的在前
@@ -45,14 +45,23 @@ module.exports = function makePromptLib({ ROOT, TOOLS, log = () => {} }) {
         }
       }
       try { await attach(base, mine); } catch (e) { log('认不出样片是哪一版出的：' + e.message); }
-      for (const it of mine) it.lead = leadOf(await textOf(it));
-      out.push(...mine);
+      for (const it of mine) {
+        if (it.old && !it.clips.length) continue;   // 先认全这一段的各版，再筛；无片旧稿的正文也不进搜索
+        it.lead = leadOf(await textOf(it));
+        out.push(it);
+      }
     }
     return out.sort((a, b) => b.t - a.t || a.p.localeCompare(b.p, 'zh') || a.file.localeCompare(b.file, 'zh', { numeric: true }));
   }
   /* 样片归哪一版：照名字认是哪一条，再照时间认是哪一版（公用/历史记录.js 的 made）——
      收进历史记录的那一版管到它被收进去的那一刻，之后出的归现在这一版（现在没有了就归最后收进去的那一版） */
   async function attach(base, items) {
+    if (!items.length) return;
+    const renames = new Map();
+    try {
+      const flow = JSON.parse((await fsp.readFile(path.join(base, '定稿的剧本', '流水线.json'), 'utf8')).replace(/^\uFEFF/, ''));
+      if (Array.isArray(flow.场)) for (const s of flow.场) if (s && s.改名) renames.set(String(s.段), s.改名);
+    } catch (e) { /* 没有流水线或读不了：只认文件名 */ }
     const segs = new Map();
     for (const it of items) { if (!segs.has(it.segDir)) segs.set(it.segDir, []); segs.get(it.segDir).push(it); }
     for (const [segDir, its] of segs) {
@@ -64,7 +73,8 @@ module.exports = function makePromptLib({ ROOT, TOOLS, log = () => {} }) {
         }
         return out;
       };
-      const m = Hist.made({ olds: its.filter(x => x.old).map(x => ({ name: x.name, mtime: x.mtime })), curs: its.filter(x => !x.old).map(x => x.name), here: await files('成片'), hist: await files('历史记录/成片') });
+      const m = Hist.made({ olds: its.filter(x => x.old).map(x => ({ name: x.name, mtime: x.mtime })), curs: its.filter(x => !x.old).map(x => x.name),
+        rn: renames.get(its[0].seg), here: await files('成片'), hist: await files('历史记录/成片') });
       for (const it of its) it.clips = ((it.old ? m.old : m.cur).get(it.name) || []).map(c => ({ file: (c.old ? '历史记录/成片/' : '成片/') + segDir + '/' + c.vid, old: c.old }));
     }
   }

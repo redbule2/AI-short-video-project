@@ -217,7 +217,7 @@ async function run() {
       fill('.p-shot .shot-title', '听见脚步'); fill('.p-shot .shot-purpose', '由我决定的作用'); await saveNow();
       assert(textAt(promptPath) === original.replace('听见动静', '听见脚步'), '改标题时其他原文发生变化');
       assert(sideAt().镜头信息[0].作用 === '由我决定的作用', '作用没有保存');
-      assert(archives[0].prompt === original, '初次修改没有保留原始稿');
+      assert(archives.length === 0, '没出片的稿初次修改不进历史记录');
     });
     await check('调整顺序后作用、身份、关键词跟随原镜头', async () => {
       evalIn('moveShot(document.querySelector(".p-shot"), 1)'); await saveNow();
@@ -755,7 +755,7 @@ async function run() {
       const merged = textAt(pePath), tail = t => t.slice(t.indexOf('声音包括'));
       assert(merged.includes('镜头1：' + peMerged[0]) && merged.includes('镜头2：' + peMerged[1]) && !merged.includes('机位/景别/角度：'), '换成合并以后提示词里不是合并的那种');
       assert(merged.split('【事件脚本】')[0] === peText.split('【事件脚本】')[0] && tail(merged) === tail(peText), '换写法动了镜头以外的字');
-      assert(archives.length > kept && archives[archives.length - 1].prompt === peText, '换之前那一版没进历史记录');
+      assert(archives.length === kept, '没出片的稿切换写法不进历史记录');
       assert(!frame.contentDocument.querySelector('.zone') && cardAt(0).querySelector('.shot-caption').textContent.includes('一镜一段'), '换成合并以后镜头卡还是一栏一栏');
       frame.contentDocument.querySelector('.zseg button:not(.on)').click();
       await waitFor(() => peSide().镜头写法 === '分区' && !evalIn('dirty() || SAVING'), '拨回分区没存上');

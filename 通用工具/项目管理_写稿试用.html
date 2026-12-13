@@ -594,7 +594,7 @@ async function resumeJobs() {
 let PJ = '', OPENPATH = '', PROMPT = [], DIR = [], STEM = '', SEGDIR = '', KEY = '', SIDEF = [], NOTESF = [], HIST = [];
 let DOC = null, MTIME = 0, LASTTEXT = '', VER = 0, SAVEDVER = 0, SAVING = false, AGAIN = false, READY = false;
 const dirty = () => VER !== SAVEDVER;
-let MODE = '分镜', FREE = '', BASE_EDITOR = {}, SAVE_PROMISE = null, SAVE_RETRY = false, CONFLICT = false, ARCHIVED = false, SELECTED_ID = '', RECOVERY_PENDING = false;
+let MODE = '分镜', FREE = '', BASE_EDITOR = {}, SAVE_PROMISE = null, SAVE_RETRY = false, CONFLICT = false, SELECTED_ID = '', RECOVERY_PENDING = false;
 const EDITOR_KEYS = ['写法', '写法范围', '分镜稿', '自由稿', '镜头信息', '挂图', '镜头写法', '台词'];   // 镜头写法：分镜用合并还是分区（公用/写稿分区.js）；台词：台词写法是对话还是唱歌（11-30）
 const editorPart = side => Object.fromEntries(EDITOR_KEYS.filter(k => Object.prototype.hasOwnProperty.call(side, k)).map(k => [k, side[k]]));
 const newShotId = () => 'shot-' + crypto.randomUUID();
@@ -946,7 +946,7 @@ function hnMd() {
   const seen = new Map(), items = [];
   for (const l of allLines()) { const n = (seen.get(l.text) || 0) + 1; seen.set(l.text, n); const note = l.blk && HN.by.get(l.text); if (note) items.push({ where: l.where, text: l.text, n, note }); }
   const out = ['# 批注｜' + SEGDIR + ' 提示词 ' + vpShort(STEM), '', '文件：' + PROMPT.join('/'), '',
-    'AI 照 AGENTS.md 的「按批注修改」来改：只改批注说到的地方，别的一字不动；改版前原文件移进 历史记录，改完这份批注也移进去。', ''];
+    'AI 照 AGENTS.md 的「按批注修改」来改：只改批注说到的地方，别的一字不动；没出过片的就地改、不留历史记录，改完这份批注删掉。', ''];
   if (HN.general) out.push('## 整体', '批注：' + HN.general, '');
   [...items, ...HN.lost].forEach((x, i) => out.push(`## ${i + 1}｜${x.where}`, `原文${x.n > 1 ? `（第${x.n}处）` : ''}：${x.text}`, '批注：' + x.note, ''));
   return out.join('\n');
@@ -1220,7 +1220,7 @@ async function poll() {
     const ns = await stOf(NOTESF);
     if ((ns ? ns.mtime : 0) !== NOTES_MT) await loadNotes(ns);
     const hs = await stOf(HNF);
-    if ((hs ? hs.mtime : 0) !== HN_MT && !$('.hnote.edit')) await loadHNotes(hs);   // 你写的批注：AI 改完会把它收进历史记录，这里跟着清掉
+    if ((hs ? hs.mtime : 0) !== HN_MT && !$('.hnote.edit')) await loadHNotes(hs);   // 你写的批注：AI 改完会把它删掉（出过片的收进历史记录），这里跟着清掉
     if (SAVE_RETRY && !RECOVERY_PENDING && !CONFLICT) await save();   // 服务恢复后补存当前输入，不必再打字触发保存
   } catch (e) { /* 服务断了一下：下一轮再看 */ }
   finally { POLLING = false; }
@@ -1630,11 +1630,9 @@ async function askAI() {
   AI.busy = true; AI.since = Date.now(); setAsk();
   try {
     clearTimeout(ST); if (!await save()) { AI.busy = false; setAsk(); return; }
-    const stamp = stampNow();
-    if (await has(NOTESF)) {   // 上一轮的批注收进历史记录，连着这会儿的字留一版；没有上一轮批注的不留（11-30：留了就是和现在一模一样的重复版）
-      await FS.write([...HIST, STEM + '__' + stamp + '.txt'], LASTTEXT);
-      await FS.move(NOTESF, [...HIST, STEM + '_AI批注__' + stamp + '.md']);
-      ARCHIVED = true;   // 现在的字已经在历史记录里了：这一回再改字不用再留
+    if (await has(NOTESF)) {   // 上一轮的 AI 批注送回收站，字也不另存一版（12-08 他定：没出片之前不存历史记录）；老服务不会送，直接删
+      const r = await fetch(api(NOTESF.slice(0, -1), '?recycle'), { method: 'POST', headers: { ...HDR, 'Content-Type': 'application/json' }, body: JSON.stringify({ names: [NOTESF[NOTESF.length - 1]] }) }).catch(() => null);
+      if (!r || !r.ok || (await r.json()).没送走.length) await FS.remove(NOTESF);
     }
     NOTES = []; NOTES_MT = 0; NOTES_SUM = ''; renderNotes(); paintMarks();
     const r = await tellAI('请批注 ' + OPENPATH);
@@ -1653,7 +1651,7 @@ function paintAi() {
     h('p', { style: 'margin-top:10px' }, '一轮最多 8 条，要紧的排前面，看这三样：'),
     h('ol', null, h('li', null, '和剧本对不对得上（漏戏、加戏、顺序）'), h('li', null, '有没有犯写戏的老毛病'), h('li', null, '素材、站位、格式')),
     h('p', null, 'AI 只提意见，不改你的字。每条你自己选：「照改」就替你改，「不改」就算了。'),
-    h('p', { class: 'faint small' }, '引号、秒数这类小毛病不占条数，在「校对」里自动查。每批一轮，稿子先存一份到历史记录。'),
+    h('p', { class: 'faint small' }, '引号、秒数这类小毛病不占条数，在「校对」里自动查。'),
     h('p', { style: 'margin-top:14px' }, h('button', { class: 'btn dian', onclick: () => askAI() }, '请 AI 批'))));
   const fix = left.filter(n => n.lv === '要改').length, soft = left.length - fix, rank = n => (n.state ? 2 : 0) + (n.lv === '要改' ? 0 : 1);
   pane.replaceChildren(
