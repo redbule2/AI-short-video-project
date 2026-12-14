@@ -8,17 +8,31 @@
 (function () {
 'use strict';
 const C = window.Core;
-const HDR = { 'X-Antou': '1' };
+const HDR = Object.freeze({ 'X-Antou': '1' });   // 本机服务只认带这个头的 /api/ 请求（别的网页加不了）；页面要自己发请求（比如要看上传进度的）就用 Base.HDR，别另抄
 const MIME = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', wav: 'audio/wav', mp3: 'audio/mpeg', m4a: 'audio/mp4' };
 const mimeOf = n => MIME[(n.split('.').pop() || '').toLowerCase()] || '';
+/* 回话里说了为什么（JSON 的 error.message、error、message、错误）：opt.plain 时拿它当话 */
+const saidIn = d => (d && typeof d === 'object' && [d.error && d.error.message, d.error, d.message, d.错误].find(x => typeof x === 'string' && x)) || '';
 
 /* ---------- 本机服务 ---------- */
 const LINK = {
   on: false, v: 0, root: '', abs: '',
   url: parts => '/api/fs/' + parts.map(encodeURIComponent).join('/'),
-  async req(method, url, body, headers) {
-    const r = await fetch(url, { method, body, cache: 'no-store', headers: headers ? { ...HDR, ...headers } : HDR, keepalive: !!body && body.byteLength < 60000 });
-    if (!r.ok) throw new Error(r.status === 404 ? '没有这个文件' : r.status === 412 ? '同名文件已经存在，已保留原文件' : (await r.text()) || '本机服务出错 ' + r.status);
+  /* 发请求：带上本机服务认的头、不走缓存；回的是 fetch 的 Response。
+     出错扔 Error，上面带 status（几号错）和 body（回话：是 JSON 就解开，别的是原文，空的是 null）。话照旧：404「没有这个文件」、
+     412「同名文件已经存在…」，别的是服务回的原话；opt.plain（12-14 加）：不套这两句读写文件的话，照回话说（JSON 里说了为什么就用那句）。
+     opt.signal：中途不要了（AbortController）。连不上（服务没开、断了）照旧是 fetch 自己扔的 TypeError */
+  async req(method, url, body, headers, opt) {
+    const o = opt || {};
+    const r = await fetch(url, { method, body, cache: 'no-store', headers: headers ? { ...HDR, ...headers } : HDR, keepalive: !!body && body.byteLength < 60000, signal: o.signal });
+    if (!r.ok) {
+      let text = '';
+      try { text = await r.text(); } catch (e) { /* 回话没读完：只报几号错 */ }
+      let data = text || null;
+      if (text) try { data = JSON.parse(text); } catch (e) { /* 不是 JSON：留原文 */ }
+      const msg = !o.plain && r.status === 404 ? '没有这个文件' : !o.plain && r.status === 412 ? '同名文件已经存在，已保留原文件' : (o.plain && saidIn(data)) || text || '本机服务出错 ' + r.status;
+      throw Object.assign(new Error(msg), { status: r.status, body: data });
+    }
     return r;
   },
   /* 服务在不在：在就记下总文件夹叫什么、服务是第几版 */
@@ -135,9 +149,20 @@ const two = n => String(n).padStart(2, '0');
 const stampNow = () => { const d = new Date(); return d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + '-' + two(d.getHours()) + two(d.getMinutes()) + two(d.getSeconds()); };
 const nowText = (d = new Date()) => { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds()); };
 const timeOf = t => { const n = Date.parse(String(t || '').trim().replace(' ', 'T')); return isNaN(n) ? 0 : n; };
-const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+/* 停手 ms 毫秒才跑，只跑最后那一回（照那回给的参数）。回的函数上（12-14 加）：cancel() 不跑了；flush() 有没跑的马上跑 */
+const debounce = (fn, ms) => {
+  let t = 0, args = null, self;
+  const run = () => { t = 0; const a = args; args = null; fn.apply(self, a); };
+  const d = function (...a) { args = a; self = this; clearTimeout(t); t = setTimeout(run, ms); };
+  d.cancel = () => { clearTimeout(t); t = 0; args = null; };
+  d.flush = () => { if (t) { clearTimeout(t); run(); } };
+  return d;
+};
 const isComposing = e => e.isComposing || e.keyCode === 229;
 const store = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* 存满了就不存 */ } };
+/* 记在这台电脑浏览器里的设置，存成 JSON（12-14 加）：lsGet(名, 没有时给的)；lsSet(名, 值)，值是 null、undefined 就删掉 */
+const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 存满了就不存 */ } };
 
 /* ---------- 网址：页面之间只靠它传话。p＝项目，s＝第几场 ---------- */
 /* a＝资产那一页点开的一样东西（它的图的路径），from＝从哪一页点过来的，v＝哪一条提示词（关键帧）（11-14 加的，资产那一页用） */
@@ -155,5 +180,5 @@ function pageUrl(page, { p, s, ...more } = {}, hash) {
    它只认嵌着打开（?embed=1）；不嵌着打开会转回流水线首页（老页面 2026-11-13 下掉了） */
 const shellUrl = parts => '/?embed=1' + (parts && parts.length ? '#open=' + parts.map(encodeURIComponent).join('/') : '');
 
-window.Base = { C, LINK, FS, askAI, CH, HOME, at, projects, scanScripts, mimeOf, two, stampNow, nowText, timeOf, debounce, isComposing, store, query, pageUrl, shellUrl };
+window.Base = { C, HDR, LINK, FS, askAI, CH, HOME, at, projects, scanScripts, mimeOf, two, stampNow, nowText, timeOf, debounce, isComposing, store, lsGet, lsSet, query, pageUrl, shellUrl };
 })();

@@ -1,0 +1,160 @@
+{
+  "episodeId": "e002",
+  "status": "draft",
+  "title": "只差一分钟",
+  "pickup": "宋迟重新点上灯，照亮来人的脸：一个浑身湿透的年轻女人，眼睛一直盯着他怀里",
+  "core": "闻棠说出账册来自档案馆的无主铁箱，被擦掉的名字是宋迟；宋迟用铜钥匙开动停了十年的钟，钟停在四点十六分",
+  "hook": "秒针跳了一下，钟面停在四点十六分，离账册上的时间只差一分钟",
+  "scenes": [
+    {
+      "id": "s_vhkgn0d2",
+      "io": "内",
+      "place": "钟楼顶层机房",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_ibvw3oob",
+          "text": "△ 宋迟擦着火柴，重新点上油灯。门口站着一个年轻女人，浑身湿透，发梢滴水，眼睛盯着他鼓起的衣襟。\n宋迟：你是谁？",
+          "sec": null,
+          "src": null,
+          "fidelity": "new",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_qnzihc41",
+          "text": "△ 女人往前迈了一步，水顺着衣角滴在地板上。\n闻棠：闻棠。市档案馆的临时工。\n宋迟：档案馆的人，跑钟楼来？",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_q15gpqhj",
+          "text": "△ 宋迟一只手按住怀里的账册，没往外拿，身子往后让了半步。\n宋迟：账册哪来的？\n闻棠：馆里一只铁箱。没人登记过。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_hqpt1qpf",
+          "text": "△ 闻棠回头看了一眼黑洞洞的楼梯口，攥紧湿透的衣角。\n闻棠（低声）：翻出来第二天，就有人跟着我。\n宋迟：谁？\n闻棠：不知道。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_gikqvyq7",
+          "text": "△ 宋迟掏出账册，凑到油灯下，翻到最后一页。纸上只有一行字：明天四点十七分。\n宋迟：这页没名字。\n闻棠：最后一页原来不是空的。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_wjaceyhz",
+          "text": "△ 闻棠伸出手指，点在那行时间前面。纸面上有一小片被磨毛的白痕。\n闻棠：本来有个名字。我用橡皮擦了。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_g1hoiey1",
+          "text": "△ 宋迟的拇指慢慢抹过那片发毛的纸面，抬起头盯着她。\n宋迟：谁的名字？",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_150mrdz4",
+          "text": "△ 闻棠嘴唇发白，直直看着宋迟的眼睛，停了两秒。\n闻棠：你的。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_kwyoweol",
+          "text": "△ 宋迟合上账册，一句话没说。他抬手把铜钥匙从脖子上摘下来，攥进手心，转身往大钟走。\n闻棠：宋师傅？你干什么？",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_rinlq5f3",
+      "io": "内",
+      "place": "大钟背后",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_44r9646d",
+          "text": "△ 宋迟提着油灯蹲在大钟背后，用袖子抹开一层厚灰，露出一个小小的锁孔。闻棠跟过来，弯腰看。\n闻棠：这儿有个锁孔？\n宋迟：十年了，没人看过这儿。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_k6sst8e4",
+          "text": "△ 宋迟把铜钥匙插进锁孔，手停了一下，用力一拧。\n音效：咔哒。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_1b95a7xy",
+          "text": "△ 大钟里的齿轮轻轻一颤。宋迟抓起油灯站起来，探身绕到钟侧，灯光照上钟面。秒针跳了一下。\n闻棠：它……走了？",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_5o0ocyou",
+          "text": "△ 灯光里，指针停住不动。闻棠捂住嘴，眼睛落到宋迟手里的账册上。宋迟盯着钟面，攥紧铜钥匙。\n宋迟：四点十六。\n字幕：离四点十七分，只差一分钟。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    }
+  ],
+  "suggestions": [],
+  "notes": [],
+  "aiRef": {
+    "chapters": [
+      "c0003"
+    ],
+    "chars": 184,
+    "people": 2,
+    "prevTail": true,
+    "at": "2026-12-12 09:12:53",
+    "jobId": "j_sf96wafp"
+  },
+  "basedOnPlanHash": "28fa87c94b9486af",
+  "rev": 1,
+  "updatedAt": "2026-12-12 09:12:53"
+}

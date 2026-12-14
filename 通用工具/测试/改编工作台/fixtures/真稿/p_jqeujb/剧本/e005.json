@@ -1,0 +1,171 @@
+{
+  "episodeId": "e005",
+  "status": "draft",
+  "title": "小仓里的电台",
+  "pickup": "天快亮了，周屿望着窗外的暗礁，讲起望潮号那一夜。",
+  "core": "周屿讲出望潮号沉船和不亮的灯，两人用阿婆的钥匙打开小仓，找到陈伯的电台，里面藏着一封信。",
+  "hook": "潮水封住门口，电台背板一拧开，里面塞着一只干信封。",
+  "scenes": [
+    {
+      "id": "s_79uopk4e",
+      "io": "内",
+      "place": "灯塔顶层灯室",
+      "time": "晨",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_2e57t2p5",
+          "text": "△ 林见夏攥着信纸，盯着周屿。周屿没接话，转身望向窗外的暗礁，天边泛起灰白。\n林见夏：那盏灯，出过什么事？\n周屿：望潮号。就撞在那片礁上。",
+          "sec": null,
+          "src": "c0011",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_i5ubg0qm",
+          "text": "△ 周屿抬手按住窗玻璃，指着远处一块黑礁。\n周屿：那晚起大雾，船上十一个人。船长看不见灯，偏了航线。",
+          "sec": null,
+          "src": "c0011",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_lhbt9kfj",
+          "text": "△ 周屿两手攥紧窗框，指节发白。\n周屿：我拼命转那盏灯，它就是不亮。\n周屿：救上来七个。四个没回来。",
+          "sec": null,
+          "src": "c0011",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_394xtaev",
+          "text": "林见夏：灯为什么坏？\n周屿：港务站说线路老化，是我没看好。\n△ 林见夏眉头一拧，走到大灯跟前，蹲下扒开底座的接线。",
+          "sec": null,
+          "src": "c0011",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_un58knxi",
+          "text": "△ 林见夏捏着新换的线往下捋，一直捋到墙角，停在一只挂着锁的铁盒前。\n林见夏：老化，不会一夜坏成这样。这是什么？\n周屿：控制箱。钥匙在港务站。",
+          "sec": null,
+          "src": "c0011",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_txaush27",
+          "text": "△ 林见夏掏出系着红绳的铜钥匙，往锁眼上一比，太大，插不进。她把钥匙放进周屿手心。\n林见夏：阿婆给你的。底下小仓，陈伯用过。",
+          "sec": null,
+          "src": "c0011",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_x08qudm1",
+          "text": "△ 周屿低头看着手心里那圈褪成粉色的红绳，半天没动。\n周屿：我问她要过三回。她都没给。",
+          "sec": null,
+          "src": "c0011",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_eiehz475",
+      "io": "外",
+      "place": "灯塔礁石背面",
+      "time": "晨",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_k8bx5hjf",
+          "text": "△ 两人绕到礁石背面，周屿拨开石缝，露出一扇半埋在石头里的木门。他插进钥匙，拧了三圈，门吱呀一声开了。",
+          "sec": null,
+          "src": "c0012",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_b6hl16qn",
+      "io": "内",
+      "place": "灯塔底下的小仓",
+      "time": "晨",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_52f6aygj",
+          "text": "△ 石墙小仓里，长桌上摆着一台生锈的老电台，旁边堆着一摞发黄的本子。林见夏拿起最上面一本翻开。\n周屿：陈伯走得急，什么都没交代。",
+          "sec": null,
+          "src": "c0012",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_rzc67spf",
+          "text": "△ 林见夏翻到一页，手指停在一行字上。\n林见夏：又收到了，还是那个频率，还是听不清。\n△ 周屿凑过来看完，抬头望向那台电台。",
+          "sec": null,
+          "src": "c0012",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_360vg06j",
+          "text": "△ 林见夏拧背板螺丝，拧不动。她摊开工具包，往螺丝上滴松动剂。\n周屿：能修吗？\n△ 螺丝“咯”地一声松了。\n林见夏：能修。得几天。",
+          "sec": null,
+          "src": "c0012",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_5w57hm6a",
+          "text": "△ 海水从门缝底下漫进来，周屿回头，门外的礁石路已经被潮水淹没。\n周屿：出不去了。得等下次退潮。\n林见夏：那就修。",
+          "sec": null,
+          "src": "c0012",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_b79lzuux",
+          "text": "△ 林见夏拧下最后一颗螺丝，掀开背板。电台肚子里，塞着一只干干的信封。",
+          "sec": null,
+          "src": "c0012",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    }
+  ],
+  "suggestions": [],
+  "notes": [],
+  "aiRef": {
+    "chapters": [
+      "c0011",
+      "c0012"
+    ],
+    "chars": 1040,
+    "people": 3,
+    "prevTail": true,
+    "at": "2026-12-12 11:13:21",
+    "jobId": "j_auxbiec3",
+    "engine": "claude"
+  },
+  "basedOnPlanHash": "e66343950d43f2d8",
+  "rev": 1,
+  "updatedAt": "2026-12-12 11:13:21"
+}

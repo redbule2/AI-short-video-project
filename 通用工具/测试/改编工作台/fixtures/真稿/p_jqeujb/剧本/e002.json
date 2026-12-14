@@ -1,0 +1,280 @@
+{
+  "episodeId": "e002",
+  "status": "draft",
+  "title": "背面渗出的字",
+  "pickup": "阿成从甲板上爬起来，船老大追问林见夏怎么知道钢缆会断。",
+  "core": "林见夏看到灯塔在打信号，夜里又收到第二封信，背面渗出一行字：下一个出事的是你认识的人。",
+  "hook": "螺丝滚了一地，里屋传来一声咳嗽。",
+  "scenes": [
+    {
+      "id": "s_9dqmxnbn",
+      "io": "外",
+      "place": "三号码头",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_jjyu94tn",
+          "text": "△ 阿成撑着湿甲板爬起来，脸白得像纸。顺安号的船老大从舱口冲出来，看见砸烂的网筐，腿一软蹲在地上。\n顺安号的船老大：你怎么知道的？",
+          "sec": null,
+          "src": "c0004",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_e3qe8a2f",
+          "text": "△ 林见夏站起来，拍掉膝盖上的水，没看他，目光落在甲板上那截断开的钢缆上。\n林见夏：这缆早该换了。你们没换。",
+          "sec": null,
+          "src": "c0004",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_p9bck88n",
+          "text": "△ 林见夏蹲到断口旁，拇指抹过钢丝。断口一半齐整，一半起毛。\n林见夏：老早就裂了。没人看出来。",
+          "sec": null,
+          "src": "c0004",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_kov7er8l",
+          "text": "△ 林见夏掏出手机，对着断口拍了两张，起身把手机揣回兜里。阿成缩在网筐边，嘴唇还在抖。\n林见夏：明天把缆送铺子来。我要看。",
+          "sec": null,
+          "src": "c0004",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_67rjnxhc",
+      "io": "外",
+      "place": "雾港海边路",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_n946lgct",
+          "text": "△ 林见夏独自走在海边路上，雾散了些。港外礁石上的灯塔，光闪三下，停住，又闪三下。她站住了。",
+          "sec": null,
+          "src": "c0004",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_5l2qm3gv",
+          "text": "△ 灯光忽然稳住，不再闪。塔顶窗口边立着一个人影，朝码头这边一动不动。林见夏盯着那个窗口。\n林见夏OS：周屿……在看我？",
+          "sec": null,
+          "src": "c0004",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_jgbrirdm",
+          "text": "△ 林见夏把外套领口攥紧，加快脚步往老街走。走出一段，她回头，塔顶的人影还在。",
+          "sec": null,
+          "src": "c0004",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_mnta0b2e",
+      "io": "内",
+      "place": "老街修理铺",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_5ayf55wd",
+          "text": "△ 工作台上盘着那截断钢缆。顺安号的船老大把两条黄鱼往台上搁，林见夏拎起来塞回他手里。\n林见夏：缆钱照算。鱼不要。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_zn4vygxl",
+          "text": "△ 阿成扒着门框不敢进，憋红了脸。\n阿成：姐，谢谢你。\n顺安号的船老大（压低声）：码头都说你邪门。昨晚灯塔也乱闪，周家那孩子，望潮号就他一个看见的。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_vcgac2ad",
+          "text": "△ 卷帘门已经拉下，墙上的钟指着两点。门缝底下滑进一只信封。林见夏冲过去拽起卷帘门，街上只有浓雾，没有人。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_wkid07ed",
+          "text": "△ 林见夏坐回台灯下，抽出信纸，只有一行字。她翻到背面，背面一片空白。\n林见夏（念）：记住，不要只看正面。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_khjadsbm",
+          "text": "△ 林见夏举着纸背对着灯看了很久，泄了气，手指往纸背上一按。指头底下，字迹一点点洇了出来，像水渗出纸面。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_pg5fl5cw",
+          "text": "字幕：下一个出事的，是你认识的人。\n△ 林见夏的手一松，信纸飘落在工作台上。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_s9x846sj",
+          "text": "△ 林见夏抓过笔，在手背上一笔一笔写：阿婆、老吴……笔尖刚落第三个名字。\n音效：里屋，一声咳嗽。\n△ 林见夏猛地回头，胳膊肘撞翻零件盒，螺丝滚了一地。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    }
+  ],
+  "suggestions": [
+    {
+      "id": "g_qybuar0n",
+      "kind": "edit",
+      "beatId": "b_zn4vygxl",
+      "label": "更口语",
+      "instruction": "船老大的话再土一点，像渔民说的",
+      "oldText": "△ 阿成扒着门框不敢进，憋红了脸。\n阿成：姐，谢谢你。\n顺安号的船老大（压低声）：码头都说你邪门。昨晚灯塔也乱闪，周家那孩子，望潮号就他一个看见的。",
+      "newText": "△ 阿成扒着门框不敢进，憋红了脸。\n阿成：姐，谢谢你。\n顺安号的船老大（压低声）：码头上都讲你邪性哩。昨夜灯塔也瞎闪。望潮号那档子事，就周家后生一个瞅见。",
+      "why": "船老大的话换成渔民土话，其余原样保留。",
+      "state": "open",
+      "at": "2026-12-12 09:18:26",
+      "jobId": "j_11q97wl8"
+    },
+    {
+      "id": "g_a3sl24zm",
+      "kind": "edit",
+      "beatId": "b_e3qe8a2f",
+      "label": "节奏再快一点，码头那场压",
+      "instruction": "节奏再快一点，码头那场压掉一条",
+      "oldText": "△ 林见夏站起来，拍掉膝盖上的水，没看他，目光落在甲板上那截断开的钢缆上。\n林见夏：这缆早该换了。你们没换。",
+      "newText": "△ 林见夏拍掉膝盖上的水，没看他，蹲到断开的钢缆旁，拇指抹过断口：一半齐整，一半起毛。\n林见夏：早就裂了。你们没换。",
+      "why": "把看断口并进来，一条讲清缆早裂了",
+      "state": "open",
+      "at": "2026-12-12 09:18:38",
+      "jobId": "j_4uaelybd"
+    },
+    {
+      "id": "g_305x36l0",
+      "kind": "remove",
+      "beatId": "b_p9bck88n",
+      "label": "节奏再快一点，码头那场压",
+      "instruction": "节奏再快一点，码头那场压掉一条",
+      "oldText": "△ 林见夏蹲到断口旁，拇指抹过钢丝。断口一半齐整，一半起毛。\n林见夏：老早就裂了。没人看出来。",
+      "newText": "",
+      "why": "内容已并进第2条，码头戏少一条，节奏更快",
+      "state": "open",
+      "at": "2026-12-12 09:18:38",
+      "jobId": "j_4uaelybd"
+    }
+  ],
+  "notes": [
+    {
+      "id": "n_0izz2n6v",
+      "beatId": "b_zn4vygxl",
+      "level": "要改",
+      "kind": "台词",
+      "quote": "昨晚灯塔也乱闪，周家那孩子",
+      "note": "船老大这句太长，灯塔和望潮号的事原著里他没说过。",
+      "why": "超过20字又在交代背景，而且是原著没有的情节。",
+      "fix": "△ 阿成扒着门框不敢进，憋红了脸。\n阿成：姐，谢谢你。\n顺安号的船老大（压低声）：码头上都说你邪门。",
+      "state": "open",
+      "jobId": "j_qpvqygag"
+    },
+    {
+      "id": "n_q9egce0c",
+      "beatId": "b_vcgac2ad",
+      "level": "提醒",
+      "kind": "连贯",
+      "quote": "卷帘门已经拉下，墙上的钟指着两点",
+      "note": "上一条人还在铺子里，这一条直接跳到半夜两点。",
+      "why": "没有交代时间过了多久，观众会以为是同一时刻。",
+      "fix": "△ 夜深，船老大和阿成早走了。卷帘门已经拉下，墙上的钟指着两点。门缝底下滑进一只信封。林见夏冲过去拽起卷帘门，街上只有浓雾，没有人。",
+      "state": "open",
+      "jobId": "j_qpvqygag"
+    },
+    {
+      "id": "n_ukd8t97i",
+      "beatId": "b_5l2qm3gv",
+      "level": "提醒",
+      "kind": "连贯",
+      "quote": "周屿……在看我？",
+      "note": "周屿第一次被提到，观众不知道他是谁。",
+      "why": "名字没有来由，这句心里话就落空了。",
+      "fix": "△ 灯光忽然稳住，不再闪。塔顶窗口边立着一个人影，朝码头这边一动不动。林见夏盯着那个窗口。\n林见夏OS：守灯塔的……在看我？",
+      "state": "open",
+      "jobId": "j_qpvqygag"
+    },
+    {
+      "id": "n_0b8xt2z2",
+      "beatId": "b_khjadsbm",
+      "level": "提醒",
+      "kind": "拍不了",
+      "quote": "看了很久，泄了气",
+      "note": "「很久」「泄了气」都是概括的说法，拍不出来。",
+      "why": "镜头只能拍动作，拍不出时间长短和心情。",
+      "fix": "△ 林见夏把纸背凑到台灯下，翻来覆去地照，还是什么都没有。她叹口气，手指往纸背上一按。指头底下，字迹一点点洇了出来，像水渗出纸面。",
+      "state": "open",
+      "jobId": "j_qpvqygag"
+    },
+    {
+      "id": "n_b4rkdnz9",
+      "beatId": "b_p9bck88n",
+      "level": "提醒",
+      "kind": "节奏",
+      "quote": "老早就裂了。没人看出来。",
+      "note": "第2到第4条连着三条都在说钢缆早坏了。",
+      "why": "一样的意思重复说，开场的劲就泄了。",
+      "fix": "△ 林见夏蹲到断口旁，拇指抹过钢丝。断口一半齐整，一半起毛。",
+      "state": "open",
+      "jobId": "j_qpvqygag"
+    }
+  ],
+  "aiRef": {
+    "chapters": [
+      "c0004",
+      "c0005"
+    ],
+    "chars": 1128,
+    "people": 4,
+    "prevTail": true,
+    "at": "2026-12-12 09:16:50",
+    "jobId": "j_be4eidu9"
+  },
+  "basedOnPlanHash": "34043dd92340b19c",
+  "rev": 4,
+  "updatedAt": "2026-12-12 09:19:08"
+}

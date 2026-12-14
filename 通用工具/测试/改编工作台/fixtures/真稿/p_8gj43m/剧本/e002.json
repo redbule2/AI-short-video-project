@@ -1,0 +1,234 @@
+{
+  "episodeId": "e002",
+  "status": "draft",
+  "title": "三点十分断缆",
+  "pickup": "林见夏盯着潮位表，退潮三点零五分，她抓起工具包冲进雨里。",
+  "core": "林见夏赶到三号码头，在钢缆断开前扑倒阿成，回程时看见灯塔打信号，塔顶有人在看她。",
+  "hook": "雾里灯塔闪三下停一下，塔顶窗口有个人影正望着她。",
+  "scenes": [
+    {
+      "id": "s_k1f7pp1z",
+      "io": "内",
+      "place": "雾港修理铺",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_ydi7pvmu",
+          "text": "△ 林见夏攥着信纸冲到墙边的潮位表前，手指顺着今天那一行往下划，停在一格上。\n林见夏（低声）：退潮，三点零五。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_oz3bjhq8",
+          "text": "△ 挂钟指着两点二十五。林见夏看看钟，又看看信上的「三点十分」，牙咬住下唇。\n林见夏OS：潮退到底，船往下沉，吊杆吃劲最狠。要断，就断在那会儿。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_uzvn3e0m",
+          "text": "△ 林见夏抓起工具包和手电筒，套上外套，把卷帘门拽开一半，弯腰钻进雨雾里。\n林见夏OS：被耍就被耍。万一是真的呢。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_7z2m4h05",
+      "io": "外",
+      "place": "三号码头·顺安号甲板",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_q0rcqmdc",
+          "text": "△ 林见夏踩着湿滑的木板跑到码头最里头。顺安号甲板上亮着一盏灯，灯下有个穿黄雨衣的人，正弓腰往吊杆底下拖网筐。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_pqw8c25z",
+          "text": "△ 林见夏抬腕看表，指针停在三点零七。\n林见夏（大喊）：喂——黄雨衣！离开吊杆！\n△ 阿成直起腰回头看她，没动。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_g632abcu",
+          "text": "△ 林见夏跳上跳板冲过去，一把拽住阿成的胳膊往后拖，两人一起摔倒在甲板上。\n音效：头顶「嘣」的一声，像琴弦断了。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_qa30ahk9",
+          "text": "△ 钢缆抽下来，吊钩砸在两人刚才站的地方，那筐网被砸得稀烂，木屑溅到林见夏脸上。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_itkc8l61",
+          "text": "△ 阿成坐在甲板上，脸白得像纸，嘴唇直哆嗦，盯着那堆烂网筐。\n阿成：姐……姐，谢谢你。",
+          "sec": null,
+          "src": "c0004",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_lg2r5l8j",
+          "text": "△ 船老大从舱里冲出来，看见砸烂的网筐，腿一软蹲在地上，抬头瞪着林见夏。\n船老大：你怎么知道的？",
+          "sec": null,
+          "src": "c0004",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_3u2r1wbm",
+          "text": "△ 林见夏没看他，蹲下用手电照钢缆断口，断口一半齐，一半毛。\n林见夏：这缆早该换了，你们没换。",
+          "sec": null,
+          "src": "c0004",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_tft8d9pp",
+      "io": "外",
+      "place": "海边小路",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_3bxr29hp",
+          "text": "△ 雾散了些，林见夏拎着工具包走在海边小路上，忽然停住脚。远处礁石上的灯塔，光闪三下，停一下，又闪三下。",
+          "sec": null,
+          "src": "c0004",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_yhzc6av6",
+          "text": "△ 林见夏盯着那道光，手攥紧工具包的带子。\n林见夏OS：周屿。望潮号那一夜，只有他看见了。",
+          "sec": null,
+          "src": "c0004",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_lrwuwk5q",
+          "text": "△ 灯塔又闪三下，停住。塔顶窗口边，一个人影一动不动，正朝林见夏这边望着。",
+          "sec": null,
+          "src": "c0004",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    }
+  ],
+  "suggestions": [
+    {
+      "id": "g_sk2l7kic",
+      "kind": "edit",
+      "beatId": "b_pqw8c25z",
+      "label": "更紧张",
+      "instruction": "更紧张一点，台词更短",
+      "oldText": "△ 林见夏抬腕看表，指针停在三点零七。\n林见夏（大喊）：喂——黄雨衣！离开吊杆！\n△ 阿成直起腰回头看她，没动。",
+      "newText": "△ 林见夏抬腕，表针跳到三点零七。吊杆上的钢缆吱吱作响。\n林见夏（大喊）：黄雨衣！走开！\n△ 阿成直起腰回头看她，愣在吊杆底下没动。\n林见夏：快！",
+      "why": "台词砍短成两三个字的命令，加了钢缆响声，阿成愣着不动，更紧张。",
+      "state": "open",
+      "at": "2026-12-12 11:10:11",
+      "jobId": "j_3cg3jtku"
+    }
+  ],
+  "notes": [
+    {
+      "id": "n_e2c6dcta",
+      "beatId": "b_yhzc6av6",
+      "level": "提醒",
+      "kind": "连贯",
+      "quote": "周屿。望潮号那一夜，只有他看见了。",
+      "note": "周屿第一次被提到，观众不知道他是灯塔看守人。",
+      "why": "人名和灯塔对不上，这个钩子的分量就弱了。",
+      "fix": "△ 林见夏盯着那道光，手攥紧工具包的带子。\n林见夏OS：灯塔上的周屿……望潮号那一夜，只有他看见了。",
+      "state": "open",
+      "jobId": "j_zcj8c4uw"
+    },
+    {
+      "id": "n_9mzn4trz",
+      "beatId": "b_itkc8l61",
+      "level": "提醒",
+      "kind": "台词",
+      "quote": "姐……姐，谢谢你。",
+      "note": "原著里阿成吓得说不出整话，这句道谢太完整了。",
+      "why": "人刚死里逃生，说话太顺就不像真的被吓坏了。",
+      "fix": "△ 阿成坐在甲板上，脸白得像纸，嘴唇直哆嗦，盯着那堆烂网筐。\n阿成：姐……我、我……",
+      "state": "open",
+      "jobId": "j_zcj8c4uw"
+    },
+    {
+      "id": "n_twiqrvfb",
+      "beatId": "b_3u2r1wbm",
+      "level": "提醒",
+      "kind": "拍不了",
+      "quote": "断口一半齐，一半毛",
+      "note": "观众看不懂一半齐一半毛是什么意思。",
+      "why": "没人点破这是老裂口，「早该换」就少了依据。",
+      "fix": "△ 林见夏没看他，蹲下用手电照钢缆断口，断口一半齐，一半毛。\n林见夏：老早就裂了。这缆早该换了，你们没换。",
+      "state": "open",
+      "jobId": "j_zcj8c4uw"
+    },
+    {
+      "id": "n_ebnftb7y",
+      "beatId": "b_pqw8c25z",
+      "level": "提醒",
+      "kind": "连贯",
+      "quote": "阿成直起腰回头看她",
+      "note": "还没交代这人是谁，画面行就直接叫他阿成。",
+      "why": "演员表里对不上号，观众要到第8条才知道他叫什么。",
+      "fix": "△ 林见夏抬腕看表，指针停在三点零七。\n林见夏（大喊）：喂——黄雨衣！离开吊杆！\n△ 黄雨衣（阿成，十九岁）直起腰回头看她，没动。",
+      "state": "open",
+      "jobId": "j_zcj8c4uw"
+    }
+  ],
+  "aiRef": {
+    "chapters": [
+      "c0003",
+      "c0004"
+    ],
+    "chars": 1086,
+    "people": 4,
+    "prevTail": true,
+    "at": "2026-12-12 11:09:15",
+    "jobId": "j_ch794h1v",
+    "engine": "claude"
+  },
+  "basedOnPlanHash": "1a8c21369db46ccb",
+  "rev": 3,
+  "updatedAt": "2026-12-12 11:10:34"
+}

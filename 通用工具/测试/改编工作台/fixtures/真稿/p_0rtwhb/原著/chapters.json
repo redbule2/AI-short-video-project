@@ -1,0 +1,149 @@
+{
+  "nextId": 11,
+  "chapters": [
+    {
+      "id": "c0001",
+      "order": 1,
+      "no": 1,
+      "vol": null,
+      "title": "回山",
+      "rawTitle": "第一章 回山",
+      "kind": "正文",
+      "chars": 699,
+      "hash": "bc5552216197e521",
+      "hidden": false,
+      "flags": []
+    },
+    {
+      "id": "c0002",
+      "order": 2,
+      "no": 2,
+      "vol": null,
+      "title": "秤砣",
+      "rawTitle": "第二章 秤砣",
+      "kind": "正文",
+      "chars": 646,
+      "hash": "7158d944f601162a",
+      "hidden": false,
+      "flags": []
+    },
+    {
+      "id": "c0003",
+      "order": 3,
+      "no": 3,
+      "vol": null,
+      "title": "空了的茶仓",
+      "rawTitle": "第三章 空了的茶仓",
+      "kind": "正文",
+      "chars": 583,
+      "hash": "1bbb3e20df6ebe8f",
+      "hidden": false,
+      "flags": []
+    },
+    {
+      "id": "c0004",
+      "order": 4,
+      "no": 4,
+      "vol": null,
+      "title": "掌柜的价钱",
+      "rawTitle": "第四章 掌柜的价钱",
+      "kind": "正文",
+      "chars": 513,
+      "hash": "3bbd6348269e32f3",
+      "hidden": false,
+      "flags": []
+    },
+    {
+      "id": "c0005",
+      "order": 5,
+      "no": 5,
+      "vol": null,
+      "title": "请假条 作者的话",
+      "rawTitle": "请假条 作者的话",
+      "kind": "其他",
+      "chars": 86,
+      "hash": "51b086502f6a7f48",
+      "hidden": false,
+      "flags": [
+        "short",
+        "adLike"
+      ]
+    },
+    {
+      "id": "c0006",
+      "order": 6,
+      "no": 6,
+      "vol": null,
+      "title": "雨夜焙火",
+      "rawTitle": "第五章 雨夜焙火",
+      "kind": "正文",
+      "chars": 592,
+      "hash": "7f6e47932a36cafc",
+      "hidden": false,
+      "flags": []
+    },
+    {
+      "id": "c0007",
+      "order": 7,
+      "no": 7,
+      "vol": null,
+      "title": "外公的账本",
+      "rawTitle": "第六章 外公的账本",
+      "kind": "正文",
+      "chars": 547,
+      "hash": "3a4b0358c8dd1825",
+      "hidden": false,
+      "flags": []
+    },
+    {
+      "id": "c0008",
+      "order": 8,
+      "no": 8,
+      "vol": null,
+      "title": "卫生院的大夫",
+      "rawTitle": "第七章 卫生院的大夫",
+      "kind": "正文",
+      "chars": 543,
+      "hash": "6db19a68ddbb10dc",
+      "hidden": false,
+      "flags": []
+    },
+    {
+      "id": "c0009",
+      "order": 9,
+      "no": 9,
+      "vol": null,
+      "title": "半张茶票",
+      "rawTitle": "第八章 半张茶票",
+      "kind": "正文",
+      "chars": 510,
+      "hash": "caa7df71f63b49a9",
+      "hidden": false,
+      "flags": []
+    },
+    {
+      "id": "c0010",
+      "order": 10,
+      "no": 10,
+      "vol": null,
+      "title": "开仓",
+      "rawTitle": "第九章 开仓",
+      "kind": "正文",
+      "chars": 609,
+      "hash": "bbb3463d83f123d7",
+      "hidden": false,
+      "flags": []
+    }
+  ],
+  "log": {
+    "encoding": "utf-8",
+    "rule": "auto",
+    "removedToc": true,
+    "removedLines": 0,
+    "notes": [
+      "开头有 11 行目录，已经去掉了",
+      "开头 45 字（书名、作者之类）没算进章节"
+    ]
+  },
+  "rev": 1
+}

@@ -1,0 +1,170 @@
+{
+  "episodeId": "e001",
+  "status": "draft",
+  "title": "仓门锁着，钥匙没了",
+  "pickup": "",
+  "core": "晚禾回云岙奔丧，见外公留字要那一筒等她，茶仓钥匙却找不到；秤砣上门讨四十担工钱，说外公走前那晚有人从茶仓下山。",
+  "hook": "秤砣回头看了眼门外，压低声音：那晚有人背着蓝布竹篓从仓那边下山。",
+  "scenes": [
+    {
+      "id": "s_pi8gcfjq",
+      "io": "内",
+      "place": "云岙老屋堂屋",
+      "time": "日",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_w5kdsayg",
+          "text": "△ 苏晚禾背包还勒在肩上，站在外公照片前，从相框底下抽出一张字条，手指一顿。\n苏晚禾（低声念）：仓里那一筒，谁来都不许动……等晚禾。",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_lqenhx8y",
+          "text": "△ 晚禾把字条翻过来，背面一片空白。她抬头看照片，外公穿着洗白的蓝褂子，嘴抿得死紧。\n苏晚禾：一筒？哪一筒？",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_51vjoc43",
+      "io": "外",
+      "place": "屋后茶仓",
+      "time": "日",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_nh1yude8",
+          "text": "△ 晚禾攥着字条冲到屋后土坯房前，门上挂着一把铜锁。她伸手一拽，锁纹丝不动。\n音效：铜锁撞门板，哐的一声。",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_zbhgnp6k",
+          "text": "△ 晚禾蹲下，用指甲挑锁眼，挑出一团灰扑扑的蛛网，锁眼里还塞得满满的。\n苏晚禾OS：钥匙外公一直贴身带着，从不让我进。",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_nl9mpro7",
+          "text": "△ 晚禾绕茶仓走一圈，手摸过爬满爬山虎的土墙，后墙紧贴山坡，一扇窗都没有。\n苏晚禾：连个窗都没有，钥匙呢？",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_eq2y5dsf",
+      "io": "内",
+      "place": "云岙老屋堂屋",
+      "time": "晨",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_y63qpiv9",
+          "text": "△ 赵永福矮个宽肩，进门对着照片插上三炷香，扑通跪下，结结实实磕了三个头。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_y9fav581",
+          "text": "△ 晚禾从里屋出来。赵永福在门槛上坐下，掏出烟，瞄一眼照片，又塞回兜里。\n苏晚禾：秤砣叔，外公的钥匙呢？\n赵永福：收殓时身上就没有，屋里翻遍了，没找着。",
+          "sec": null,
+          "src": null,
+          "fidelity": "new",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_g81lid2u",
+          "text": "△ 赵永福搓搓膝盖，抬头看晚禾。\n赵永福：晚禾，你外公欠我一笔账。去年秋茶，我挑了四十担，说好开春结。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_8isyid7q",
+          "text": "苏晚禾：有字据吗？\n△ 赵永福咧嘴一笑，拍了拍胸口。\n赵永福：你外公的话，就是字据。跟他二十年，我没要过一张纸。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_ugdp79c4",
+          "text": "△ 晚禾拉开外公的抽屉，剪刀、麻绳底下压着一沓发黄的收据。她一张张摊到桌上。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_8c79bjex",
+          "text": "△ 晚禾把收据举到窗口的光下，一张张看完，放下最后一张。赵永福搓着手，眼睛往旁边躲。\n苏晚禾：没有一张写着你的名字。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_11tzw5jt",
+          "text": "苏晚禾：我信你。可我现在拿不出钱，后事办完，我想办法。\n△ 赵永福站起来，拍了拍裤子上的灰。\n赵永福：不急。我今天来，是说另一件事。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_ktlvyjot",
+          "text": "△ 赵永福回头看了一眼门外，往晚禾跟前凑近一步，压低嗓子。\n赵永福（低声）：你外公走前那晚，有人从你家仓那边下山——背着竹篓，篓口扎着蓝布。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    }
+  ],
+  "suggestions": [],
+  "notes": [],
+  "aiRef": {
+    "chapters": [
+      "c0001",
+      "c0002"
+    ],
+    "chars": 1370,
+    "people": 3,
+    "prevTail": false,
+    "at": "2026-12-12 09:14:44",
+    "jobId": "j_z9ps0rp2"
+  },
+  "basedOnPlanHash": "388b23d606da8674",
+  "rev": 1,
+  "updatedAt": "2026-12-12 09:14:44"
+}

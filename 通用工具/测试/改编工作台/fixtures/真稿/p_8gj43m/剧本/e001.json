@@ -1,0 +1,153 @@
+{
+  "episodeId": "e001",
+  "status": "draft",
+  "title": "门缝下的信",
+  "pickup": "",
+  "core": "大风夜里林见夏在修理铺值夜班，门缝下塞进一封没有邮戳的信，信上预言顺安号钢缆会断，落款日期是三年后。",
+  "hook": "林见夏看清落款日期，正是三年后的今天，信纸在她手里一抖。",
+  "scenes": [
+    {
+      "id": "s_8rphw324",
+      "io": "内",
+      "place": "雾港老街修理铺",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_pleookzk",
+          "text": "△ 卷帘门被风撞得哐哐直响。林见夏把冒白烟的烙铁搁回架子上，一低头，看见门缝底下多了一只信封。\n林见夏：谁？",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_bdc0guit",
+          "text": "△ 门外没人应声，只有风拍门。林见夏走过去蹲下，两根手指捏起信封。信封湿透了，边角往下滴水。\n林见夏：凌晨两点，往修理铺塞信？",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_wzeh2g21",
+          "text": "△ 林见夏把信封翻来翻去。正面一行蓝黑墨水字：「见夏亲启，请在退潮前拆开。」没贴邮票，也没有邮戳。\n林见夏：寄信人都不写。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_rwqa34tq",
+          "text": "△ 林见夏的拇指停在最后那个「开」字上，竖钩拖得老长。她抓起笔，在桌角废纸上写了个「开」，竖钩一样长。\n林见夏OS：这是我的写法。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_4hampq03",
+          "text": "△ 林见夏一把拉起卷帘门。街上空无一人，路灯在雾里晕成一团黄，一只塑料袋被风卷着滚到街角。\n林见夏：出来！",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_lfrw81rs",
+          "text": "△ 林见夏站在门口，攥着信封，盯着空街。雾里传来一声闷长的汽笛。\n林见夏OS：回雾港三年，望潮号沉了三年。夜班从没人敲过门。",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_vlhm2s49",
+          "text": "△ 林见夏拉下卷帘门，坐回工作台，抄起裁纸刀，一刀划开信封，抽出一张对折的信纸。纸是新的，摸着发潮。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_xsg1jb6u",
+          "text": "△ 林见夏把信纸摊在收音机旁，手指压着字，一行一行往下念。\n林见夏（低声）：今晚三点十分，三号码头，顺安号的吊杆钢缆会断。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_p40f0f3a",
+          "text": "△ 林见夏的手指往下移，停住。\n林见夏（低声）：吊杆底下站着人……你去得及。\n林见夏：谁喝多了，拿我开涮？",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_6b54z1gp",
+          "text": "△ 林见夏把信纸拍在桌上，又抓起来，眉头拧紧。\n林见夏OS：顺安号上礼拜才拖进港修吊杆。修吊杆的零件，是我卖的。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_h0lks5gx",
+          "text": "△ 林见夏把信封凑到鼻子底下闻，又抬起手腕闻自己的袖口，脸色沉下来。\n林见夏OS：咸腥味，混着机油。跟这铺子一个味，跟我一个味。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_9hrtvibs",
+          "text": "音效：挂钟「咔哒」跳了一格。\n△ 墙上挂钟指向两点二十。林见夏低头看落款，那里没有名字，只写着一个日期。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_u5k4dwn7",
+          "text": "△ 林见夏的指尖按住那串日期，嘴唇动了动。\n林见夏（低声）：三年后的……今天？\n△ 信纸在她手里一抖。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    }
+  ],
+  "suggestions": [],
+  "notes": [],
+  "aiRef": {
+    "chapters": [
+      "c0001",
+      "c0002"
+    ],
+    "chars": 1124,
+    "people": 2,
+    "prevTail": false,
+    "at": "2026-12-12 11:08:49",
+    "jobId": "j_ch794h1v",
+    "engine": "claude"
+  },
+  "basedOnPlanHash": "66e698c710cdd3fc",
+  "rev": 1,
+  "updatedAt": "2026-12-12 11:08:49"
+}

@@ -1,0 +1,180 @@
+{
+  "episodeId": "e004",
+  "status": "draft",
+  "title": "守了一夜",
+  "pickup": "咳嗽的是陈阿婆，她披着衣服说要趁夜去码头收鱼干。",
+  "core": "林见夏硬拦着阿婆，守了一夜也没出事。第二天阿婆托她把灯塔小仓的钥匙送给周屿，她这才想到要出事的可能是周屿。",
+  "hook": "林见夏想通灯塔闪光是在打信号，抓起外套冲出了门。",
+  "scenes": [
+    {
+      "id": "s_ua3vdwln",
+      "io": "内",
+      "place": "雾港老街修理铺·里屋",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_0dragw1e",
+          "text": "△ 林见夏一把推开里屋门。陈阿婆披着旧棉袄坐在床边，正弯腰穿鞋。\n林见夏：阿婆，你干什么？\n陈阿婆：码头晾着鱼。夜里要变天，我去收回来。",
+          "sec": null,
+          "src": "c0006",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_8g3zucis",
+          "text": "△ 林见夏扭头看墙上的潮位表，手指按住一行：退潮，三点四十分。\n林见夏：阿婆，今晚哪儿都别去。\n△ 陈阿婆没抬头，接着系鞋带。",
+          "sec": null,
+          "src": "c0006",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_jdljq7hg",
+          "text": "△ 林见夏蹲下，按住阿婆系鞋带的手，凑到她耳边。\n林见夏：哪儿都别去，听见没？鱼我明早去收。",
+          "sec": null,
+          "src": "c0006",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_xxcihh7e",
+          "text": "△ 陈阿婆眯着眼看她半天。\n陈阿婆：丫头，你脸色咋这么难看？\n△ 林见夏不答，把阿婆脚上的鞋脱下来，摆回床底下。",
+          "sec": null,
+          "src": "c0006",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_u75q3l9e",
+      "io": "内",
+      "place": "雾港老街修理铺",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_qy8t1k7g",
+          "text": "△ 林见夏退出里屋，带上门，抓起桌上一根筷子，横着别进门把手。\n△ 她拖来一把椅子，堵着门坐下，盯着门缝，又盯墙上的挂钟。",
+          "sec": null,
+          "src": "c0006",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_dd5co616",
+          "text": "△ 挂钟指到三点四十分。窗外风声小了，白雾从门缝底下漫进来。林见夏攥着椅子扶手，一动不动。\n字幕：凌晨三点四十分，退潮。",
+          "sec": null,
+          "src": "c0006",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_dd6hva24",
+          "text": "△ 挂钟走到五点。林见夏眼皮直往下坠，狠掐一下自己胳膊，起身把耳朵贴上里屋门板。\n音效：门里呼噜声一阵高，一阵低。",
+          "sec": null,
+          "src": "c0006",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_svj7e0tf",
+          "text": "△ 呼噜声忽然断了。林见夏脸一白，手抓住筷子就要拔，肩膀已经顶上门板。\n音效：床板吱呀一响，呼噜声又起来了。\n△ 林见夏背靠门板滑坐到地上，长出一口气。",
+          "sec": null,
+          "src": "c0006",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_cgudcv9v",
+      "io": "内",
+      "place": "雾港老街修理铺",
+      "time": "晨",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_41csmxv9",
+          "text": "△ 天亮了。陈阿婆坐在门槛上择菜，哼着不成调的戏。林见夏靠着门框，弯腰捶发麻的腿。\n林见夏OS：没出事。那要出事的，是谁？",
+          "sec": null,
+          "src": "c0006",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_hvfe9rjp",
+          "text": "△ 林见夏把两封信并排摊在桌上，翻过第二封，背面的字已经淡得快看不见。陈阿婆端着菜篮进来，眯眼凑近。\n陈阿婆：谁给你写的信？\n林见夏：不知道。",
+          "sec": null,
+          "src": "c0008",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_2u79k1jy",
+          "text": "△ 陈阿婆没再问，从围裙兜里摸出一把铜钥匙，柄上缠着褪成粉色的红绳，塞进林见夏手心。\n陈阿婆：灯塔底下小仓的。我家老头子留下的。",
+          "sec": null,
+          "src": "c0008",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_nvxafaoh",
+          "text": "陈阿婆：周家那孩子来要过，我没给。\n林见夏（一愣）：周屿？\n陈阿婆：那孩子一个人守着灯塔。丫头，替我送过去。",
+          "sec": null,
+          "src": "c0008",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_8ozuy3t4",
+          "text": "△ 林见夏低头，钥匙压在手背上。手背上一排名字挤得满满的，她嘴唇一个个默念，念到最后停住。\n林见夏OS：认识的人……我唯独没写他。",
+          "sec": null,
+          "src": "c0008",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_vd1g6dbo",
+          "text": "△ 林见夏猛地抬头，看向窗外雾里的灯塔。\n林见夏OS：闪三下，停，再闪三下……不是灯坏了，是在打信号。\n△ 她把钥匙揣进兜里，抓起椅背上的外套，撞开门冲进雾里。陈阿婆手里的菜掉回篮中。",
+          "sec": null,
+          "src": "c0008",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    }
+  ],
+  "suggestions": [],
+  "notes": [],
+  "aiRef": {
+    "chapters": [
+      "c0006",
+      "c0008"
+    ],
+    "chars": 1091,
+    "people": 4,
+    "prevTail": true,
+    "at": "2026-12-12 14:01:44",
+    "jobId": "j_iungqta6",
+    "engine": "claude"
+  },
+  "basedOnPlanHash": "f9db9b1d82e90171",
+  "rev": 1,
+  "updatedAt": "2026-12-12 14:01:44"
+}

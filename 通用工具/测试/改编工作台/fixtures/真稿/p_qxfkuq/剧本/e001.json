@@ -1,0 +1,170 @@
+{
+  "episodeId": "e001",
+  "status": "draft",
+  "title": "钟楼里的湿帆布包",
+  "pickup": "",
+  "core": "宋迟上钟楼时捡到湿帆布包，发现账册记着师父的死亡时刻，最后一页写着明天四点十七分，这时有人摸黑上了楼",
+  "hook": "黑暗里一个年轻女人开口：包是我的，你看了账册没有？",
+  "scenes": [
+    {
+      "id": "s_pr428q97",
+      "io": "内",
+      "place": "老城钟楼楼梯拐角",
+      "time": "黄昏",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_klf6wicx",
+          "text": "△ 宋迟提着油灯上楼梯，一脚踩上个软东西，水从鞋底挤出来。他低头，拐角躺着一只湿透的帆布包。\n宋迟：谁的包？",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_jazk8rx2",
+          "text": "△ 他弯腰去拎包，胸前的铜钥匙荡出衣领，磕在栏杆上。他一把攥住钥匙，塞回衣服里，扣紧领口。\n宋迟OS：钟停了十年，这把钥匙谁也不许碰。",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_9rcse4ap",
+          "text": "△ 宋迟拉开帆布包，掏出一本泡软的账册，封皮写着「庚子年·钟楼修缮」。一张车票从书页间滑落。",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_fhk62830",
+          "text": "△ 宋迟捡起车票凑到灯下，日期一栏写着明天。他眉头拧紧，捏着车票的手指停住。\n宋迟：谁会把明天的车票丢在这儿？",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_yvnnkxvt",
+          "text": "△ 他把车票翻过来，背面是三个铅笔字，笔画很重。\n宋迟（低声念）：别……上车？",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_nyypptvz",
+          "text": "△ 窗外一道人影一闪而过。宋迟猛地抬头，举灯照向窗口，窗外只剩暮色。\n宋迟：谁在外面？",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_hjgvrqvk",
+          "text": "△ 宋迟把车票夹回账册，把账册揣进怀里，拎起帆布包，几步冲上通往顶层的楼梯。",
+          "sec": null,
+          "src": null,
+          "fidelity": "new",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_9dhxaku5",
+      "io": "内",
+      "place": "钟楼顶层机房",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_o16cw2rl",
+          "text": "△ 大钟的指针一动不动。宋迟把油灯搁上齿轮架，翻开账册：一页一个名字，名字后面跟着时间，精确到分钟。\n宋迟：不记钱，记人？",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_o2986r7x",
+          "text": "△ 他翻到第三页，手指按在一个名字上，停住不动，嘴唇发抖。\n宋迟：师父？",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_003a5a68",
+          "text": "△ 宋迟抬头看停住的钟面，又低头对账册上的时间，指尖在纸上点了两下。\n宋迟：钟停的那一分钟……谁记的？",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_6tb5e89p",
+          "text": "△ 他一页页往后翻，最后一页一片空白，只有一行时间，没有名字。\n宋迟（低声）：明天下午，四点十七分？",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_lxgck92n",
+          "text": "音效：楼下木梯吱呀，脚步声很轻，一级一级往上走。\n△ 宋迟一口吹灭油灯，机房陷进黑暗。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_7zjjxkn6",
+          "text": "△ 黑暗里，宋迟把账册塞进怀里，一只手攥紧脖子上的铜钥匙。脚步声停在机房门口。\n宋迟：谁？",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_7uzz1ogv",
+          "text": "△ 门口的黑影里，一个年轻女人开口。\n闻棠：宋师傅，包是我的。账册——你看了吧？",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    }
+  ],
+  "suggestions": [],
+  "notes": [],
+  "aiRef": {
+    "chapters": [
+      "c0001",
+      "c0002"
+    ],
+    "chars": 481,
+    "people": 2,
+    "prevTail": false,
+    "at": "2026-12-12 09:12:25",
+    "jobId": "j_sf96wafp"
+  },
+  "basedOnPlanHash": "f97bf93cf10fe76c",
+  "rev": 1,
+  "updatedAt": "2026-12-12 09:12:25"
+}

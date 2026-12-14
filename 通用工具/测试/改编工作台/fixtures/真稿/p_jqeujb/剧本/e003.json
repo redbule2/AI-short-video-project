@@ -1,0 +1,170 @@
+{
+  "episodeId": "e003",
+  "status": "draft",
+  "title": "守了一夜",
+  "pickup": "咳嗽的是陈阿婆，她正穿鞋要去码头收鱼干。",
+  "core": "林见夏拦住阿婆守到天亮，什么事也没发生；阿婆拿出灯塔小仓的钥匙，她猜到危险的是周屿。",
+  "hook": "林见夏攥着缠红绳的铜钥匙，冲进雾里奔向灯塔。",
+  "scenes": [
+    {
+      "id": "s_kk6elxpf",
+      "io": "内",
+      "place": "老街修理铺里屋",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_y2xfnpyi",
+          "text": "△ 林见夏一把推开里屋门。陈阿婆披着旧棉袄坐在床边，正弯腰往脚上套鞋。\n林见夏：阿婆，干什么？\n陈阿婆：码头上晾着鱼呢。夜里要变天，我去收回来。",
+          "sec": null,
+          "src": "c0006",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_hvbeagf2",
+          "text": "△ 林见夏扭头看墙上的潮位表，手指按在「退潮三点四十」那一格上。\n林见夏：今晚哪儿都别去。\n△ 陈阿婆没听见，接着系鞋带。",
+          "sec": null,
+          "src": "c0006",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_6d84md43",
+          "text": "△ 林见夏蹲下，按住阿婆系鞋带的手，凑到她耳边。\n林见夏：阿婆，今晚哪儿都别去。鱼我明早收。\n陈阿婆：丫头，你脸色咋这么难看？",
+          "sec": null,
+          "src": "c0006",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_6jf4z8pl",
+          "text": "△ 林见夏不答，把阿婆脚上的鞋脱下来，摆回床底下。\n陈阿婆（嘟囔）：鱼淋了雨，可就白晒了……",
+          "sec": null,
+          "src": "c0006",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_yo6lqpbo",
+      "io": "内",
+      "place": "老街修理铺里屋门口",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_hr25rn5t",
+          "text": "△ 林见夏退出门，拿根筷子别住门把，搬把椅子坐在门口。挂钟指针走过三点四十，窗玻璃上的雾越压越厚。",
+          "sec": null,
+          "src": "c0006",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_z4ema4ix",
+          "text": "△ 挂钟指向五点。林见夏眼皮往下耷，狠狠掐了一把手背，起身把耳朵贴上门板。\n音效：门里，呼噜声一阵高一阵低。",
+          "sec": null,
+          "src": "c0006",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_857hhgoy",
+          "text": "音效：呼噜声断了。\n△ 林见夏贴着门板一动不动，屋里一点声响都没有。她一把拔出筷子。\n林见夏：阿婆？",
+          "sec": null,
+          "src": "c0006",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_rfrb06ze",
+          "text": "△ 林见夏后退半步，肩膀对准门板，正要撞上去——\n音效：床板吱呀一响，呼噜声又起来了。\n△ 林见夏肩膀一垮，顺着门滑坐到地上，大口喘气。",
+          "sec": null,
+          "src": "c0006",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_rurd8xy8",
+      "io": "内",
+      "place": "老街修理铺前堂",
+      "time": "晨",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_vqa5m6g2",
+          "text": "△ 天光发白。陈阿婆坐在门槛上择菜，哼着不成调的戏。林见夏靠着门框，捶着发麻的腿。\n林见夏OS：什么都没发生。不是阿婆，那是谁？",
+          "sec": null,
+          "src": "c0006",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_0d3t31by",
+          "text": "△ 林见夏把两封信并排摊在工作台上。陈阿婆在围裙上擦着手凑过来，眯起眼。\n陈阿婆：谁给你写的信？\n林见夏：不知道。",
+          "sec": null,
+          "src": "c0008",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_8mu48nk4",
+          "text": "△ 陈阿婆在围裙兜里摸了半天，摸出一把铜钥匙，柄上缠着褪成粉色的红绳，塞进林见夏手心。\n陈阿婆：灯塔底下小仓的，我家老头子用过。",
+          "sec": null,
+          "src": "c0008",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_o08l39fc",
+          "text": "陈阿婆：周家那孩子前些天来要，我没给。\n林见夏：周屿？\n陈阿婆：就是他。一个人守着灯塔，谁也不说。丫头，送去给他，就说是我给的。",
+          "sec": null,
+          "src": "c0008",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_5ec7phyv",
+          "text": "△ 林见夏低头盯着手背上那排名字，第三个名字只写了一笔。\n林见夏OS：闪三下，停一会儿……那是信号。\n△ 林见夏攥紧铜钥匙，抓起外套撞开铺门，冲进浓雾，朝灯塔方向狂奔。",
+          "sec": null,
+          "src": "c0008",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    }
+  ],
+  "suggestions": [],
+  "notes": [],
+  "aiRef": {
+    "chapters": [
+      "c0006",
+      "c0008"
+    ],
+    "chars": 1091,
+    "people": 4,
+    "prevTail": true,
+    "at": "2026-12-12 09:21:34",
+    "jobId": "j_848y7a4x"
+  },
+  "basedOnPlanHash": "328cb12e09880f9d",
+  "rev": 2,
+  "updatedAt": "2026-12-12 09:21:34"
+}

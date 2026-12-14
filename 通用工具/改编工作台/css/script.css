@@ -1,0 +1,392 @@
+/* 改编工作台 ·「分集剧本」这一页自己的样子（卡片版；图纸：设计/03_分集剧本_卡片版.md）
+   规矩和 app.css 一样：
+   · 不写死颜色：只用皮肤（公用/皮肤.css）和 app.css「变量」那一段里的名字，要新的就在下面「这一页自己的几个量」里从它们算；
+   · 纸面（卡片、弹层、打字框）的底只写 var(--sheet)、var(--white)、var(--warm)：桌面软件的「校样台」皮肤靠这三个名字认纸面；
+   · 标题、数字牌用 var(--font-head)（宋体粗体），正文用 var(--font-ui)（微软雅黑，不加粗）。两样不许用同一款。 */
+
+/* ───────── 这一页自己的几个量 ───────── */
+:root {
+  --sp-col: 780px;                                                /* 中间那一栏最宽多少 */
+  --sp-say: color-mix(in srgb, var(--jin) 26%, var(--sheet));     /* 台词底下那一抹黄 */
+  --sp-snd: color-mix(in srgb, var(--lan) 62%, var(--ink-2));     /* 音效的蓝灰 */
+  --sp-no: var(--cheng);                                          /* 条号、场号的橙 */
+}
+
+/* ───────── 一、骨架：整页的排法、集数条、底下的浮条、右边的抽屉、插字条 ───────── */
+/* 整页：集数条在上；下面中间一栏 + 右边抽屉 */
+.g-sp { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); }
+.sp-body { position: relative; display: flex; flex: 1; min-height: 0; }
+.sp-main { position: relative; flex: 1; min-width: 0; min-height: 0; }
+.sp-main > .sc-scroll { position: absolute; inset: 0; overflow: hidden auto; scroll-padding-bottom: 84px; }   /* 跳到某一条时别停在浮条底下；只竖着滚 */
+
+/* 右边抽屉：平时没有；开着 = .g-sp.has-side */
+.sp-side { flex: none; width: 384px; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--sheet); border-left: 1px solid var(--line); }
+.g-sp:not(.has-side) .sp-side { display: none; }
+.sp-side > .g-tabs { align-items: center; }
+.sp-side__close { margin-left: auto; color: var(--ink-3); }
+@media (max-width: 1180px) { .sp-side { width: 340px; } }
+/* 窗口窄：抽屉盖在中间一栏上面，不挤它 */
+@media (max-width: 1039.98px) { .g-sp.has-side .sp-side { position: absolute; top: 0; right: 0; bottom: 0; z-index: 30; box-shadow: var(--shadow-2); } }
+
+/* 专注模式：只剩中间一栏和浮条 */
+.g-sp.is-focus > .ep-strip, .g-sp.is-focus .sp-side { display: none; }
+
+/* 集数条 */
+.ep-strip { --tip-x: 50%; position: relative; z-index: 40; flex: none; display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; height: 48px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.ep-all { justify-self: center; display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ink-3); cursor: pointer; }
+.ep-all:hover, .ep-all.is-open { background: var(--surface-3); color: var(--ink); }
+.ep-all:focus-visible, .ep-cell:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.ep-cells { display: flex; align-items: center; gap: 5px; height: 100%; padding: 0 12px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.ep-cells::-webkit-scrollbar { display: none; }
+.ep-cells.is-fade-l { mask-image: linear-gradient(to right, transparent, var(--ink) 32px); }
+.ep-cells.is-fade-r { mask-image: linear-gradient(to left, transparent, var(--ink) 32px); }
+.ep-cells.is-fade-l.is-fade-r { mask-image: linear-gradient(to right, transparent, var(--ink) 32px, var(--ink) calc(100% - 32px), transparent); }
+.ep-cell { position: relative; flex: none; box-sizing: border-box; min-width: 28px; height: 28px; padding: 0 3px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--ink-3); font: 400 12px/26px var(--font-ui); text-align: center; cursor: pointer; transition: border-color var(--dur); }
+.ep-cell:first-child { margin-left: auto; }          /* 放得下时整排居中；放不下时从头排、横着滚 */
+.ep-cell:last-child { margin-right: auto; }
+.ep-cell:hover { border-color: var(--ink-3); }
+.ep-cell.is-w { background: var(--sheet); border-color: var(--ink-4); color: var(--ink); }
+.ep-cell.is-edited::before, .ep-cell.is-final::before { content: ""; position: absolute; top: -3px; right: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 1.5px var(--bg); }
+.ep-cell.is-final::before { background: var(--ok); }
+.ep-cell.is-busy { border-color: var(--ai); color: var(--ai-ink); animation: pulse 1.1s ease-in-out infinite; }
+.ep-cell.is-queued { border: 1px dashed var(--ai); }
+.ep-cell.is-paused { border: 1px dashed var(--ink-4); }
+.ep-cell.is-on { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+/* 小黑签：格子在横着滚的盒子里，签挂在整条上（JS 给 data-tip 和 --tip-x） */
+.ep-strip.is-tip::after { content: attr(data-tip); position: absolute; top: calc(100% - 6px); left: clamp(150px, var(--tip-x), calc(100% - 150px)); transform: translateX(-50%); padding: 3px 10px; border-radius: 6px; background: var(--ink); color: var(--on-ink); font: 400 12px/1.6 var(--font-ui); white-space: nowrap; pointer-events: none; box-shadow: var(--shadow-1); }
+.ep-strip.is-empty > .ep-cells { visibility: hidden; }
+
+/* 「全部集」弹层：旧的那一列 */
+.ep-pop { position: absolute; top: calc(100% + 4px); left: 8px; z-index: 1; display: flex; flex-direction: column; width: 360px; max-width: calc(100vw - 24px); max-height: 70vh; overflow: auto; padding: 0 0 6px; background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-2); animation: rise .12s var(--ease); }
+.ep-pop[hidden] { display: none; }
+.ep-pop__head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px 6px 16px; background: var(--sheet); border-bottom: 1px solid var(--line); }
+.ep-pop__title { font: 700 14px/1.4 var(--font-head); letter-spacing: .06em; color: var(--ink); }
+.ep-pop__list { padding-top: 4px; }
+.ep-row { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; padding: 7px 12px 7px 13px; border: 0; border-left: 3px solid transparent; background: transparent; text-align: left; color: var(--ink); font: 400 14px/1.5 var(--font-ui); cursor: pointer; }
+.ep-row:hover { background: var(--surface-3); }
+.ep-row:focus-visible { outline: none; background: var(--surface-3); box-shadow: inset 0 0 0 2px var(--focus); }
+.ep-row.is-on { background: var(--surface-2); border-left-color: var(--accent); }
+.ep-row__no { display: inline-block; min-width: 2em; margin-right: 6px; font: 700 13px/1 var(--font-head); color: var(--ink-3); }
+.ep-row.is-on .ep-row__no { color: var(--accent); }
+.ep-row__s { font-size: var(--fs-12); color: var(--ink-3); padding-left: calc(2em + 6px); }
+.ep-pop .ep-orphans { margin-top: 4px; padding-left: 16px; }
+
+/* 底下的浮条 */
+.sp-dock { position: absolute; left: 50%; bottom: 16px; z-index: 20; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; max-width: calc(100% - 24px); height: 44px; box-sizing: border-box; padding: 6px; background: var(--sheet); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow-2); font: 400 13px/1 var(--font-ui); color: var(--ink-2); white-space: nowrap; }
+.sp-dock[hidden] { display: none; }
+/* 这一页底下有浮条：小提示条（#toasts，公用/提示条.css）往上让一让，别压在浮条上 */
+body:has(.sp-dock:not([hidden])) #toasts { bottom: 76px; }
+.sp-dock > * { flex: none; }
+.sp-dock__btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font: 400 13px/1 var(--font-ui); cursor: pointer; transition: background var(--dur), color var(--dur); }
+.sp-dock__btn.is-icon { width: 32px; padding: 0; }
+.sp-dock__btn .ic { width: 17px; height: 17px; }
+.sp-dock__btn:hover:not(:disabled) { background: var(--surface-3); color: var(--ink); }
+.sp-dock__btn[aria-pressed="true"] { background: var(--surface-3); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-2); }
+.sp-dock__btn:disabled, .sp-dock__final:disabled { opacity: .4; cursor: default; }
+.sp-dock__btn:focus-visible, .sp-dock__final:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.sp-dock__btn--ai { color: var(--ai-ink); }
+.sp-dock__btn--ai:hover:not(:disabled) { background: var(--ai-soft); color: var(--ai-ink); }
+.sp-dock__sep { width: 1px; height: 18px; margin: 0 2px; background: var(--line); }
+.sp-dock__final { height: 32px; margin-left: 2px; padding: 0 16px; border: 1px solid var(--ink); border-radius: 999px; background: var(--ink); color: var(--on-ink); font: 400 13px/1 var(--font-ui); cursor: pointer; }
+.sp-dock__final:hover:not(:disabled) { background: var(--ink-2); border-color: var(--ink-2); }
+.sp-dock__final.is-final { background: transparent; border-color: var(--line-2); color: var(--ink-2); }
+.sp-dock__final.is-final:hover:not(:disabled) { background: var(--surface-3); border-color: var(--line-2); color: var(--ink); }
+.sp-main.is-narrow .sp-dock__txt { display: none; }
+.sp-main.is-narrow .sp-dock__btn:not(.is-icon) { width: 32px; padding: 0; }
+/* 抽屉盖在上面时（窗口窄于 1040）：浮条挪到露出来的那一块的正中；再窄就只留图标 */
+@media (max-width: 1039.98px) { .g-sp.has-side .sp-dock { left: calc((100% - 340px) / 2); max-width: calc(100% - 364px); } }
+@media (max-width: 960px) { .g-sp.has-side .sp-dock__txt { display: none; } .g-sp.has-side .sp-dock__btn:not(.is-icon) { width: 32px; padding: 0; } }
+/* 存盘小灯：一个圆点；没存上、别处也改了才把话写出来（能点了重试） */
+.sp-dock .save-state { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px 0 10px; font: 400 13px/1 var(--font-ui); color: var(--ink-2); white-space: nowrap; max-width: none; text-decoration: none; cursor: default; }
+.sp-dock .save-state[hidden] { display: none; }
+.save-state__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
+.sp-dock .save-state.is-dirty .save-state__dot, .sp-dock .save-state.is-saving .save-state__dot { background: var(--warn); }
+.sp-dock .save-state.is-saving .save-state__dot { animation: pulse 1s ease-in-out infinite; }
+.sp-dock .save-state.is-error { color: var(--danger); cursor: pointer; }
+.sp-dock .save-state.is-error .save-state__dot { background: var(--danger); }
+.sp-dock .save-state.is-error .save-state__text { max-width: 34ch; overflow: hidden; text-overflow: ellipsis; text-decoration: underline; text-underline-offset: 3px; }
+
+/* 插字条：正在改的那张卡片里、打字框下面一行（和上面的字对齐，左缩 34px） */
+.sc-kit { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 10px 0 0 34px; padding-top: 10px; border-top: 1px dashed var(--line); font: 400 12px/1 var(--font-ui); color: var(--ink-3); }
+.sc-kit__who { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.sc-kit__who[hidden] { display: none; }
+.sc-kit .av { cursor: pointer; transition: box-shadow var(--dur); }
+.sc-kit .av:hover { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 3.5px var(--line-2); }
+.sc-kit .av:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sc-kit__sep { width: 1px; height: 16px; margin: 0 4px; background: var(--line-2); }
+.sc-kit__who[hidden] + .sc-kit__sep { display: none; }
+.sc-kit__btn { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px 0 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--sheet); color: var(--ink-2); font: 400 12px/1 var(--font-ui); white-space: nowrap; cursor: pointer; }
+.sc-kit__btn .ic { width: 15px; height: 15px; color: var(--ink-4); }
+.sc-kit__btn--snd .ic { color: var(--sp-snd); }
+.sc-kit__btn:hover { border-color: var(--line-2); color: var(--ink); background: var(--surface-3); }
+.sc-kit__btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.sc-kit__keys { margin-left: auto; padding-left: 8px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.sc-kit.is-compact .sc-kit__keys { display: none; }
+
+/* ───────── 二、这一集：标题、印章、时长色带、接讲钩 ───────── */
+/* 中间一栏：最宽 --sp-col，居中；最下面留 120px 给浮条让地方 */
+.sc-page { max-width: var(--sp-col); margin: 0 auto; padding: 24px 32px 120px; font-size: var(--script-fs, 15px); }   /* 两边 32px：场景头挂在外面的「⋯」（right:-30px）一栏变窄时也不被裁 */
+.sc-banner + .sc-page { padding-top: 16px; }
+
+/* 小字「第 1 集」在上、集名在下，右边一枚印章 */
+.sc-title { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 8px; }
+.sc-title__txt { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.sc-title__no { font: 700 13px/1.6 var(--font-head); letter-spacing: .2em; color: var(--zhu); white-space: nowrap; }
+.sc-title__name { display: block; width: 100%; margin: 0; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--ink); font: 700 28px/1.4 var(--font-head); letter-spacing: .06em; overflow-wrap: anywhere; }
+input.sc-title__name { text-overflow: ellipsis; }
+input.sc-title__name:focus { outline: none; box-shadow: 0 2px 0 var(--focus); }
+input.sc-title__name::placeholder { color: var(--ink-4); }
+.sc-stamp { flex: none; margin: 0 4px 10px 0; padding: 5px 5px 5px 7px; border: 1.5px solid var(--zhu); border-radius: 4px; color: var(--zhu); font: 700 13px/1 var(--font-head); letter-spacing: .1em; transform: rotate(-6deg); user-select: none; white-space: nowrap; }
+.sc-stamp:empty { display: none; }
+.sc-stamp.is-final { background: var(--zhu); color: var(--on-accent); }
+
+/* 这一集有谁（一排头像）+ 原著第几章 + 大纲改过 */
+.sc-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-height: 24px; margin: 0 0 12px; font: 400 13px/1.6 var(--font-ui); color: var(--ink-3); }
+.sc-meta:empty { display: none; }
+.sc-meta__who { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.sc-srclink { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--ink-3); font: 400 13px/1.6 var(--font-ui); cursor: pointer; }
+.sc-srclink .ic { width: 15px; height: 15px; }
+.sc-srclink:hover { color: var(--ai); }
+.sc-srclink:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.sc-stale { font-size: 12px; color: var(--sp-no); cursor: help; }
+
+/* 时长色带：一条一段，单数场黛青、双数场橙；超出目标的那一截朱砂；没到目标后面是空槽；刻度骑在色带上 */
+.sc-dur { position: relative; margin: 0 0 20px; }
+.sc-dur__bar { display: flex; gap: 2px; height: 8px; }
+.sc-dur__seg { --seg: var(--dai); --over: 0%; flex: 1 1 0; min-width: 1px; height: 100%; padding: 0; border: 0; border-radius: 2px; background: var(--seg); cursor: pointer; transition: opacity var(--dur); }
+.sc-dur__seg.is-alt { --seg: var(--sp-no); }
+.sc-dur__seg.is-over { background: var(--zhu); }
+.sc-dur__seg.is-cut { background: linear-gradient(to right, var(--seg) calc(100% - var(--over)), var(--zhu) calc(100% - var(--over))); }
+.sc-dur__seg:hover { opacity: .7; }
+.sc-dur__rest { flex: 1 1 0; border-radius: 2px; background: var(--line); }
+.sc-dur__tick { position: absolute; top: -3px; width: 1.5px; height: 14px; margin-left: -.75px; background: var(--ink); pointer-events: none; }
+.sc-dur__foot { position: relative; display: flex; justify-content: space-between; gap: 12px; height: 20px; margin-top: 4px; font: 400 12px/20px var(--font-ui); color: var(--ink-3); white-space: nowrap; }
+.sc-dur__under { position: absolute; top: 0; transform: translateX(-50%); }
+.sc-dur__total.is-warn { color: var(--zhu); }
+
+/* 接 · 讲 · 钩：收着时只露「讲」那一句（最多两行）；展开三块，小标题在上、内容在下 */
+.sc-jjg { margin: 0 0 24px; }
+.sc-jjg__sum { display: flex; align-items: flex-start; gap: 8px; list-style: none; cursor: pointer; font: 400 14px/1.7 var(--font-ui); color: var(--ink-2); border-radius: 6px; }
+.sc-jjg__sum::-webkit-details-marker { display: none; }
+.sc-jjg__sum:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sc-jjg__lead { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.sc-jjg__fold { display: none; flex: 1; font-size: 12px; color: var(--ink-3); }
+.sc-jjg[open] .sc-jjg__lead { display: none; }
+.sc-jjg[open] .sc-jjg__fold { display: block; }
+.sc-jjg__arrow { margin-top: 4px; color: var(--ink-4); transition: transform var(--dur) var(--ease); }
+.sc-jjg[open] .sc-jjg__arrow { transform: rotate(180deg); }
+.sc-jjg__sum:hover .sc-jjg__arrow { color: var(--ink-2); }
+.sc-jjg__body { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); }
+.sc-jjg__k { margin-bottom: 2px; font: 700 12px/1.6 var(--font-head); letter-spacing: .1em; color: var(--ink-3); }
+.sc-jjg__k.is-gou { color: var(--zhu); }
+.sc-jjg .jjg__v { display: block; width: 100%; font: 400 14px/1.7 var(--font-ui); color: var(--ink); white-space: pre-wrap; }
+.sc-jjg textarea.jjg__v { min-height: 0; padding-top: 2px; padding-bottom: 2px; resize: none; }
+
+/* ───────── 三、场和条：场景头、卡片、一行一行、打字、AI 的建议 ───────── */
+/* 圆头像：谁说话。稿纸上的台词、头上的「这一集有谁」、打字时的插字条，三处共用这一个（底色照 who-1…5 轮，和别处人名的颜色一一对应） */
+.av { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; border: 0; border-radius: 50%; padding: 0; background: var(--ink-3); color: var(--on-ink); font: 700 12px/1 var(--font-head); letter-spacing: 0; white-space: nowrap; user-select: none; }
+.av.is-2 { font-size: 10px; }                         /* 两个字的（这一集里有人第一个字一样） */
+.av.who-1 { background: var(--zhu); color: var(--on-accent); } .av.who-2 { background: var(--lan); } .av.who-3 { background: var(--lv); } .av.who-4 { background: var(--zi2); } .av.who-5 { background: var(--cheng); }
+.av.av--vo { background: var(--ink-3); }              /* 旁白 */
+
+/* 场景头：[场 1] 地点 ⌂ ☀ [标签] ───── 6 条 ⋯；滚动时粘在顶上（书桌色底） */
+.sc-scene { margin-top: 28px; }
+.sc-scene:first-child { margin-top: 0; }
+.sc-scene__head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 4px 0 10px; background: var(--bg); }   /* 下面留的那 6px 用 padding：粘着时底下滚过去的卡片不露出来 */
+.sc-scene__no { flex: none; padding: 0 6px; border: 1px solid var(--sp-no); border-radius: 4px; color: var(--sp-no); font: 700 12px/20px var(--font-head); white-space: nowrap; }
+.sc-scene__seg { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 28px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--ink-3); font: 400 13px/1 var(--font-ui); white-space: nowrap; }
+.sc-scene__seg .ic { width: 16px; height: 16px; }
+input.sc-scene__seg { justify-content: flex-start; padding: 0 2px; color: var(--ink); font: 700 16px/1.5 var(--font-head); letter-spacing: .08em; text-overflow: ellipsis; }
+.sc-page--plain .sc-scene__place { color: var(--ink); font: 700 16px/1.5 var(--font-head); letter-spacing: .08em; }
+input.sc-scene__seg::placeholder { color: var(--ink-4); }
+button.sc-scene__seg:not(:disabled) { cursor: pointer; }
+button.sc-scene__seg:not(:disabled):hover, input.sc-scene__seg:not([readonly]):hover { background: var(--surface-3); color: var(--ink); }
+button.sc-scene__seg:disabled { opacity: 1; cursor: default; }
+.sc-scene__seg:focus { outline: none; }
+/* 内外、时间还没填：平时不占眼睛，鼠标到这一场的头上、或者按 Tab 走到它才露出来；只读时干脆不摆 */
+/* 藏着时也不占地方（负的左边距抵掉 gap），露出来时才撑开 */
+.sc-scene__seg.is-unset { opacity: 0; min-width: 0; max-width: 0; padding: 0; margin-left: -8px; overflow: hidden; transition: opacity var(--dur); }
+.sc-scene__head:hover .sc-scene__seg.is-unset, .sc-scene__seg.is-unset:focus-visible, .sc-scene__seg.is-unset[aria-expanded="true"] { opacity: 1; min-width: 26px; max-width: none; padding: 0 4px; margin-left: 0; }
+.sc-scene__seg.is-unset:disabled { display: none; }
+.sc-scene__seg:focus-visible, input.sc-scene__seg:not([readonly]):focus { background: var(--sheet); box-shadow: 0 0 0 2px var(--focus); }
+.sc-scene__head .g-chip { flex: none; }
+.sc-scene__rule { flex: 1; min-width: 12px; height: 1px; background: var(--line); }
+.sc-scene__sum { flex: none; font: 400 12px/1.6 var(--font-ui); color: var(--ink-3); white-space: nowrap; }
+/* 「⋯」挂在这一行右边外面（中间一栏两边留着 32px），平时透明：「6 条」才能和卡片右边对齐 */
+.sc-scene__more { position: absolute; top: 4px; bottom: 10px; right: -30px; height: var(--h-ctl-sm); margin: auto 0; color: var(--ink-3); opacity: 0; transition: opacity var(--dur); }
+.sc-scene__head:hover .sc-scene__more, .sc-scene__more:focus-visible, .sc-scene__more[aria-expanded="true"] { opacity: 1; }
+.sc-scene__head.is-drop-after { box-shadow: 0 2px 0 var(--dai); }
+.sc-scene__empty { display: flex; justify-content: center; padding: 12px 0; border: 1px dashed var(--line-2); border-radius: 10px; }
+.sc-scene__empty[hidden] { display: none; }
+
+/* 一条 = 一张卡片 */
+.sc-beat { position: relative; padding: 12px 16px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.sc-beat:hover { border-color: var(--line-2); }
+.sc-beat:focus { outline: none; }
+.sc-beat:focus-visible { border-color: var(--ink-4); box-shadow: 0 0 0 3px var(--focus); }
+.sc-beat.is-on { border-color: var(--dai); box-shadow: 0 0 0 3px var(--focus); }
+.sc-beat.is-locked { opacity: .82; }
+.sc-beat.is-dragging { opacity: .4; }
+.sc-beat.is-drop::before, .sc-beat.is-drop-after::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; border-radius: 1px; background: var(--dai); pointer-events: none; }
+.sc-beat.is-drop::before { top: -7px; }
+.sc-beat.is-drop-after::after { bottom: -7px; }
+.sc-beat.is-flash { border-radius: 10px; }
+
+/* 卡片头：[1] 🔒 · 新编 ………… ✦ 📖 ⋯  ◷ 9 秒 */
+.sc-beat__head { display: flex; align-items: center; gap: 6px; min-height: 26px; margin-bottom: 4px; user-select: none; }
+.sc-beat__no { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 4px; border-radius: 5px; background: var(--sp-no); color: var(--on-ink); font: 700 13px/1 var(--font-head); cursor: grab; touch-action: none; }
+.sc-beat__no:not([data-drag]) { cursor: default; }
+.sc-beat__lock { display: inline-flex; color: var(--ink-3); }
+.sc-beat__lock .ic { width: 14px; height: 14px; }
+.sc-beat__ai { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--dai); }
+.sc-beat:not(.is-ai) .sc-beat__ai { display: none; }
+.sc-beat__new { flex: none; padding: 0 5px; border: 1px solid var(--ink-3); border-radius: 4px; color: var(--ink-3); font: 400 11px/16px var(--font-ui); }
+.sc-beat__gap { flex: 1; }
+.sc-beat__tools { display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur); }
+.sc-beat:hover .sc-beat__tools, .sc-beat:focus-within .sc-beat__tools, .sc-beat.is-on .sc-beat__tools { opacity: 1; }
+.sc-beat__tools .btn { width: 26px; height: 26px; color: var(--ink-3); }
+.sc-beat__tools .btn:hover:not(:disabled) { color: var(--ink); }
+.sc-beat__tools .btn:disabled { opacity: .35; }
+.sc-beat__sec { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 2px; border: 0; background: none; color: var(--ink-3); font: 400 12px/1 var(--font-ui); white-space: nowrap; cursor: pointer; }
+.sc-beat__sec .ic { width: 14px; height: 14px; }
+.sc-beat__sec:not(:disabled):hover { color: var(--ink); }
+.sc-beat__sec:disabled { opacity: 1; cursor: default; }
+.sc-beat__sec:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-radius: 4px; }
+.sc-beat__sec.is-over { color: var(--sp-no); }
+.sc-beat__sec.is-over2 { color: var(--zhu); }
+.sc-beat__sec.is-manual .sc-beat__sect { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+
+/* 卡片身子：一行一个 p.ln，左边 24px 一个记号（图标或圆头像），右边字 */
+.sc-lines { min-height: 1.8em; font: 400 var(--script-fs, 15px)/1.8 var(--font-ui); color: var(--ink); cursor: text; overflow-wrap: anywhere; }
+.sc-page.is-readonly .sc-lines { cursor: default; }
+.sc-lines.is-empty { padding-left: 34px; }
+.sc-lines.is-empty::before { content: attr(data-ph); color: var(--ink-4); }
+.sc-lines .ln { display: flex; align-items: flex-start; gap: 10px; margin: 0; }
+.sc-lines .ln + .ln { margin-top: 6px; }
+.ln__mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 1.8em; color: var(--ink-4); }
+.ln__mark .ic { width: 17px; height: 17px; }
+/* 画面行开头写了「【里】」「【外】」：记号换成一个小色块（里 = 紫，外 = 蓝，别的 = 灰），一眼看出这一行在哪个世界 */
+.ln__tag { height: 20px; margin-top: calc((1.8em - 20px) / 2); border-radius: 5px; background: color-mix(in srgb, var(--tag, var(--ink-3)) 15%, var(--sheet)); color: var(--tag, var(--ink-3)); font: 700 12px/20px var(--font-head); }
+.ln__tag.tag-in { --tag: var(--zi2); }
+.ln__tag.tag-out { --tag: var(--lan); }
+.sc-lines .ln > .av { margin-top: calc((1.8em - 24px) / 2); }
+.ln__c { flex: 1; min-width: 0; white-space: pre-wrap; }
+.ln--action .ln__c { color: var(--ink-2); }
+.ln__how { margin-right: 4px; font-size: 13px; color: var(--ink-3); }
+.ln__say { padding: 2px 9px; border-radius: 6px; background: var(--sp-say); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.ln__voice { margin-left: 6px; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+.ln__cap { padding: 0 8px; border: 1px solid var(--ink-4); border-radius: 4px; font-size: .93em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.ln--sfx .ln__mark, .ln--sfx .ln__c { color: var(--sp-snd); }
+.ln--note .ln__c { font-size: .93em; color: var(--ink-3); }
+
+/* 正在改这一条：卡片框变黛青；打字框没框，字体字号和卡片里一样，左边缩进和上面的字对齐 */
+.sc-edit { display: block; width: calc(100% - 34px); margin: 0 0 0 34px; padding: 0; border: 0; background: var(--sheet); color: var(--ink); font: 400 var(--script-fs, 15px)/1.8 var(--font-ui); resize: none; overflow: hidden; }
+.sc-edit:focus { outline: none; }
+
+/* AI 的建议 / AI 正在想：卡片身子最下面，细线隔开，一块淡黛青 */
+.sc-cards:not(:empty) { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.sc-kit ~ .sc-cards:not(:empty) { padding-top: 0; border-top: 0; }
+.sc-sugg { padding: 10px 12px; border-radius: 8px; background: var(--ai-soft); font: 400 14px/1.7 var(--font-ui); color: var(--ink); }
+.sc-sugg.is-pending { box-shadow: inset 0 0 0 1px var(--ai); }
+.sc-sugg__head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font: 700 12px/1.6 var(--font-head); letter-spacing: .06em; color: var(--ai-ink); }
+.sc-sugg__seal { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border: 1.5px solid var(--zhu); border-radius: 4px; color: var(--zhu); font: 700 12px/1 KaiTi, "楷体", STKaiti, var(--font-head); }
+.sc-sugg__body { white-space: pre-wrap; }
+.sc-sugg.is-pending .sc-sugg__body { color: var(--ai-ink); }
+.sc-sugg__lead { margin: 0 0 4px; font-size: 12px; color: var(--ink-3); }
+.sc-sugg__note { margin-top: 4px; font-size: 12px; color: var(--ink-3); }
+.sc-sugg__why { margin-top: 6px; font-size: 12px; color: var(--ink-2); }
+.sc-sugg__warn { margin-top: 6px; padding: 4px 8px; border-radius: var(--r-sm); background: var(--warn-soft); color: var(--warn); font-size: 12px; }
+.sc-sugg__acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* 右边「检查」里的批注也用这一套（side-check.js） */
+.sc-sugg--note { margin: 0 0 10px; }
+.sc-sugg--note .sc-sugg__head { flex-wrap: wrap; }
+.sc-sugg--note .sc-sugg__body { font-size: 13px; }
+
+/* 两张卡片之间：10px 的空当，鼠标移进去正中出一个小圆钮「＋」 */
+.sc-insert { position: relative; height: 10px; }
+.sc-insert__btn { position: absolute; left: 50%; top: 50%; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; transform: translate(-50%, -50%); border: 1px solid var(--line-2); border-radius: 50%; background: var(--sheet); color: var(--ink-3); font: 400 13px/1 var(--font-ui); opacity: 0; cursor: pointer; transition: opacity var(--dur); }
+.sc-insert:hover .sc-insert__btn, .sc-insert__btn:focus-visible { opacity: 1; }
+.sc-insert__btn:hover { border-color: var(--ink-4); color: var(--ink); }
+.sc-insert__btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.sc-page.is-readonly .sc-insert__btn { display: none; }
+
+/* 在打字框里选中一段字时浮出来的小黑条 */
+.sel-bar { position: fixed; z-index: 75; display: flex; gap: 2px; padding: 4px; border-radius: var(--r-md); background: var(--ink); box-shadow: var(--shadow-2); animation: rise .12s var(--ease); }
+.sel-bar .btn { height: 28px; padding: 0 10px; border: 0; background: transparent; color: var(--on-ink); font: 400 13px/1 var(--font-ui); }
+.sel-bar .btn:hover { background: color-mix(in srgb, var(--on-ink) 16%, transparent); }
+
+/* ───────── 四、别的样子：还没写、AI 正在写、纯文本、顶上的提示条、结尾 ───────── */
+/* 一集的结尾：加一条 / 加一场；参考了什么；结尾钩子那一句检查 */
+.sc-add { display: flex; justify-content: center; gap: 8px; margin-top: 20px; }
+.sc-add[hidden] { display: none; }
+.sc-add .btn { color: var(--ink-3); }
+.sc-ref { margin-top: 12px; text-align: center; font: 400 12px/1.6 var(--font-ui); color: var(--ink-3); }
+.sc-ref summary { display: inline-block; list-style: none; cursor: pointer; border-radius: 4px; }
+.sc-ref summary::-webkit-details-marker { display: none; }
+.sc-ref summary:hover { color: var(--ink-2); }
+.sc-ref summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sc-ref[open] { color: var(--ink-3); }
+.sc-ref__body { margin-top: 4px; }
+.sc-end { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 12px; text-align: center; font: 400 12px/1.6 var(--font-ui); color: var(--ink-3); }
+.sc-end[hidden] { display: none; }
+.sc-end .ic { width: 15px; height: 15px; }
+.sc-end.is-warn { color: var(--sp-no); }
+.sc-end__go { padding: 0; border: 0; background: none; color: var(--ai); font: 400 12px/1.6 var(--font-ui); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.sc-end__go:hover { color: var(--ai-hover); }
+
+/* 顶上的提示条（已定稿 / AI 排着队 / 示意稿 / 出错 / 暂停）：一栏宽、圆角 8 */
+.sc-banner { display: flex; align-items: center; gap: 10px; width: calc(100% - 48px); max-width: calc(var(--sp-col) - 48px); margin: 16px auto 0; padding: 8px 10px 8px 14px; border: 1px solid transparent; border-radius: 8px; font: 400 13px/1.6 var(--font-ui); background: var(--surface-2); color: var(--ink-2); }
+.sc-banner .grow { flex: 1; min-width: 0; }
+.sc-banner--final { background: var(--ok-soft); color: var(--ok); }
+.sc-banner--ai { background: var(--ai-soft); color: var(--ai-ink); }
+.sc-banner--demo { border: 1px dashed var(--line-2); background: transparent; color: var(--ink-2); }
+.sc-banner--error { background: var(--danger-soft); color: var(--danger); }
+.sc-banner--paused { background: var(--surface-3); color: var(--ink-2); }
+
+/* 还没写：头 + 展开的接讲钩 + 正中两个按钮 + 一行淡字 */
+.sc-blank { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px 0 8px; text-align: center; }
+.sc-blank__acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.sc-blank__acts .btn { height: 40px; padding: 0 20px; font-size: 15px; font-weight: 400; }
+.sc-blank__note { max-width: 420px; font: 400 12px/1.6 var(--font-ui); color: var(--ink-3); }
+
+/* AI 正在写：一张淡黛青的卡片，字一行行往里出，末尾光标闪 */
+.sc-streamcard { margin-top: 12px; padding: 12px 16px 16px; border-radius: 10px; background: var(--ai-soft); }
+.sc-streamcard__head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font: 700 12px/1.6 var(--font-head); letter-spacing: .06em; color: var(--ai-ink); }
+.sc-streamcard.is-paused { background: var(--surface-3); }
+.sc-streamcard.is-paused .sc-streamcard__head { color: var(--ink-2); }
+/* AI 写出来的字：写完的一行排成和卡片里一样的记号（场号小牌、条号方块、头像、图标），正在出的那半行先照原样；最下面一小道闪着的线 = 还在写 */
+.sc-stream { min-height: 1.8em; font: 400 var(--script-fs, 15px)/1.8 var(--font-ui); color: var(--ink-2); overflow-wrap: anywhere; }
+.sc-stream > p { margin: 0; }
+.sc-stream .ln { display: flex; align-items: flex-start; gap: 10px; margin-top: 6px; }
+.sc-stream .ln > .av { margin-top: calc((1.8em - 24px) / 2); }
+.st-head { font-size: 12px; color: var(--ink-3); }
+.st-jjg { display: flex; align-items: baseline; gap: 10px; font-size: 13px; line-height: 1.8; color: var(--ink-3); }
+.st-jjg__k { flex: none; width: 24px; text-align: center; font: 700 12px/1.8 var(--font-head); color: var(--ink-3); }
+.st-jjg__k.is-gou { color: var(--zhu); }
+.st-jjg__v { flex: 1; min-width: 0; }
+.st-scene { display: flex; align-items: center; gap: 10px; }
+.sc-stream > .st-scene { margin-top: 16px; }
+.st-scene__place { font: 700 16px/1.5 var(--font-head); letter-spacing: .08em; color: var(--ink); }
+.st-scene__rest { font-size: 12px; color: var(--ink-3); }
+.st-beat { display: flex; align-items: center; gap: 8px; }
+.sc-stream > .st-beat { margin-top: 12px; }
+.st-beat .sc-beat__no { cursor: default; }
+.st-beat__src { font-size: 12px; color: var(--ink-3); }
+.st-raw { padding-left: 34px; white-space: pre-wrap; color: var(--ink-3); }
+.sc-stream > .st-raw { margin-top: 6px; }
+.sc-stream::after { content: ""; display: block; width: 26px; height: 3px; margin: 10px 0 0 34px; border-radius: 2px; background: var(--ai); animation: pulse 1s steps(2) infinite; }
+.sc-streamcard.is-paused .sc-stream::after { display: none; }
+
+/* 纯文本：一张卡片里一个大打字框 */
+.sc-plain__hint { margin: 4px 0 0; font: 400 12px/1.6 var(--font-ui); color: var(--ink-3); }
+.sc-page > .note { margin-top: 10px; }
+.sc-textcard { margin-top: 12px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); }
+.sc-text { display: block; width: 100%; min-height: 60vh; padding: 0; border: 0; background: var(--sheet); color: var(--ink); font: 400 var(--script-fs, 15px)/1.8 var(--font-ui); resize: none; }
+.sc-text:focus { outline: none; }
+
+/* 右边「历史」里看旧版本（side-history.js 的对话框）：同一套卡片，只读、挤一点 */
+.sc-page--plain { max-width: none; margin: 0; padding: 14px 16px 12px; }
+.sc-page--plain .sc-title__name { font-size: 22px; }
+.sc-page--plain .sc-scene__head { position: static; min-height: 0; background: transparent; }
+.sc-page--plain .sc-beat + .sc-beat { margin-top: 8px; }
+.sc-page--plain .sc-beat__no, .sc-page--plain .sc-lines, .sc-page--plain .sc-beat__sec { cursor: default; }

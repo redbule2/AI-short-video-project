@@ -75,8 +75,24 @@ async function pipe(u8, ts) {
   const out = await new Response(new Blob([u8]).stream().pipeThrough(ts)).arrayBuffer();
   return new Uint8Array(out);
 }
-const inflateRaw = u8 => pipe(u8, new DecompressionStream('deflate-raw'));
 const deflateRaw = u8 => pipe(u8, new CompressionStream('deflate-raw'));
+/* 读 ZIP、DOCX 出的错带 code（12-14：小说改编导入 Word 也用这一份，照 code 换成它自己的话）：
+   badZip 文件坏了、badMethod 不认识的压缩方式、tooBig 解开以后超过上限、noBody 没有正文、broken 段落标记对不上 */
+const zipErr = (code, msg) => Object.assign(new Error(msg), { code });
+/* 一边解一边数，超过 max 字节就停（压缩炸弹撑不爆）；解不开的算文件坏了 */
+async function inflateRaw(u8, max, name) {
+  const rd = new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const chunks = [];
+  let n = 0;
+  for (;;) {
+    let r;
+    try { r = await rd.read(); } catch (e) { throw zipErr('badZip', 'DOCX 内部文件损坏：' + name); }
+    if (r.done) return concat(chunks);
+    n += r.value.length;
+    if (n > max) { rd.cancel().catch(() => {}); throw zipErr('tooBig', '「' + name + '」解开以后太大'); }
+    chunks.push(r.value);
+  }
+}
 function concat(chunks) {
   const len = chunks.reduce((a, c) => a + c.length, 0);
   const out = new Uint8Array(len);
@@ -85,27 +101,30 @@ function concat(chunks) {
   return out;
 }
 
-/* ---------- ZIP 读 ---------- */
-async function unzip(buf) {
+/* ---------- ZIP 读 ----------
+   opt.max：每个文件解开以后最多多少字节（12-14 加，小说改编导入 Word 用）。目录里记的大小超了、记成 zip64（0xFFFFFFFF）、
+   真解的时候超了，都报 tooBig；不给就不设上限（流水线各页照旧） */
+async function unzip(buf, opt = {}) {
+  const max = opt.max > 0 ? opt.max : Infinity;
   const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-  if (u8.length < 22) throw new Error('文件是空的，或者不是 DOCX');
+  if (u8.length < 22) throw zipErr('badZip', '文件是空的，或者不是 DOCX');
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   let eocd = -1;
   for (let i = u8.length - 22; i >= Math.max(0, u8.length - 22 - 65535); i--) {
     if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
   }
-  if (eocd < 0) throw new Error('不是有效的 DOCX 文件');
+  if (eocd < 0) throw zipErr('badZip', '不是有效的 DOCX 文件');
   const count = dv.getUint16(eocd + 10, true);
   let p = dv.getUint32(eocd + 16, true);
   const entries = new Map();
   for (let i = 0; i < count; i++) {
-    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('DOCX 内部目录损坏');
+    if (p + 46 > u8.length || dv.getUint32(p, true) !== 0x02014b50) throw zipErr('badZip', 'DOCX 内部目录损坏');
     const method = dv.getUint16(p + 10, true);
-    const csize = dv.getUint32(p + 20, true);
+    const csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true);
     const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
     const off = dv.getUint32(p + 42, true);
     const name = TD.decode(u8.subarray(p + 46, p + 46 + nlen));
-    entries.set(name, { method, csize, off });
+    entries.set(name, { method, csize, usize, off });
     p += 46 + nlen + xlen + clen;
   }
   return {
@@ -113,13 +132,14 @@ async function unzip(buf) {
     async read(name) {
       const e = entries.get(name);
       if (!e) return null;
-      if (dv.getUint32(e.off, true) !== 0x04034b50) throw new Error('DOCX 内部文件损坏：' + name);
+      if (max < Infinity && (e.usize > max || e.usize === 0xFFFFFFFF || e.csize === 0xFFFFFFFF)) throw zipErr('tooBig', '「' + name + '」解开以后太大');
+      if (e.off + 30 > u8.length || dv.getUint32(e.off, true) !== 0x04034b50) throw zipErr('badZip', 'DOCX 内部文件损坏：' + name);
       const ln = dv.getUint16(e.off + 26, true), lx = dv.getUint16(e.off + 28, true);
       const start = e.off + 30 + ln + lx;
       const data = u8.subarray(start, start + e.csize);
-      if (e.method === 0) return data.slice();
-      if (e.method === 8) return inflateRaw(data);
-      throw new Error('不支持的压缩方式：' + e.method);
+      if (e.method === 0) { if (data.length > max) throw zipErr('tooBig', '「' + name + '」解开以后太大'); return data.slice(); }
+      if (e.method === 8) return inflateRaw(data, max, name);
+      throw zipErr('badMethod', '不支持的压缩方式：' + e.method);
     },
     async text(name) { const b = await this.read(name); return b ? TD.decode(b) : null; },
   };
@@ -169,9 +189,11 @@ async function zip(files) {
 /* ---------- XML ---------- */
 const BAD_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
 const xmlEsc = s => String(s).replace(BAD_XML, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/* 字符引用坏了（0、代理区、超出 0x10FFFF）换成替换符 U+FFFD，照常读（12-14：以前直接报错，整份读不出来） */
+const codeChar = n => n > 0 && n <= 0x10FFFF && !(n >= 0xD800 && n <= 0xDFFF) ? String.fromCodePoint(n) : '\uFFFD';
 const xmlUnesc = s => s.replace(/&(#x[0-9a-fA-F]+|#\d+|lt|gt|amp|quot|apos);/g, (m, e) =>
   e === 'lt' ? '<' : e === 'gt' ? '>' : e === 'amp' ? '&' : e === 'quot' ? '"' : e === 'apos' ? "'" :
-  e[1] === 'x' ? String.fromCodePoint(parseInt(e.slice(2), 16)) : String.fromCodePoint(parseInt(e.slice(1), 10)));
+  codeChar(e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)));
 
 function* xmlTokens(xml) {
   let i = 0;
@@ -210,44 +232,58 @@ function xmlAttr(attrs, key) {
 }
 
 /* ---------- DOCX 读：段落 + 样式名 ---------- */
-function styleNames(stylesXml) {
-  const names = {};
-  if (!stylesXml) return names;
+/* 样式表：styleId → 名字；样式里写了大纲级别的另记一份（12-14 加：小说改编认章节标题用） */
+function styleInfo(stylesXml) {
+  const names = {}, lvls = {};
+  if (!stylesXml) return { names, lvls };
   let cur = null;
   for (const tk of xmlTokens(stylesXml)) {
     if ((tk.t === 'open' || tk.t === 'self') && tk.name === 'w:style') cur = xmlAttr(tk.attrs, 'w:styleId');
     else if (tk.t === 'close' && tk.name === 'w:style') cur = null;
     else if (cur && (tk.t === 'self' || tk.t === 'open') && tk.name === 'w:name') names[cur] = xmlAttr(tk.attrs, 'w:val') || cur;
+    else if (cur && tk.t === 'self' && tk.name === 'w:outlineLvl') { const v = parseInt(xmlAttr(tk.attrs, 'w:val'), 10); if (v >= 0) lvls[cur] = v; }
   }
-  return names;
+  return { names, lvls };
 }
-function docxXmlParagraphs(docXml, stylesXml) {
-  const names = styleNames(stylesXml);
+/* 每段 { text, styleId, style（样式名）}；写了大纲级别的多一项 lvl（0 起，段落自己写的优先，没写看样式）。
+   修订（12-14）：删掉的（w:del）、挪走的（w:moveFrom）里的字不要，插进来的、挪过来的照常要；一对删除记号没在本段里收尾（坏稿子），
+   那一截的字照留，不吃掉正文。opt.strict：段落、删除记号的开头和结尾对不上 3 个以上，报 broken（小说改编导入用；各页不报，照旧读） */
+function docxXmlParagraphs(docXml, stylesXml, opt = {}) {
+  const { names, lvls } = styleInfo(stylesXml);
   const out = [];
   const stack = [];
-  let cur = null, pDepth = 0, inT = 0, skip = 0;
+  let cur = null, pDepth = 0, inT = 0, skip = 0, gone = 0, goneText = '', lvl = null;
+  const add = s => { if (gone) goneText += s; else cur.text += s; };
+  let openP = 0, openDel = 0;   // 段落、删除记号：开头减结尾
   for (const tk of xmlTokens(docXml)) {
     if (tk.t === 'text' || tk.t === 'cdata') {
-      if (cur && inT && !skip) cur.text += tk.t === 'text' ? xmlUnesc(tk.v) : tk.v;
+      if (cur && inT && !skip) add(tk.t === 'text' ? xmlUnesc(tk.v) : tk.v);
       continue;
     }
     const nm = tk.name;
+    if (tk.t !== 'self' && (nm === 'w:p' || nm === 'w:del')) { const d = tk.t === 'open' ? 1 : -1; if (nm === 'w:p') openP += d; else openDel += d; }
     if (tk.t === 'open') {
-      const parent = stack[stack.length - 1];
       stack.push(nm);
       if (nm === 'mc:Fallback' || nm === 'w:txbxContent') skip++;
-      else if (nm === 'w:p') { pDepth++; if (pDepth === 1) cur = { text: '', styleId: '' }; }
+      else if (nm === 'w:p') { pDepth++; if (pDepth === 1) { cur = { text: '', styleId: '' }; lvl = null; } }
       else if (nm === 'w:t') inT++;
-      void parent;
+      else if ((nm === 'w:del' || nm === 'w:moveFrom') && cur && !skip) gone++;
       continue;
     }
     if (tk.t === 'close') {
       for (let k = stack.length - 1; k >= 0; k--) { if (stack[k] === nm) { stack.length = k; break; } }
       if (nm === 'mc:Fallback' || nm === 'w:txbxContent') skip = Math.max(0, skip - 1);
       else if (nm === 'w:t') inT = Math.max(0, inT - 1);
+      else if (nm === 'w:del' || nm === 'w:moveFrom') { if (gone && !skip && !--gone) goneText = ''; }
       else if (nm === 'w:p') {
         pDepth = Math.max(0, pDepth - 1);
-        if (pDepth === 0 && cur) { cur.style = names[cur.styleId] || cur.styleId; out.push(cur); cur = null; }
+        if (pDepth === 0 && cur) {
+          if (gone) { cur.text += goneText; gone = 0; goneText = ''; }
+          cur.style = names[cur.styleId] || cur.styleId;
+          if (lvl == null && cur.styleId in lvls) lvl = lvls[cur.styleId];
+          if (lvl != null) cur.lvl = lvl;
+          out.push(cur); cur = null;
+        }
       }
       continue;
     }
@@ -255,20 +291,23 @@ function docxXmlParagraphs(docXml, stylesXml) {
     const parent = stack[stack.length - 1];
     if (!cur || skip) continue;
     if (nm === 'w:pStyle' && parent === 'w:pPr') cur.styleId = xmlAttr(tk.attrs, 'w:val') || '';
+    else if (nm === 'w:outlineLvl' && parent === 'w:pPr') { const v = parseInt(xmlAttr(tk.attrs, 'w:val'), 10); if (v >= 0) lvl = v; }
     else if (parent === 'w:r') {
-      if (nm === 'w:tab') cur.text += '\t';
-      else if (nm === 'w:br' || nm === 'w:cr') { const ty = xmlAttr(tk.attrs, 'w:type'); if (!ty || ty === 'textWrapping') cur.text += '\n'; }
-      else if (nm === 'w:noBreakHyphen') cur.text += '-';
+      if (nm === 'w:tab') add('\t');
+      else if (nm === 'w:br' || nm === 'w:cr') { const ty = xmlAttr(tk.attrs, 'w:type'); if (!ty || ty === 'textWrapping') add('\n'); }
+      else if (nm === 'w:noBreakHyphen') add('-');
     }
   }
+  if (opt.strict && (Math.abs(openP) >= 3 || Math.abs(openDel) >= 3)) throw zipErr('broken', 'DOCX 的结构坏了（段落的开头和结尾对不上）');
   return out;
 }
-async function readDocx(buf) {
-  const z = await unzip(buf);
+/* opt：{ max（每个文件解开以后的上限，见 unzip）, strict（见 docxXmlParagraphs）}，都不给照旧 */
+async function readDocx(buf, opt = {}) {
+  const z = await unzip(buf, opt);
   const docXml = await z.text('word/document.xml');
-  if (!docXml) throw new Error('DOCX 里没有正文（word/document.xml）');
+  if (!docXml) throw zipErr('noBody', 'DOCX 里没有正文（word/document.xml）');
   const stylesXml = await z.text('word/styles.xml');
-  return docxXmlParagraphs(docXml, stylesXml);
+  return docxXmlParagraphs(docXml, stylesXml, opt);
 }
 
 /* ---------- DOCX 写 ---------- */

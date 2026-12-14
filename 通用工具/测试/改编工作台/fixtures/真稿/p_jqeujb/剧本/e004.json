@@ -1,0 +1,170 @@
+{
+  "episodeId": "e004",
+  "status": "draft",
+  "title": "灯塔上的周屿",
+  "pickup": "退潮后的礁石路上，林见夏摔破膝盖，爬起来接着跑。",
+  "core": "林见夏登上灯塔，周屿拿出自己的信，三封信笔迹相同，他说秋天还会沉第二条船。",
+  "hook": "周屿看着她：“信上说，只有你修得好那盏灯。”",
+  "scenes": [
+    {
+      "id": "s_yx9r9yfy",
+      "io": "外",
+      "place": "礁石路",
+      "time": "晨",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_xzgaa8ny",
+          "text": "△ 退潮后的礁石路上，林见夏一脚踩上海藻，重重摔倒，膝盖磕在石棱上，裤子破了，渗出血。她撑着石头爬起，攥紧缠红绳的铜钥匙接着跑。",
+          "sec": null,
+          "src": "c0009",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_rez7vohq",
+          "text": "△ 一个浪拍上礁石，溅湿林见夏半边身子。她抹一把脸上的海水，回头看身后湿漉漉、刚露出来的礁石路。\n林见夏OS：两个多钟头，潮就回来了。",
+          "sec": null,
+          "src": "c0009",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_unf1lyfw",
+          "text": "△ 灯塔立在雾里，白漆成块剥落，一道裂缝从塔底爬到半腰。林见夏拍锈红的铁门，没人应，她一推，门吱呀开了。\n林见夏：周屿！",
+          "sec": null,
+          "src": "c0009",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_jy05kzxp",
+      "io": "内",
+      "place": "灯塔顶层灯室",
+      "time": "晨",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_cma1o9xq",
+          "text": "△ 林见夏推开最后一道铁门，扶着门框喘气。灯室昏暗，大灯缓缓转动。周屿背对她站在窗边，手里捏着一张信纸。",
+          "sec": null,
+          "src": "c0009",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_re81s9qn",
+          "text": "△ 林见夏盯住那张纸：蓝黑墨水，竖钩往下拖得很长。她往前一步。\n林见夏：你也收到了？\n△ 周屿没回头。",
+          "sec": null,
+          "src": "c0009",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_3k61ydhc",
+          "text": "△ 灯光扫过周屿半边脸，又暗下去。林见夏把铜钥匙攥进掌心。\n林见夏：昨晚打信号的，是你？",
+          "sec": null,
+          "src": "c0009",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_badvqrwr",
+          "text": "林见夏：信上说的那个人，是不是你？\n△ 周屿肩膀动了一下，声音压得很低。\n周屿：别找了。那封信，是我三年后写的。",
+          "sec": null,
+          "src": "c0009",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_98mppjsv",
+          "text": "△ 林见夏愣在原地。周屿转过身，把信纸递到她面前。\n周屿：这是我的字。我认得。可我没写过。",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_20jblnnp",
+          "text": "△ 林见夏接过信，嘴唇动着读完，手指停在落款上。\n林见夏：“替我照看好修理铺的那个丫头”……落款，也是三年后。",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_l5in9yt9",
+          "text": "△ 林见夏从怀里掏出自己的两封信，三张信纸并排摊在小桌上。她手指点住“开”字拖长的竖钩。\n林见夏：这一笔，是我的写法。",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_t4ds7qdo",
+          "text": "△ 周屿指向自己那封里的“照”字，底下四个点连成一道横。\n周屿：这是我的。\n林见夏：两个人的字……出自一只手。",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_byxqnsai",
+          "text": "△ 林见夏把信纸举向灯光，纸边发潮，纸里透出一只小小的灯塔水印。她放下信，抬头看周屿。",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_6topldpd",
+          "text": "△ 窗外浪声一阵紧过一阵，林见夏扭头看窗外，礁石路边缘已经泛起白沫。\n林见夏：潮要上来了。你叫我来，到底要说什么？",
+          "sec": null,
+          "src": null,
+          "fidelity": "new",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_9hceu1u7",
+          "text": "周屿：信上说，今年秋天，还会有第二条船出事。\n△ 灯光扫过来，周屿看着她。\n周屿：信上说，只有你修得好那盏灯。",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    }
+  ],
+  "suggestions": [],
+  "notes": [],
+  "aiRef": {
+    "chapters": [
+      "c0009",
+      "c0010"
+    ],
+    "chars": 1100,
+    "people": 2,
+    "prevTail": true,
+    "at": "2026-12-12 09:17:52",
+    "jobId": "j_be4eidu9"
+  },
+  "basedOnPlanHash": "8cc259027eb6d35e",
+  "rev": 1,
+  "updatedAt": "2026-12-12 09:17:52"
+}

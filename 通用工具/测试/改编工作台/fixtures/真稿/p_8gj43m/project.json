@@ -1,0 +1,36 @@
+{
+  "id": "p_8gj43m",
+  "title": "雾港二验",
+  "createdAt": "2026-12-12 11:02:33",
+  "updatedAt": "2026-12-12 14:02:18",
+  "rev": 10,
+  "source": {
+    "fileName": "雾港二验",
+    "encoding": "utf-8",
+    "chars": 8771,
+    "chapters": 17,
+    "volumes": 2,
+    "rule": "auto"
+  },
+  "settings": {
+    "speechRate": 4,
+    "actionSec": 2,
+    "actionChars": 12,
+    "subtitleSec": 2,
+    "beatSec": 10,
+    "beatWarnSec": 12,
+    "beatMaxSec": 15,
+    "episodeSec": 120,
+    "requirements": ""
+  },
+  "settingsVersion": 2,
+  "lastExport": {
+    "at": "2026-12-12 11:12:17",
+    "format": "review",
+    "from": 1,
+    "to": 3,
+    "files": [
+      "雾港二验_第1-3集_审稿.docx"
+    ]
+  }
+}

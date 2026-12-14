@@ -1,0 +1,170 @@
+{
+  "episodeId": "e003",
+  "status": "draft",
+  "title": "纸背渗出的字",
+  "pickup": "天亮后码头上都在传她救人的事，有人背后说她邪门。",
+  "core": "林见夏收到第二封信，用手按纸背，渗出一行字：下一个出事的是你认识的人，这时里屋传来咳嗽声。",
+  "hook": "里屋突然传出咳嗽，林见夏猛回头撞翻零件盒，螺丝滚了一地。",
+  "scenes": [
+    {
+      "id": "s_ee7203sq",
+      "io": "内",
+      "place": "雾港老街修理铺",
+      "time": "日",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_jkogfmld",
+          "text": "△ 卷帘门半开。船老大把一截断钢缆撂上工作台，哐的一声，另一只手拎着两条黄鱼。\n船老大：码头上都传遍了，说你这丫头邪门。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_nfanklah",
+          "text": "△ 林见夏眼皮都不抬，捏起钢缆断口，拿拇指刮了刮毛茬。\n船老大：三更半夜跑去拽人，你怎么知道的？\n林见夏：缆放这，明天来拿。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_rg0r5lwm",
+          "text": "△ 阿成站在门槛外，黄雨衣搭在胳膊上，脚往里挪了半步又缩回去，攥着衣角憋红了脸。\n阿成：姐……谢谢你。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_bdxa79ke",
+          "text": "△ 船老大把黄鱼往工作台上一放。林见夏拎起鱼，直接塞回他手里。\n林见夏：鱼拿回去。缆钱照算，一分不少。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_p6k39sb1",
+          "text": "△ 船老大愣了愣，拎着鱼摇摇头往外走，阿成冲林见夏点个头，小跑着跟上。\n船老大：这丫头，真倔。",
+          "sec": null,
+          "src": null,
+          "fidelity": "new",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_y8gkxm5h",
+          "text": "△ 陈阿婆端着菜篮从里屋出来，在门口坐下择菜。林见夏拉开抽屉，把一只信封压到最底下，盖上一摞发票。\n陈阿婆：丫头，昨晚风那么大，铺子里没事吧？\n林见夏：没事。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_8gq2j6lv",
+      "io": "内",
+      "place": "雾港老街修理铺",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_fu8x7q1f",
+          "text": "△ 林见夏哗地拉下卷帘门，坐回工作台前，拧亮台灯。墙上的钟走到两点整，门缝底下滑进来一只信封。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_ht5py6zq",
+          "text": "△ 林见夏一把抓起信封，冲过去拽起卷帘门。门外雾浓得发白，街上空无一人，连脚步声都没有。\n林见夏：谁？出来！",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_0ifj51z4",
+          "text": "△ 林见夏拉下门，坐回台灯下拆信。信纸上只有一行字。\n林见夏（低声）：记住，不要只看正面。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_ttnjzj62",
+          "text": "△ 林见夏把信纸翻到背面，一片空白。她举到台灯底下，眯着眼对着光来回照，纸背上什么也没有。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_ee70tuu1",
+          "text": "△ 林见夏咂了下嘴，手指往纸背上一按。指头底下，一点一点洇出墨色，像水从纸里渗出来。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_910d1ba1",
+          "text": "字幕：下一个出事的，是你认识的人。\n△ 林见夏手一松，信纸落在桌上。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_rgxupdkt",
+          "text": "△ 林见夏抓过笔，在自己手背上写下「阿婆」两个字，笔尖停住，又往下写第二个名字。\n音效：里屋传来一声咳嗽。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_b0ulhdin",
+          "text": "△ 林见夏猛地回头，胳膊肘撞翻了零件盒。螺丝哗啦啦滚了一地，有一颗一直滚到里屋门缝底下。",
+          "sec": null,
+          "src": "c0005",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    }
+  ],
+  "suggestions": [],
+  "notes": [],
+  "aiRef": {
+    "chapters": [
+      "c0005"
+    ],
+    "chars": 594,
+    "people": 4,
+    "prevTail": true,
+    "at": "2026-12-12 11:09:45",
+    "jobId": "j_ch794h1v",
+    "engine": "claude"
+  },
+  "basedOnPlanHash": "72a2622c37a3964f",
+  "rev": 1,
+  "updatedAt": "2026-12-12 11:09:45"
+}

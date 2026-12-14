@@ -1,0 +1,58 @@
+{
+  "nextId": 4,
+  "chapters": [
+    {
+      "id": "c0001",
+      "order": 1,
+      "no": 1,
+      "vol": null,
+      "title": "旧钟楼",
+      "rawTitle": "第一章 旧钟楼",
+      "kind": "正文",
+      "chars": 194,
+      "hash": "5c567ba986c75cd5",
+      "hidden": false,
+      "flags": [
+        "short"
+      ]
+    },
+    {
+      "id": "c0002",
+      "order": 2,
+      "no": 2,
+      "vol": null,
+      "title": "账册",
+      "rawTitle": "第二章 账册",
+      "kind": "正文",
+      "chars": 280,
+      "hash": "2bf7f87e2a424f4b",
+      "hidden": false,
+      "flags": [
+        "short"
+      ]
+    },
+    {
+      "id": "c0003",
+      "order": 3,
+      "no": 3,
+      "vol": null,
+      "title": "四点十七分",
+      "rawTitle": "第三章 四点十七分",
+      "kind": "正文",
+      "chars": 179,
+      "hash": "fb2db0fa1601b274",
+      "hidden": false,
+      "flags": [
+        "short"
+      ]
+    }
+  ],
+  "log": {
+    "encoding": "utf-8",
+    "rule": "auto",
+    "removedToc": false,
+    "removedLines": 0,
+    "notes": []
+  },
+  "rev": 1
+}

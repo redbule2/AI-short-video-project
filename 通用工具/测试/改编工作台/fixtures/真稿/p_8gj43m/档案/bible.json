@@ -1,0 +1,677 @@
+{
+  "rev": 1,
+  "read": {
+    "count": 17,
+    "lastChapterId": "c0017"
+  },
+  "logline": "雾港修理工林见夏收到三年后寄来的预言信，要抢在事故前救人救船，却不知信是谁写的。",
+  "synopsis": "林见夏在雾港老街陈阿婆的修理铺值夜班，已经干了六年。一天凌晨，门缝下塞进来一封信。信上没有邮戳，落款日期是三年后。信里说顺安号的钢缆会断。林见夏赶到三号码头，把在吊杆下拖网的阿成拽开，钢缆随即断了。回去的路上，她看见灯塔在打信号。第二封信说，下一个出事的是她认识的人。她守了陈阿婆一夜，什么事也没发生。第二天，阿婆让她把灯塔小仓的钥匙送给看守人周屿。林见夏爬上塔顶，看见周屿手里也拿着一封同样的信。\n\n周屿的信也来自三年后。信上说，今年秋天还会有一条船出事。林见夏把铜钥匙交给周屿。钥匙原来是陈阿婆去世的老伴陈伯的。两人在小仓里找到陈伯留下的旧电台，电台里藏着第三封信：秋汛夜渡轮遇险，别只救船。林见夏去港务站报信，港务站不信。她就自己去把海安号的电台天线修好了。秋汛那天夜里，两人用电台把船引进港。周屿跳进海里，救起一个落水的男孩，自己断了两根肋骨。船上的人全部获救。之后林见夏修好了收音机。三封信是谁写的，到这里还不知道。",
+  "edited": {
+    "logline": false,
+    "synopsis": false
+  },
+  "arcs": [
+    {
+      "id": "a_p7wg7el9",
+      "title": "三年后的来信",
+      "from": "c0001",
+      "to": "c0009",
+      "summary": "林见夏在雾港修理铺值夜班，凌晨门缝下来了一封没有邮戳的信，落款是三年后，预言顺安号钢缆会断。她赶到三号码头，拽开阿成，钢缆随即断裂。回程时她看见灯塔在打信号。第二封信说下一个出事的是她认识的人，她守了陈阿婆一夜，什么事也没发生。阿婆托她给周屿送灯塔小仓的钥匙，她赶上塔顶，周屿手里拿着同样的信。",
+      "conflict": "三年后寄来的信是谁写的？下一个出事的熟人是谁？",
+      "end": "林见夏带着铜钥匙登上灯塔，周屿手持同样的信，自称信是他三年后写的。",
+      "edited": false
+    },
+    {
+      "id": "a_9sjlpewm",
+      "title": "秋汛夜救渡轮",
+      "from": "c0010",
+      "to": "c0017",
+      "summary": "周屿也收到三年后的信，信上预言今秋还有一条船出事。林见夏把铜钥匙交给周屿，两人在小仓找到陈伯的旧电台，电台里藏着第三封信：秋汛夜渡轮遇险，别只救船。港务站不信她，林见夏去修好了海安号的电台天线。秋汛夜两人用电台引船进港，周屿跳海救起落水男孩，断了两根肋骨，全船获救。林见夏修好收音机",
+      "conflict": "秋汛夜能否救下渡轮，“别只救船”指的又是谁。",
+      "end": "海安号全员获救，周屿出院，与林见夏约定三年后各自写信，三封信已封进铁盒。",
+      "edited": false
+    }
+  ],
+  "characters": [
+    {
+      "id": "ch_b1zrzrpc",
+      "name": "林见夏",
+      "aliases": [
+        "见夏"
+      ],
+      "tier": "主角",
+      "identity": "雾港城东老街修理铺的夜班修理工，干了六年，铺主是陈阿婆",
+      "want": "按信上的预言救下要出事的人和船",
+      "traits": "手艺细，懂钢缆、电台；话冲不客气；看到预言就带工具冲去现场",
+      "voice": "句子短，直来直去。对客人硬：「嫌贵你自己拆。」喊人不客套，叫「黄雨衣」。叫陈阿婆「阿婆」，用命令口气拦人。",
+      "look": "",
+      "firstChapter": "c0001",
+      "chapterCount": 16,
+      "timeline": [
+        {
+          "from": "c0001",
+          "what": "凌晨两点在门缝下捡到第一封信"
+        },
+        {
+          "from": "c0003",
+          "what": "按信赶到码头，钢缆断前拽开阿成"
+        },
+        {
+          "from": "c0006",
+          "what": "收到第二封警告信，别住里屋门守着阿婆"
+        },
+        {
+          "from": "c0009",
+          "what": "在灯室发现周屿也收到同样的信"
+        },
+        {
+          "from": "c0015",
+          "what": "修好电台，秋汛夜联络上海安号"
+        },
+        {
+          "from": "c0016",
+          "what": "知道信是三年后的自己写的，开始写信"
+        }
+      ],
+      "relations": [
+        {
+          "with": "陈阿婆",
+          "what": "东家与伙计 → 守夜护着她",
+          "from": "c0006"
+        },
+        {
+          "with": "周屿",
+          "what": "互不相熟 → 同收信的搭档",
+          "from": "c0009"
+        },
+        {
+          "with": "阿成",
+          "what": "陌生人 → 救命恩人",
+          "from": "c0003"
+        },
+        {
+          "with": "陈阿婆的老伴",
+          "what": "靠他的电台和记录本找线索",
+          "from": "c0012"
+        }
+      ],
+      "samples": [
+        {
+          "line": "嫌贵你自己拆。",
+          "from": "c0001"
+        },
+        {
+          "line": "信上说的那个人，是不是你？",
+          "from": "c0009"
+        },
+        {
+          "line": "那就让他们信我。",
+          "from": "c0013"
+        },
+        {
+          "line": "三年以后，你自己写。",
+          "from": "c0017"
+        }
+      ],
+      "refs": [
+        "c0001",
+        "c0003",
+        "c0004",
+        "c0006",
+        "c0009",
+        "c0010",
+        "c0015",
+        "c0016",
+        "c0017"
+      ],
+      "edited": false,
+      "locked": false,
+      "mergedFrom": []
+    },
+    {
+      "id": "ch_xfe33rd0",
+      "name": "周屿",
+      "aliases": [],
+      "tier": "重要配角",
+      "identity": "雾港灯塔看守人，望潮号沉船唯一的目击者",
+      "want": "修好灯塔，不让雾里再有船出事",
+      "traits": "话少；问起沉船只说看不清；守着灯塔，不跟人多说",
+      "voice": "话极短，常是两三个字：「多少。」「不知道。」被问起沉船就推说「雾太大，看不清」。说事实不解释。",
+      "look": "",
+      "firstChapter": "c0004",
+      "chapterCount": 10,
+      "timeline": [
+        {
+          "from": "c0009",
+          "what": "拿出同样的信，说信是他三年后写的"
+        },
+        {
+          "from": "c0010",
+          "what": "说出沉船夜收到信，修了一夜灯没修好"
+        },
+        {
+          "from": "c0015",
+          "what": "秋汛夜用话筒报方位，引海安号进港"
+        },
+        {
+          "from": "c0016",
+          "what": "跳海救起男孩，撞礁断了两根肋骨"
+        },
+        {
+          "from": "c0016",
+          "what": "住院期间镇上人改变对他的看法"
+        },
+        {
+          "from": "c0017",
+          "what": "出院后第一次在见夏面前笑"
+        }
+      ],
+      "relations": [
+        {
+          "with": "林见夏",
+          "what": "守着秘密 → 并肩救船",
+          "from": "c0010"
+        },
+        {
+          "with": "陈阿婆",
+          "what": "要钥匙被拒 → 被接纳一起吃面",
+          "from": "c0017"
+        },
+        {
+          "with": "陈阿婆的老伴",
+          "what": "接他的班，没得到交代",
+          "from": "c0012"
+        }
+      ],
+      "samples": [
+        {
+          "line": "雾太大，看不清",
+          "from": "c0004"
+        },
+        {
+          "line": "不知道。",
+          "from": "c0011"
+        },
+        {
+          "line": "别只救船是什么意思？",
+          "from": "c0013"
+        },
+        {
+          "line": "三年以后",
+          "from": "c0017"
+        }
+      ],
+      "refs": [
+        "c0004",
+        "c0009",
+        "c0010",
+        "c0011",
+        "c0015",
+        "c0016",
+        "c0017"
+      ],
+      "edited": false,
+      "locked": false,
+      "mergedFrom": []
+    },
+    {
+      "id": "ch_ei756q3t",
+      "name": "陈阿婆",
+      "aliases": [],
+      "tier": "重要配角",
+      "identity": "雾港老街修理铺的主人，林见夏的东家",
+      "want": "",
+      "traits": "惦记见夏，夜里要去码头收鱼干；看见信不追问",
+      "voice": "家常口气，句子短。叫见夏「丫头」。说起周屿叫「周家那孩子」。",
+      "look": "",
+      "firstChapter": "c0001",
+      "chapterCount": 9,
+      "timeline": [
+        {
+          "from": "c0006",
+          "what": "变天的夜里执意要去码头收鱼干"
+        },
+        {
+          "from": "c0006",
+          "what": "被见夏守了一夜，平安无事"
+        },
+        {
+          "from": "c0008",
+          "what": "拿出缠红绳的灯塔小仓铜钥匙"
+        },
+        {
+          "from": "c0008",
+          "what": "说周屿来要过钥匙她没给，托见夏送去"
+        },
+        {
+          "from": "c0017",
+          "what": "原来她一直在等能修电台的人"
+        }
+      ],
+      "relations": [
+        {
+          "with": "林见夏",
+          "what": "东家 → 把钥匙托付给她",
+          "from": "c0008"
+        },
+        {
+          "with": "周屿",
+          "what": "不给钥匙 → 接纳他",
+          "from": "c0008"
+        },
+        {
+          "with": "陈阿婆的老伴",
+          "what": "夫妻，留着他的钥匙",
+          "from": "c0008"
+        }
+      ],
+      "samples": [
+        {
+          "line": "丫头，昨晚风那么大，铺子里没事吧？",
+          "from": "c0005"
+        },
+        {
+          "line": "夜里要变天，我去收回来。",
+          "from": "c0006"
+        },
+        {
+          "line": "谁给你写的信？",
+          "from": "c0008"
+        },
+        {
+          "line": "丫头，你替我把钥匙给他送过去，就说是我给的。",
+          "from": "c0008"
+        }
+      ],
+      "refs": [
+        "c0001",
+        "c0005",
+        "c0006",
+        "c0008",
+        "c0017"
+      ],
+      "edited": false,
+      "locked": false,
+      "mergedFrom": []
+    },
+    {
+      "id": "ch_aq6dnw5c",
+      "name": "陈阿婆的老伴",
+      "aliases": [
+        "我家老头子",
+        "她家老头子",
+        "陈伯"
+      ],
+      "tier": "配角",
+      "identity": "陈阿婆已去世的老伴，灯塔小仓钥匙原来是他的",
+      "want": "",
+      "traits": "",
+      "voice": "",
+      "look": "",
+      "firstChapter": "c0008",
+      "chapterCount": 5,
+      "timeline": [
+        {
+          "from": "c0012",
+          "what": "揭开他曾是灯塔看守，周屿接了他的班"
+        },
+        {
+          "from": "c0012",
+          "what": "小仓里留下旧电台和记录本"
+        },
+        {
+          "from": "c0013",
+          "what": "本子写着望潮号夜听见了却说不出去"
+        },
+        {
+          "from": "c0017",
+          "what": "本子最后一页留话：收到信的人要接着写"
+        }
+      ],
+      "relations": [
+        {
+          "with": "陈阿婆",
+          "what": "夫妻，钥匙留给了她",
+          "from": "c0008"
+        },
+        {
+          "with": "周屿",
+          "what": "前任看守，走得急没交代",
+          "from": "c0012"
+        }
+      ],
+      "samples": [],
+      "refs": [
+        "c0008",
+        "c0012",
+        "c0013",
+        "c0017"
+      ],
+      "edited": false,
+      "locked": false,
+      "mergedFrom": []
+    },
+    {
+      "id": "ch_1owem4uu",
+      "name": "阿成",
+      "aliases": [
+        "穿黄雨衣的人"
+      ],
+      "tier": "配角",
+      "identity": "顺安号上的十九岁青年，在吊杆下拖网",
+      "want": "",
+      "traits": "",
+      "voice": "对林见夏叫「姐」，道谢话短：「姐，谢谢你。」",
+      "look": "穿黄雨衣",
+      "firstChapter": "c0003",
+      "chapterCount": 3,
+      "timeline": [
+        {
+          "from": "c0003",
+          "what": "凌晨在吊杆底下拖网，没听见喊声"
+        },
+        {
+          "from": "c0003",
+          "what": "被见夏拽开，逃过断缆吊钩"
+        },
+        {
+          "from": "c0005",
+          "what": "随船老大送钢缆来，向见夏道谢"
+        }
+      ],
+      "relations": [
+        {
+          "with": "林见夏",
+          "what": "陌生人 → 被她救下",
+          "from": "c0003"
+        }
+      ],
+      "samples": [
+        {
+          "line": "姐，谢谢你。",
+          "from": "c0005"
+        }
+      ],
+      "refs": [
+        "c0003",
+        "c0005"
+      ],
+      "edited": false,
+      "locked": false,
+      "mergedFrom": []
+    },
+    {
+      "id": "ch_v4h7t353",
+      "name": "顺安号的船老大",
+      "aliases": [
+        "船老大"
+      ],
+      "tier": "配角",
+      "identity": "",
+      "want": "",
+      "traits": "",
+      "voice": "",
+      "look": "",
+      "firstChapter": "c0004",
+      "chapterCount": 2,
+      "timeline": [],
+      "relations": [],
+      "samples": [
+        {
+          "line": "你怎么知道的？",
+          "from": "c0004"
+        }
+      ],
+      "refs": [
+        "c0004"
+      ],
+      "edited": false,
+      "locked": false,
+      "mergedFrom": []
+    },
+    {
+      "id": "ch_6jozdpwc",
+      "name": "海安号的船长",
+      "aliases": [
+        "海安号船长"
+      ],
+      "tier": "配角",
+      "identity": "",
+      "want": "",
+      "traits": "",
+      "voice": "",
+      "look": "",
+      "firstChapter": "c0014",
+      "chapterCount": 2,
+      "timeline": [],
+      "relations": [],
+      "samples": [
+        {
+          "line": "丫头，你是来修东西的还是来查船的？",
+          "from": "c0014"
+        },
+        {
+          "line": "灯塔，灯塔，听得见吗？",
+          "from": "c0015"
+        },
+        {
+          "line": "看见码头了。",
+          "from": "c0015"
+        },
+        {
+          "line": "有人落水！船尾有人掉下去了！",
+          "from": "c0015"
+        }
+      ],
+      "refs": [
+        "c0014"
+      ],
+      "edited": false,
+      "locked": false,
+      "mergedFrom": []
+    },
+    {
+      "id": "ch_l136dab3",
+      "name": "落水的孩子",
+      "aliases": [
+        "一个孩子",
+        "八岁的男孩"
+      ],
+      "tier": "配角",
+      "identity": "",
+      "want": "",
+      "traits": "",
+      "voice": "",
+      "look": "",
+      "firstChapter": "c0015",
+      "chapterCount": 2,
+      "timeline": [],
+      "relations": [],
+      "samples": [],
+      "refs": [
+        "c0015"
+      ],
+      "edited": false,
+      "locked": false,
+      "mergedFrom": []
+    }
+  ],
+  "mergeAsks": [
+    {
+      "id": "m_3v94f2cx",
+      "a": "ch_ei756q3t",
+      "b": "ch_aq6dnw5c",
+      "reason": "乙是陈阿婆已去世的老伴陈伯，钥匙原属于他，和阿婆是两个人",
+      "state": "different"
+    },
+    {
+      "id": "m_pqvo4x85",
+      "a": "ch_v4h7t353",
+      "b": "ch_6jozdpwc",
+      "reason": "一个是顺安号的船老大，一个是海安号的船长，分属两条船",
+      "state": "different"
+    }
+  ],
+  "lore": [
+    {
+      "id": "l_ovvb51tc",
+      "name": "望潮号",
+      "kind": "物品",
+      "desc": "三年前冬天在港外沉没的船",
+      "firstChapter": "c0001",
+      "edited": false
+    },
+    {
+      "id": "l_hhd7s3dl",
+      "name": "雾港",
+      "kind": "地点",
+      "desc": "一年有两百多天泡在雾里的小城",
+      "firstChapter": "c0001",
+      "edited": false
+    },
+    {
+      "id": "l_eaj13lgt",
+      "name": "修理铺",
+      "kind": "地点",
+      "desc": "城东老街尽头，白天卖五金，晚上修东西，铺主是陈阿婆",
+      "firstChapter": "c0001",
+      "edited": false
+    },
+    {
+      "id": "l_gir2soxr",
+      "name": "顺安号",
+      "kind": "物品",
+      "desc": "上礼拜拖进港修吊杆的船，零件从林见夏的铺子买",
+      "firstChapter": "c0002",
+      "edited": false
+    },
+    {
+      "id": "l_qv9qmhop",
+      "name": "没有邮戳的信",
+      "kind": "物品",
+      "desc": "无邮票邮戳寄信人，蓝黑墨水，落款三年后，带咸腥和机油味",
+      "firstChapter": "c0002",
+      "edited": false
+    },
+    {
+      "id": "l_o2n92kbn",
+      "name": "潮位表",
+      "kind": "物品",
+      "desc": "港务站每月发的表，印着每天涨潮退潮钟点",
+      "firstChapter": "c0003",
+      "edited": false
+    },
+    {
+      "id": "l_uljkqili",
+      "name": "灯塔",
+      "kind": "地点",
+      "desc": "港口外突出礁石上的灯塔，平时整夜常亮，看守人是周屿",
+      "firstChapter": "c0004",
+      "edited": false
+    },
+    {
+      "id": "l_hqhy4ftr",
+      "name": "周屿",
+      "kind": "其他",
+      "desc": "灯塔看守人，望潮号沉船唯一目击者，事后只说看不清，被镇上人疏远",
+      "firstChapter": "c0004",
+      "edited": false
+    },
+    {
+      "id": "l_zf4rgcz0",
+      "name": "灯塔小仓钥匙",
+      "kind": "物品",
+      "desc": "缠褪色红绳的旧铜钥匙，开灯塔底下小仓，原属阿婆亡夫，周屿曾索要",
+      "firstChapter": "c0008",
+      "edited": false
+    },
+    {
+      "id": "l_v9vtyqfu",
+      "name": "灯塔底下的小仓",
+      "kind": "地点",
+      "desc": "阿婆老伴生前使用的仓库",
+      "firstChapter": "c0008",
+      "edited": false
+    },
+    {
+      "id": "l_u9mp38tw",
+      "name": "礁石路",
+      "kind": "地点",
+      "desc": "通往灯塔的路，涨潮被淹，只有退潮时能走，退潮到涨潮只有两个多钟头",
+      "firstChapter": "c0009",
+      "edited": false
+    },
+    {
+      "id": "l_lvajtc1y",
+      "name": "三年后的信",
+      "kind": "物品",
+      "desc": "落款日期为三年后，笔迹混有见夏和周屿的习惯，纸发潮，有小灯塔水印",
+      "firstChapter": "c0010",
+      "edited": false
+    },
+    {
+      "id": "l_w25vjtcq",
+      "name": "小仓",
+      "kind": "地点",
+      "desc": "灯塔底下的小仓，是阿婆老伴以前用的",
+      "firstChapter": "c0011",
+      "edited": false
+    },
+    {
+      "id": "l_v5sn829b",
+      "name": "控制箱",
+      "kind": "物品",
+      "desc": "灯塔墙角上锁的铁盒子，钥匙在港务站",
+      "firstChapter": "c0011",
+      "edited": false
+    },
+    {
+      "id": "l_t6hb7gvn",
+      "name": "陈伯的本子",
+      "kind": "物品",
+      "desc": "记满起雾、退潮时间和电台收讯，多次记着收到同一频率听不清",
+      "firstChapter": "c0012",
+      "edited": false
+    },
+    {
+      "id": "l_g06ht3zi",
+      "name": "秋汛",
+      "kind": "其他",
+      "desc": "三年一回的大汛，雾最大，最难熬",
+      "firstChapter": "c0013",
+      "edited": false
+    },
+    {
+      "id": "l_xey8xpsf",
+      "name": "第三封信",
+      "kind": "物品",
+      "desc": "唯一干的信，写给见夏和周屿，预告秋汛夜渡轮险情，背面写别只救船",
+      "firstChapter": "c0013",
+      "edited": false
+    },
+    {
+      "id": "l_ipxjwezw",
+      "name": "海安号",
+      "kind": "物品",
+      "desc": "最后一班渡轮，电台天线接头锈断一半，大雾时收不到信号",
+      "firstChapter": "c0014",
+      "edited": false
+    },
+    {
+      "id": "l_5o9ezeu8",
+      "name": "港务站",
+      "kind": "组织",
+      "desc": "港口管理机构，站长姓郑，五十多岁",
+      "firstChapter": "c0014",
+      "edited": false
+    },
+    {
+      "id": "l_11j4x4an",
+      "name": "老收音机",
+      "kind": "物品",
+      "desc": "第一封信来那晚修不好的收音机，调到小仓电台频率能听见未来的声音",
+      "firstChapter": "c0016",
+      "edited": false
+    }
+  ]
+}

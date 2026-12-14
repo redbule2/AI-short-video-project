@@ -1860,7 +1860,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
     const m = /大战|配方|没|的|和|与/.exec(a.slice(2, 5).join(''));   // 断在第三到第五个字前面（项目名都是一个字一个码的汉字）
     return a.slice(0, m ? 2 + m.index : 4).join('');
   };
-  const chatName = (j, tag) => [shortProject(j.项目), j.标题, tag].filter(Boolean).join(' · ');
+  const chatName = (j, tag) => [shortProject((KINDS[j.事] || {}).简称 ? KINDS[j.事].简称(j) : j.项目), j.标题, tag].filter(Boolean).join(' · ');   // 12-14：事自己说简称的用它（小说改编的「改编」：书名，R7）
   const nameLine = (j, tag) => '【' + chatName(j, tag) + '】先给这个对话改名，改成【】里的字：调 mcp__codex_app__set_thread_title，参数只填 title（不在 Codex 里就跳过这一步）。';
   const seeLines = imgs => imgs.length ? ['动笔前先把这几张图各看一遍：', ...imgs] : [];
   function selfMsg(j, files, imgs) {   // 给我提示词、Claude 桌面版：读任务书、写回复文件、跑一句告诉项目

@@ -1,0 +1,162 @@
+{
+  "episodeId": "e001",
+  "status": "edited",
+  "title": "三年后的来信",
+  "pickup": "",
+  "core": "凌晨两点，林见夏捡到一封落款三年后的信，照信赶到三号码头，在钢缆断开前把阿成拽开。",
+  "hook": "钢缆崩断，吊钩砸在两人刚才站的地方，阿成瞪着她发抖。",
+  "scenes": [
+    {
+      "id": "s_vijmpcur",
+      "io": "内",
+      "place": "老街修理铺",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_n4im64r7",
+          "text": "△ 卷帘门被风拍得哐哐响。林见夏把冒烟的烙铁搁回架子，一低头，门缝底下多了一只信封。\n林见夏：两点了，谁？\n林见夏：（编剧加的一句）谁？",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_o40h90jm",
+          "text": "△ 林见夏蹲下捡起信封。信封湿透，没贴邮票，没盖邮戳，正面一行蓝黑字：见夏亲启，请在退潮前拆开。\n林见夏OS：这个「开」字，跟我写的一样。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_84lj8ec1",
+          "text": "△ 林见夏一把拉开卷帘门。街上空无一人，路灯在雾里晕成一团黄，一只塑料袋被风卷过街角。\n林见夏：出来。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_ivute3f2",
+          "text": "△ 林见夏拉下门，坐回工作台，用裁纸刀划开信封，抽出一张对折的信纸，指尖蹭了蹭潮湿的纸面。\n林见夏（念）：今晚三点十分，三号码头，顺安号的吊杆钢缆会断。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_m1bpvd8v",
+          "text": "△ 林见夏的目光往下移：吊杆底下站着一个穿黄雨衣的年轻人。你去得及。落款处没有名字，只有一个日期。\n字幕：落款日期——三年后的今天",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_n1cjl9lr",
+          "text": "△ 林见夏手里的信纸一抖。她把信封凑到鼻尖闻了闻，眉头一下子拧紧。\n林见夏OS：咸腥味，机油味……顺安号上礼拜进港修吊杆，零件是我卖的。",
+          "sec": null,
+          "src": "c0002",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_yaie1oiw",
+          "text": "△ 挂钟跳到两点二十五。林见夏走到墙上的潮位表前，手指顺着今天那一行往下划，停住。\n林见夏：退潮，三点零五。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_u9gaj4tj",
+          "text": "△ 林见夏抓起工具包和手电，套上外套，把卷帘门拉开一半。\n林见夏（低声）：潮退到底，船往下沉，吊杆吃劲最大。\n△ 她弯腰钻了出去。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_4fo46026",
+      "io": "外",
+      "place": "三号码头",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_js4ckrpi",
+          "text": "△ 浓雾里，林见夏打着手电在湿滑的木板上狂奔。顺安号甲板上亮着一盏灯，灯下一个穿黄雨衣的人弓着腰，往吊杆底下拖一筐网。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_9s0y6ncf",
+          "text": "△ 林见夏抬腕看表，指针停在三点零七分。\n林见夏（大喊）：喂——黄雨衣！离开吊杆！",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_x0b28mdp",
+          "text": "△ 阿成直起腰，回头看向林见夏，手还攥着网筐，脚下没动。\n阿成：姐，你喊我？",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_zoy5dhrz",
+          "text": "△ 林见夏跳上跳板冲过去，一把拽住阿成的胳膊往后拖，两人一起摔倒在甲板上。\n音效：头顶「嘣」的一声，像琴弦崩断。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_13ox89fz",
+          "text": "△ 钢缆抽下来，吊钩砸在两人刚才站的地方，那筐网被砸得稀烂。阿成瞪着林见夏，浑身发抖。\n阿成（发抖）：姐……你怎么知道的？",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    }
+  ],
+  "suggestions": [],
+  "notes": [],
+  "aiRef": {
+    "chapters": [
+      "c0001",
+      "c0002",
+      "c0003"
+    ],
+    "chars": 1676,
+    "people": 4,
+    "prevTail": false,
+    "at": "2026-12-12 09:15:16",
+    "jobId": "j_be4eidu9"
+  },
+  "basedOnPlanHash": "dc1dc4fe6d78391b",
+  "updatedAt": "2026-12-12 09:15:34",
+  "rev": 2
+}

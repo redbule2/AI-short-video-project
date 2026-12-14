@@ -71,6 +71,58 @@ test('readDocx：段里套文本框，外面那段的字不丢', async () => {
   assert.ok((await paras(buf)).some(t => t.includes('前') && t.includes('后')));
 });
 
+/* 12-14：小说改编导入 Word 也用这一份读（以前它自己另写了一份解压和读 DOCX），下面几样是为它加的 */
+const T = t => '<w:r><w:t xml:space="preserve">' + t + '</w:t></w:r>';
+const P = (inner, pPr = '') => '<w:p>' + pPr + inner + '</w:p>';
+const texts = async (buf, opt) => (await Core.readDocx(buf, opt)).map(p => p.text);
+
+test('readDocx 修订：删掉的、挪走的字不要，插进来的、挪过来的要；删除没在本段收尾（坏稿子）那一截照留', async () => {
+  const del = t => '<w:del w:id="1" w:author="编辑"><w:r><w:t>' + t + '</w:t></w:r></w:del>';
+  const delText = t => '<w:del w:id="2"><w:r><w:delText>' + t + '</w:delText></w:r></w:del>';
+  const body = P(T('一') + del('删了的') + T('二') + delText('也删了') + '<w:ins w:id="3">' + T('三') + '</w:ins>')
+    + P(T('前') + '<w:moveFromRangeStart w:id="4" w:name="m"/><w:moveFrom w:id="5">' + T('挪走的') + '</w:moveFrom><w:moveFromRangeEnd w:id="4"/>' + T('后'))
+    + P('<w:moveTo w:id="6">' + T('挪走的') + '</w:moveTo>', '<w:pPr><w:rPr><w:del w:id="7"/></w:rPr></w:pPr>')
+    + P(T('甲') + '<w:del w:id="8"><w:r><w:t>没收尾</w:t></w:r>') + P(T('乙') + '</w:del>' + T('丙'));
+  assert.deepEqual(await texts(await docx(body)), ['一二三', '前后', '挪走的', '甲没收尾', '乙丙']);
+});
+
+test('readDocx：坏的字符引用换成替换符 U+FFFD，照常读；大纲级别（段落自己的优先，没有看样式）给 lvl，没写的没有这一项', async () => {
+  const bad = await docx(P(T('a&#99999999;b&#xD800;&#0;&#x41;&#x1F600;')));
+  assert.deepEqual(await texts(bad), ['a\uFFFDb\uFFFD\uFFFDA\u{1F600}']);
+  const styles = '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="H2"><w:name w:val="标题 2"/><w:pPr><w:outlineLvl w:val="1"/></w:pPr></w:style></w:styles>';
+  const doc = '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+    + P(T('样式里的'), '<w:pPr><w:pStyle w:val="H2"/></w:pPr>') + P(T('自己的'), '<w:pPr><w:pStyle w:val="H2"/><w:outlineLvl w:val="0"/></w:pPr>') + P(T('正文')) + '</w:body></w:document>';
+  const got = await Core.readDocx(await Core.zip([{ name: 'word/document.xml', data: doc }, { name: 'word/styles.xml', data: styles }]));
+  assert.deepEqual(got, [{ text: '样式里的', styleId: 'H2', style: '标题 2', lvl: 1 }, { text: '自己的', styleId: 'H2', style: '标题 2', lvl: 0 }, { text: '正文', styleId: '', style: '' }]);
+});
+
+test('readDocx(buf, { max })：解开以后超过上限、目录里写小了、记成 zip64，都报 tooBig；不给 max 照旧读', async () => {
+  const buf = await docx(P(T('字'.repeat(4000))));
+  const dir = u8 => { const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); return dv.getUint32(u8.length - 22 + 16, true); };   // 中央目录从哪儿开始（只有一个文件）
+  const patch = (u8, usize) => { const c = u8.slice(); new DataView(c.buffer).setUint32(dir(c) + 24, usize, true); return c; };
+  const tooBig = e => e.code === 'tooBig';
+  await assert.rejects(Core.readDocx(buf, { max: 1000 }), tooBig);
+  await assert.rejects(Core.readDocx(patch(buf, 10), { max: 1000 }), tooBig, '目录里写小了，真解的时候照样拦住');
+  await assert.rejects(Core.readDocx(patch(buf, 0xFFFFFFFF), { max: 1e9 }), tooBig, 'zip64');
+  assert.equal((await texts(patch(buf, 10)))[0].length, 4000, '不给 max：照旧读');
+  assert.equal((await texts(buf, { max: 1e6 }))[0].length, 4000);
+});
+
+test('读 DOCX 出的错带 code：坏文件 badZip、不认识的压缩 badMethod、没正文 noBody；strict 时段落对不上 broken，不给照旧读', async () => {
+  await assert.rejects(Core.readDocx(new TextEncoder().encode('不是 zip，就是一段字，长度够二十二个字节了')), e => e.code === 'badZip');
+  const buf = await docx(P(T('字'.repeat(400))));
+  const bent = buf.slice(); bent[30 + 'word/document.xml'.length + 3] ^= 0xFF;   // 压缩的数据坏了
+  await assert.rejects(Core.readDocx(bent), e => e.code === 'badZip');
+  const odd = buf.slice(); const dv = new DataView(odd.buffer);
+  dv.setUint16(8, 12, true); dv.setUint16(dv.getUint32(odd.length - 22 + 16, true) + 10, 12, true);   // 压缩方式改成 12（bzip2）
+  await assert.rejects(Core.readDocx(odd), e => e.code === 'badMethod');
+  await assert.rejects(Core.readDocx(await Core.zip([{ name: 'x.txt', data: '字' }])), e => e.code === 'noBody');
+  const broken = await docx(P(T('好')) + '<w:p><w:r><w:t>没收尾</w:t></w:r>'.repeat(3));
+  await assert.rejects(Core.readDocx(broken, { strict: true }), e => e.code === 'broken');
+  assert.deepEqual(await texts(broken), ['好'], '不 strict：照旧读得出收了尾的段');
+  await assert.rejects(Core.readDocx(await docx(P(T('好')) + '<w:del w:id="1"><w:r><w:t>x</w:t></w:r>'.repeat(5)), { strict: true }), e => e.code === 'broken');
+});
+
 test('decodeText：UTF-8 原样、开头的 BOM 另看 hasBom、不是 UTF-8 的照 GB18030', () => {
   const u8 = s => new TextEncoder().encode(s);
   assert.equal(Core.decodeText(u8('提示词')).text, '提示词');

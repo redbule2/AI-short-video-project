@@ -89,3 +89,18 @@ test('网盘的活存盘（11-18）：本机服务重开读回来，那会儿在
   assert.equal(js[1].errors.filter(e => /本机服务重开过/.test(e)).length, 1);
   assert.deepEqual(await jobsOf(mount({ local: path.join(TMP, '别的文件夹') })), [], '拿别的文件夹试页面：不读也不记');
 });
+
+// 12-14：「小说改编」的书和改编稿（项目\.改编，网盘同步.js 的 SKIP_DIR 12-13 加的）只留在本机
+test('.改编 文件夹里的都不上网盘、不从网盘拿，名字像的照常；网盘那一页不认它当项目', async () => {
+  assert.ok(S.SKIP_DIR.some(r => r.test('.改编')), '推送、拉取扫本机时不进 .改编');
+  for (const rel of ['.改编/p_ab12cd/project.json', '.改编/p_ab12cd/导出/流水线/第1-1段/第1-1段_剧本.docx', '甲/.改编/a.txt']) assert.equal(S.skipped(rel), true, rel);
+  for (const rel of ['改编/a.txt', '.改编x/a.txt', '小说改编/a.txt', '甲/改编.txt']) assert.equal(S.skipped(rel), false, rel);
+  const m = require('../网盘同步/网盘管理.js')({ local: TMP, jobsFile: path.join(TMP, '网盘任务_改编.json') });
+  const req = new PassThrough();
+  req.method = 'POST';
+  req.end(JSON.stringify({ p: '.改编', names: [''] }));
+  let code, out;
+  await m.handle(req, { headersSent: false, writeHead(c) { code = c; }, end(t) { out = JSON.parse(t); } }, new URL('http://127.0.0.1/api/wangpan/up'));
+  assert.equal(code, 400);
+  assert.equal(out.error, '项目名不对。');
+});

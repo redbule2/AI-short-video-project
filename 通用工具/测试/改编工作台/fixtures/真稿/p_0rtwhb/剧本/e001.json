@@ -1,0 +1,175 @@
+{
+  "episodeId": "e001",
+  "status": "draft",
+  "title": "外公留的字条",
+  "pickup": "",
+  "core": "苏晚禾回云岙给外公奔丧，看到字条说那一筒谁都不许动，可茶仓上了锁，钥匙不见了",
+  "hook": "手电照着铜锁，锁眼里塞满蜘蛛网，山里的狗叫个不停",
+  "scenes": [
+    {
+      "id": "s_erw2c4i1",
+      "io": "内",
+      "place": "云岙老屋堂屋",
+      "time": "日",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_cvhu6jl9",
+          "text": "△ 苏晚禾背着包推开没锁的门，门环上的白布晃了晃。堂屋正中挂着苏守诚的遗照，照片底下压着一张字条。",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_w5sgc9zm",
+          "text": "△ 苏晚禾抽出字条，捏着纸角，嘴唇抿紧。\n字幕：仓里那一筒，谁来都不许动，等晚禾。",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_e0svj31i",
+          "text": "△ 苏晚禾把字条翻过来，背面一片空白。她抬头看照片，苏守诚穿着洗白的蓝褂子，嘴抿得紧紧的。\n苏晚禾：等我？等我做什么？",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_pavxlhib",
+          "text": "△ 苏晚禾把字条对折，塞进背包内袋，拉上拉链，转身看向通往屋后的那道门。\n苏晚禾OS：在城里算了六年账，我外公这一笔，我看不懂。",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_bdzwv4q2",
+      "io": "外",
+      "place": "屋后茶仓",
+      "time": "日",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_u0e3gu8k",
+          "text": "△ 屋后一间土坯房，门上挂着一把铜锁。苏晚禾抓住锁用力一拽，锁纹丝不动。\n苏晚禾：钥匙呢？",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_lbw1e078",
+          "text": "△ 苏晚禾把手按在门板上，指甲从木纹里抠出一点干茶末，放在指尖捻了捻。\n苏晚禾OS：钥匙外公一直贴身带，小时候我想进去，他从来不让。",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_i5coe9n6",
+          "text": "△ 仓门口的石阶被坐得发亮。苏晚禾蹲下，用手掌抹过那块亮处，又抬头盯着那把锁。\n苏晚禾OS：他最后那几天，就坐在这儿，盯着这把锁？",
+          "sec": null,
+          "src": null,
+          "fidelity": "new",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_zyaxe9hm",
+          "text": "△ 苏晚禾绕着茶仓走了一圈。爬山虎爬满土墙，后墙紧贴山坡，四面没有一扇窗。\n苏晚禾：没窗……进出只有这道门。",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_r0ryoqe2",
+          "text": "△ 苏晚禾回到仓门前，拍掉手上的土，从背包里摸出那张字条，又看了一眼。\n苏晚禾OS：收殓时身上没有，屋里也翻遍了。钥匙能去哪？",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_5rpovkd8",
+      "io": "外",
+      "place": "屋后茶仓",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_lsf1bgjn",
+          "text": "音效：山里传来狗叫，叫了几声，又停了。\n△ 苏晚禾攥着手电从后门出来，光照出去，屋后黑漆漆一片。",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_addc9a82",
+          "text": "△ 手电光扫过爬山虎，扫过土墙，停在仓门上。苏晚禾屏住气，一步一步往前走。\n苏晚禾（低声）：外公，你到底在守什么？",
+          "sec": null,
+          "src": null,
+          "fidelity": "new",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_i5qr45t5",
+          "text": "△ 手电照着铜锁，锁眼里塞满蜘蛛网，丝线在光里发白。苏晚禾伸手，又停在半空。\n苏晚禾：网都结满了……这锁，多久没人开过？\n音效：狗叫又起，一声接一声，停不下来。",
+          "sec": null,
+          "src": "c0001",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    }
+  ],
+  "suggestions": [
+    {
+      "id": "g_9fv9g22s",
+      "kind": "edit",
+      "beatId": "b_e0svj31i",
+      "label": "更紧张",
+      "instruction": "更紧张一点，台词更短",
+      "oldText": "△ 苏晚禾把字条翻过来，背面一片空白。她抬头看照片，苏守诚穿着洗白的蓝褂子，嘴抿得紧紧的。\n苏晚禾：等我？等我做什么？",
+      "newText": "△ 苏晚禾猛地把字条翻过来，背面空白。她抬眼盯住照片，苏守诚穿着洗白的蓝褂子，嘴抿得死紧。\n苏晚禾：等我？做什么？",
+      "why": "加快翻纸和抬眼的动作，台词压成两个短问，更紧张。",
+      "state": "open",
+      "at": "2026-12-12 14:08:11",
+      "jobId": "j_3q285w8i"
+    }
+  ],
+  "notes": [],
+  "aiRef": {
+    "chapters": [
+      "c0001"
+    ],
+    "chars": 711,
+    "people": 2,
+    "prevTail": false,
+    "at": "2026-12-12 14:07:21",
+    "jobId": "j_n7ovev87",
+    "engine": "claude"
+  },
+  "basedOnPlanHash": "90772f82440cd62d",
+  "rev": 2,
+  "updatedAt": "2026-12-12 14:08:11"
+}

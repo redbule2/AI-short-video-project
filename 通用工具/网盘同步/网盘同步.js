@@ -33,7 +33,7 @@ const BIG_FOLDER = num('AIVIDEO_BIG_FOLDER', 500 << 20); // 500MB 以上的文�
 const COMMON = ['--transfers', '6', '--checkers', '16', '--retries', '3', '--low-level-retries', '10'];
 
 const SKIP_FILE = [/^~\$/, /^\.~lock\./, /^thumbs\.db$/i, /^desktop\.ini$/i, /\.tmp$/i, /\.partial$/i, /\.blend\d+$/i, /\.pyc$/i, /\.antou-tmp$/i];   // .antou-tmp：项目管理服务存文件时先写的临时文件
-const SKIP_DIR = [/^__pycache__$/, /^\.git$/];
+const SKIP_DIR = [/^__pycache__$/, /^\.git$/, /^\.改编$/];   // .改编：「小说改编」存的书和改编稿（12-13 加），只留在本机，不上网盘
 function skipped(rel) {
   const segs = rel.split('/');
   return segs.some((s, i) => (i < segs.length - 1 ? SKIP_DIR : SKIP_FILE).some(r => r.test(s)));

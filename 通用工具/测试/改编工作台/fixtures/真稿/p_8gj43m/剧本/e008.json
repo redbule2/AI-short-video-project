@@ -1,0 +1,170 @@
+{
+  "episodeId": "e008",
+  "status": "draft",
+  "title": "没人信她",
+  "pickup": "林见夏攥着第三封信走进港务站。",
+  "core": "港务站站长不信林见夏的话，把她客气地送了出去。她自己上了海安号，免费修好锈断的天线接头，又留下小仓电台的频率。",
+  "hook": "船长蹲在锈断的接头前，半天才说：这电台和望潮号上的是同一家厂装的。",
+  "scenes": [
+    {
+      "id": "s_jlou820z",
+      "io": "内",
+      "place": "港务站",
+      "time": "日",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_8cclhk0p",
+          "text": "△ 林见夏推门冲进港务站，把一张钢缆断口照片拍在站长桌上。她手里的信纸背面露出一行字：这一次，别只救船。\n林见夏：秋汛那晚，渡轮电台收不到信号。",
+          "sec": null,
+          "src": "c0014",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_hjpjwh0o",
+          "text": "△ 港务站站长把照片翻来覆去看了几遍，抬眼看她。\n港务站站长：你上过那条船？\n林见夏：没上过。\n港务站站长：那你怎么知道？",
+          "sec": null,
+          "src": "c0014",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_zjv0zqcl",
+          "text": "△ 林见夏张了张嘴，手里的信纸被她攥皱了。站长把照片递还给她，起身拉开门，笑着朝外抬手。\n港务站站长：辛苦跑一趟，回吧。",
+          "sec": null,
+          "src": "c0014",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_c5h316xb",
+      "io": "外",
+      "place": "渡轮码头海安号",
+      "time": "黄昏",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_552jc5to",
+          "text": "△ 海安号船长坐在船头抽烟，林见夏背着工具包跳上甲板。\n林见夏：船上的电台，让我看看。\n海安号船长（笑）：丫头，你是来修东西的还是来查船的？",
+          "sec": null,
+          "src": "c0014",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_y9pijaai",
+          "text": "△ 林见夏把工具包往甲板上一放。\n林见夏：免费修，修不好不要钱。\n△ 船长盯着她看了半天，把烟掐灭在栏杆上，朝驾驶舱偏了偏头。",
+          "sec": null,
+          "src": "c0014",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_pqg92y2c",
+          "text": "△ 驾驶舱里，电台装在仪表台底下，开机亮着绿灯。林见夏趴在地上，拿万用表一路往下量。\n海安号船长：好好的嘛，灯都亮着。",
+          "sec": null,
+          "src": "c0014",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_eytsu7ml",
+          "text": "△ 表笔停在天线接头上。林见夏拧下接头，举到灯下，接头里面锈断了一半。\n林见夏：天好还能凑合。一起大雾，啥都收不到。",
+          "sec": null,
+          "src": "c0014",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_7ktzgf5t",
+          "text": "△ 林见夏把锈接头放到仪表台上，起身拍掉手上的灰。\n林见夏：这个得换，我铺子里有。\n△ 船长盯着那个接头，脸上的笑没了。",
+          "sec": null,
+          "src": "c0014",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_3l8fy00k",
+      "io": "内",
+      "place": "海安号驾驶舱",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_zpq3gqkf",
+          "text": "△ 林见夏背着工具包回到驾驶舱，从兜里掏出一个新接头，跪在仪表台底下拧紧。电台指示灯跳了一下。",
+          "sec": null,
+          "src": null,
+          "fidelity": "new",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_lxb8nx8o",
+          "text": "△ 林见夏撕下一张纸条，写上灯塔小仓电台的频率，贴在仪表台底下。\n林见夏：起雾的时候，开这个台。有人会跟你说话。",
+          "sec": null,
+          "src": "c0014",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_l8leq3iy",
+          "text": "海安号船长：谁？\n△ 林见夏把笔插回工具包，顿了一下。\n林见夏：灯塔上的人。",
+          "sec": null,
+          "src": "c0014",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_t5w1h2k8",
+          "text": "△ 船长没接话。他蹲到仪表台前，捏起那个锈断的旧接头翻来覆去地看，半天没出声。林见夏手里的螺丝刀停在半空。",
+          "sec": null,
+          "src": "c0014",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_g8cn4lv6",
+          "text": "海安号船长（低声）：这电台和望潮号上的，是同一家厂装的。",
+          "sec": null,
+          "src": "c0014",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    }
+  ],
+  "suggestions": [],
+  "notes": [],
+  "aiRef": {
+    "chapters": [
+      "c0014"
+    ],
+    "chars": 540,
+    "people": 2,
+    "prevTail": false,
+    "at": "2026-12-12 14:02:18",
+    "jobId": "j_iungqta6",
+    "engine": "claude"
+  },
+  "basedOnPlanHash": "8597c1dac6a8c2fd",
+  "rev": 1,
+  "updatedAt": "2026-12-12 14:02:18"
+}

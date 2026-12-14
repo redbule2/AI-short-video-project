@@ -1,0 +1,1 @@
+在软件目录（通用工具 的上一层）下跑 `node 通用工具/测试/改编工作台/tools/seam-browser/run.mjs`（并发的几出戏，约 1.5 分钟）或加 `--suite=parts --shots=K3-shots`（三个共用零件 + 截图，截图放系统临时目录 gzt-tests 下）；它自己建临时的总文件夹、开桌面软件的本机服务（tools/app-service.mjs：8880–8899 里空着的端口，演示任务模式，书在临时总文件夹的 项目\.改编）、灌演示数据，再开无界面 Chrome（9430–9449，不许下载）打开 /通用工具/改编工作台/index.html，跑完全部收掉，全过退出码 0。本机服务用哪一份 server.js 看环境变量 GZT_SERVICE_JS。

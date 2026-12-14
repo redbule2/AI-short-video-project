@@ -1,0 +1,36 @@
+{
+  "id": "p_jqeujb",
+  "title": "雾港来信",
+  "createdAt": "2026-12-12 09:09:24",
+  "updatedAt": "2026-12-12 11:13:21",
+  "rev": 4,
+  "source": {
+    "fileName": "雾港来信.txt",
+    "encoding": "utf-8",
+    "chars": 8771,
+    "chapters": 17,
+    "volumes": 2,
+    "rule": "auto"
+  },
+  "settings": {
+    "speechRate": 4,
+    "actionSec": 2,
+    "actionChars": 12,
+    "subtitleSec": 2,
+    "beatSec": 10,
+    "beatWarnSec": 12,
+    "beatMaxSec": 15,
+    "episodeSec": 120,
+    "requirements": ""
+  },
+  "settingsVersion": 2,
+  "lastExport": {
+    "at": "2026-12-12 09:19:30",
+    "format": "text",
+    "from": 1,
+    "to": 4,
+    "files": [
+      "雾港来信_第1-4集.txt"
+    ]
+  }
+}

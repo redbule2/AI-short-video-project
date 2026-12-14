@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>小说改编</title>
+<!-- 12-14 并进软件的前端框架：先接软件共用的样式（公用/样式.css：按钮、对话框、提示条；它自己再引 提示条.css、皮肤.css，
+     颜色照皮肤，软件的「设置」里换皮肤，这一页跟着变），再放这一页自己的（卡片、稿纸、旁栏、抽屉、页签）。
+     标题用的思源宋体粗体接软件随身带的那一份（电脑上装了思源宋体的不会去取它） -->
+<link rel="stylesheet" href="../公用/样式.css">
+<link rel="stylesheet" href="../公用/字体/思源宋体粗体/思源宋体粗体.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/script.css">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar" id="topbar">
+    <button class="brand" id="brand" type="button" title="回到书架" aria-label="小说改编，回到书架"><span class="brand__mark" aria-hidden="true">改</span><span id="brandText">小说改编</span></button>
+    <div class="g-crumb" id="crumb" hidden><span class="g-crumb__sep" aria-hidden="true">/</span><span class="g-crumb__title ellipsis" id="crumbTitle"></span></div>
+    <span class="spacer" id="topSpacer"></span>
+    <nav class="steps" id="steps" aria-label="五个步骤" hidden></nav>
+    <div class="topbar__right">
+      <button class="jobpill is-idle" id="jobpill" type="button" title="AI 在忙什么" aria-haspopup="dialog"><i class="wt-ring" aria-hidden="true"></i><span class="ellipsis" id="jobpillText">AI 空闲</span></button>
+      <button class="btn ghost btn--icon" id="helpBtn" type="button" title="快捷键和帮助（?）" aria-label="快捷键和帮助"></button>
+      <button class="btn ghost btn--icon" id="settingsBtn" type="button" title="设置" aria-label="设置"></button>
+    </div>
+  </header>
+  <main class="main" id="view" tabindex="-1"></main>
+</div>
+<noscript><div class="empty"><div class="empty__title">这个页面要开着脚本才能用</div></div></noscript>
+<!-- 软件共用的那一套，经典脚本，照这个顺序：核心.js 纯函数（按字比对）→ 底座.js 和本机服务说话（Base.LINK）→
+     界面.js 造元素、图标、提示条、对话框、菜单（UI）→ 交给AI.js 交给你自己的 AI 那个框（HandAI）→ 等待.js 转着的墨环（Wait）。
+     这一页自己的代码（js/main.js 起）再经 js/core 里那几个文件转一手用它们 -->
+<script src="../公用/核心.js"></script>
+<script src="../公用/底座.js"></script>
+<script src="../公用/界面.js"></script>
+<script src="../公用/交给AI.js"></script>
+<script src="../公用/等待.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

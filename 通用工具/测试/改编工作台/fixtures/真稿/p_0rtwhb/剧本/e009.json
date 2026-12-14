@@ -1,0 +1,207 @@
+{
+  "episodeId": "e009",
+  "status": "draft",
+  "title": "开仓",
+  "pickup": "晚禾连夜赶回云岙，正看见掌柜带着背竹篓的人围在仓门口",
+  "core": "掌柜拿假字据抢茶，秤砣挡门，晚禾识破签名后焙火烤裂泥墙取出那一筒，掌柜空手下山",
+  "hook": "晚禾把外公的字条贴在胸口，门外没人说话",
+  "scenes": [
+    {
+      "id": "s_3lm7ndh9",
+      "io": "外",
+      "place": "屋后茶仓门口",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_4uez07s1",
+          "text": "△ 苏晚禾攥着账本冲上山路，手电光乱晃。茶仓门口围了一圈人，掌柜身后站着两个年轻人，背着竹篓，篓口扎着蓝布。\n苏晚禾：你们干什么？",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_fps7oadm",
+          "text": "△ 赵永福两手撑住门框，堵在仓门前，脖子上青筋鼓起，瞪着掌柜。\n赵永福：守诚师傅的仓，谁都别想进！\n掌柜：我是来收账的。",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_h7ury8ye",
+          "text": "△ 掌柜转向苏晚禾，拱拱手，脸上堆着笑。\n掌柜：守诚师傅借过我一笔钱，拿那一筒做的抵押。人走了，账总得算吧？",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_uf4jwv5h",
+          "text": "苏晚禾：有字据吗？\n△ 掌柜从褂子里掏出一张折好的纸递过来。苏晚禾抖开纸，举起手电照上去。",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_kv8zflfe",
+          "text": "△ 纸上的签名歪歪扭扭。苏晚禾的指尖点在“守”字上，那一点空着。\n苏晚禾：“守”字少一点。我外公写字会漏笔？",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_al441li8",
+          "text": "△ 苏晚禾翻开账本，举到人群前，一页页翻过去，每一页的字都一样端正。\n苏晚禾：我外公记了一辈子账，哪一笔是借钱？",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_bxjf0vei",
+          "text": "△ 人群里嗡嗡议论起来。掌柜脸色一沉，把纸塞回怀里，转身就走。赵永福一把拽住他的胳膊。\n赵永福：站住！",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_h26x1sio",
+          "text": "赵永福：守诚师傅走前那夜，背竹篓下山的，是不是你？\n△ 掌柜甩开他的手，嘴张了张，一个字没出来。",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_wdpstztf",
+      "io": "内",
+      "place": "屋后茶仓",
+      "time": "夜",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_em7ckydw",
+          "text": "△ 苏晚禾不再看他们，进茶仓蹲到土灶前，划着火柴点燃松针，一把接一把往灶里添。",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_d3riq8ei",
+          "text": "△ 火越烧越旺，灶台上方的泥墙由深转浅，咔地裂开一道缝，缝里露出一截竹壳。\n赵永福（扒着门框）：晚禾，墙裂了！",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_xcb02i9d",
+          "text": "△ 苏晚禾伸手把竹壳整筒抽出来，七饼一筒。竹壳上墨字端正：“八七年，云岙，守诚手制。”",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_jtp5z2ih",
+          "text": "△ 门口人群最后，掌柜盯着那筒茶，一句话没说，带着两个年轻人下山。竹篓空着，蓝布在夜风里一飘一飘。",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_ujyjkkx2",
+          "text": "△ 苏晚禾从竹壳里抽出一张夹着的字条，展开，手指在抖。\n苏晚禾（念）：晚禾，这一筒不是留给你卖的，是留给你接着做的。",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_r91t8imr",
+          "text": "△ 灶里的火噼啪响了一声。门外挤着的人全都没了声音。苏晚禾把字条按在胸口，站着一动不动。",
+          "sec": null,
+          "src": "c0010",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    }
+  ],
+  "suggestions": [],
+  "notes": [
+    {
+      "id": "n_szmvglm0",
+      "beatId": "b_h26x1sio",
+      "level": "提醒",
+      "kind": "连贯",
+      "quote": "守诚师傅走前那夜",
+      "note": "原著只说“上回”，这里改成“走前那夜”，多了一个时间点",
+      "why": "原著里没有这个时间点，和前后几集可能对不上",
+      "fix": "赵永福：上回背竹篓下山的，是不是你？\n△ 掌柜甩开他的手，嘴张了张，一个字没出来。",
+      "state": "open",
+      "jobId": "j_ksrklzbx"
+    },
+    {
+      "id": "n_tqoux46a",
+      "beatId": "b_xcb02i9d",
+      "level": "提醒",
+      "kind": "拍不了",
+      "quote": "七饼一筒",
+      "note": "竹壳是包着的，镜头看不出里面有七饼",
+      "why": "画面行里写了观众看不到的信息",
+      "fix": "△ 苏晚禾伸手把竹壳整筒抽出来，筒口露出层层叠着的茶饼。竹壳上墨字端正：“八七年，云岙，守诚手制。”",
+      "state": "open",
+      "jobId": "j_ksrklzbx"
+    },
+    {
+      "id": "n_jgocfyjl",
+      "beatId": "b_r91t8imr",
+      "level": "提醒",
+      "kind": "钩子",
+      "quote": "站着一动不动",
+      "note": "结尾停在人站着不动，情绪到了，但是没有落点",
+      "why": "最后一个画面太平，观众不会急着往下看",
+      "fix": "△ 灶里的火噼啪响了一声。门外挤着的人全都没了声音。苏晚禾把字条按在胸口，指缝间露出“接着做”三个字。",
+      "state": "open",
+      "jobId": "j_ksrklzbx"
+    }
+  ],
+  "aiRef": {
+    "chapters": [
+      "c0010"
+    ],
+    "chars": 622,
+    "people": 3,
+    "prevTail": false,
+    "at": "2026-12-12 14:07:54",
+    "jobId": "j_n7ovev87",
+    "engine": "claude"
+  },
+  "basedOnPlanHash": "fd34a52d10f4003f",
+  "rev": 2,
+  "updatedAt": "2026-12-12 14:08:33"
+}

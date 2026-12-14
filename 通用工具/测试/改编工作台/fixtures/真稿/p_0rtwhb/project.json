@@ -1,0 +1,36 @@
+{
+  "id": "p_0rtwhb",
+  "title": "终验",
+  "createdAt": "2026-12-12 14:01:07",
+  "updatedAt": "2026-12-12 14:08:37",
+  "rev": 4,
+  "source": {
+    "fileName": "终验",
+    "encoding": "utf-8",
+    "chars": 5328,
+    "chapters": 10,
+    "volumes": 0,
+    "rule": "auto"
+  },
+  "settings": {
+    "speechRate": 4,
+    "actionSec": 2,
+    "actionChars": 12,
+    "subtitleSec": 2,
+    "beatSec": 10,
+    "beatWarnSec": 12,
+    "beatMaxSec": 15,
+    "episodeSec": 120,
+    "requirements": ""
+  },
+  "settingsVersion": 2,
+  "lastExport": {
+    "at": "2026-12-12 14:08:37",
+    "format": "text",
+    "from": 1,
+    "to": 9,
+    "files": [
+      "终验_第1-9集.txt"
+    ]
+  }
+}

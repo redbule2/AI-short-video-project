@@ -1,0 +1,28 @@
+{
+  "id": "p_qxfkuq",
+  "title": "旧钟楼",
+  "createdAt": "2026-12-12 09:09:24",
+  "updatedAt": "2026-12-12 09:12:53",
+  "rev": 1,
+  "source": {
+    "fileName": "旧钟楼.txt",
+    "encoding": "utf-8",
+    "chars": 653,
+    "chapters": 3,
+    "volumes": 0,
+    "rule": "auto"
+  },
+  "settings": {
+    "speechRate": 4,
+    "actionSec": 2,
+    "actionChars": 12,
+    "subtitleSec": 2,
+    "beatSec": 10,
+    "beatWarnSec": 12,
+    "beatMaxSec": 15,
+    "episodeSec": 120,
+    "requirements": ""
+  },
+  "settingsVersion": 2,
+  "lastExport": null
+}

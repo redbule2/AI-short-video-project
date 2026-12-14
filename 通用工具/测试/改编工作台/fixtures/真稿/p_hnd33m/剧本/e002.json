@@ -1,0 +1,160 @@
+{
+  "episodeId": "e002",
+  "status": "draft",
+  "title": "空了一格的茶仓",
+  "pickup": "晚禾不等了，叫来锁匠当场撬开茶仓的铜锁。",
+  "core": "锁匠撬开茶仓，一百二十六饼都在，只少了八七年那一筒；锁没被动过，架下却留着一颗梅花铜纽扣。",
+  "hook": "锁匠随口一句：镇上茶行的掌柜前些天来村里收过老茶。",
+  "scenes": [
+    {
+      "id": "s_agj1c3ig",
+      "io": "外",
+      "place": "屋后茶仓门口",
+      "time": "日",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_uxnqb4ia",
+          "text": "△ 苏晚禾攥着手电站在茶仓门前。锁匠放下工具包，对着木门拜了一拜。\n锁匠：老东西都有灵性，得罪了。\n苏晚禾：撬吧。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_aboftivg",
+          "text": "△ 锁匠把铁撬插进铜锁的锁鼻，咬牙一别，咔一声，锁鼻连钉带锁掉在地上。苏晚禾一把推开木门。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    },
+    {
+      "id": "s_bnw4sl9p",
+      "io": "内",
+      "place": "屋后茶仓",
+      "time": "日",
+      "tag": "",
+      "beats": [
+        {
+          "id": "b_3v41twu0",
+          "text": "△ 苏晚禾跨进门，抬手扇开扑面的灰。靠墙一排木架，茶饼码得齐齐整整，每饼笋壳上都有毛笔写的年份。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_r1l4mga4",
+          "text": "△ 苏晚禾顺着架子一层层往下看，停在最底层。第三格空着，格前的灰上留着一个圆印，比旁边的茶饼大一圈。\n苏晚禾：这儿原来放的什么？",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_nemk0ja1",
+          "text": "△ 锁匠蹲下来，用指节敲敲木板上压出的凹坑。\n锁匠：一筒。七饼一筒，竹壳包的。\n锁匠：板子都压出坑了，放了好些年。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_uumuyh88",
+          "text": "△ 苏晚禾伸出食指，沿圆印量了一圈，举起指尖，只沾一层薄灰。她又抹一下旁边格子，指甲上糊了厚厚一片。\n苏晚禾：灰这么薄，拿走没几天。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_t65lhhxa",
+          "text": "△ 苏晚禾快步走到门口，捡起地上的铜锁，对着门外的光看锁眼。锁眼里一张蜘蛛网完好，网上挂着一只干飞蛾。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_7ve343e3",
+          "text": "△ 锁匠凑过来瞄了一眼锁眼。\n锁匠：锁眼没人捅过。有钥匙开了再锁，网也结不了这么厚。\n苏晚禾：多久？\n锁匠：少说半个月。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_ulhokuce",
+          "text": "△ 苏晚禾攥着铜锁走回空格前，站着一动不动，指节攥得发白。\n苏晚禾OS：外公说让我等。我回来了，它倒先不在了。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_leec9h12",
+          "text": "△ 苏晚禾手指沿着架子一饼一饼点过去，嘴唇无声地动，点到最后一饼停住。\n苏晚禾：一百二十六饼。年年都在，就缺八七年。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_mefmd0ag",
+          "text": "△ 苏晚禾趴到地上，手电往架子底下照。光圈里，一枚铜纽扣躺在灰里，扣面上刻着一朵梅花。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_vt7rikf3",
+          "text": "△ 苏晚禾伸手把纽扣捏出来，翻看两眼。身后锁匠收拾工具，铁撬碰得叮当响。她把纽扣攥进手心，站起身。\n锁匠：底下有啥？\n苏晚禾：没什么。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        },
+        {
+          "id": "b_zrydf14e",
+          "text": "△ 锁匠背起工具包走到门口，脚步一顿，又回过头来。\n锁匠：镇上茶行的掌柜，前些天来村里收过老茶，挨家挨户问。",
+          "sec": null,
+          "src": "c0003",
+          "fidelity": "orig",
+          "origin": "ai",
+          "locked": false
+        }
+      ]
+    }
+  ],
+  "suggestions": [],
+  "notes": [],
+  "aiRef": {
+    "chapters": [
+      "c0003"
+    ],
+    "chars": 594,
+    "people": 2,
+    "prevTail": true,
+    "at": "2026-12-12 09:15:15",
+    "jobId": "j_z9ps0rp2"
+  },
+  "basedOnPlanHash": "3e289fdcb9429ea8",
+  "rev": 1,
+  "updatedAt": "2026-12-12 09:15:15"
+}
