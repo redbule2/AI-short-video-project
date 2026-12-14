@@ -225,7 +225,7 @@ export function stepStates(progress, project, page) {
     (p.read || 0) >= 1,                                     // 档案：读过 ≥1 章
     (p.episodes || 0) >= 1,                                 // 分集：有 ≥1 集
     (p.written || 0) >= 1,                                  // 剧本：写了 ≥1 集
-    !!(project && project.lastExport) || (p.step || 0) >= 5, // 导出：导出过
+    !!(project && (project.lastExport || project.pipeline)) || (p.step || 0) >= 5, // 导出：导出过，或者送过流水线
   ];
   return STEPS.map((s, i) => {
     if (s.page === page) return 'is-on';

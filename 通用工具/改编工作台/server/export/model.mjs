@@ -93,7 +93,6 @@ export function buildModel({ project, plan, bible, chapters, picked, withSec = f
       hook: String(script.hook || ep.hook || '').trim(),
       chapters: ep.chapters || [],
       speakers, people,
-      planPeople: ep.people || [],
       scenes: script.scenes || [],
       script,
       sec: st.sec, beats: st.beats,

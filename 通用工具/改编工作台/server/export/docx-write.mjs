@@ -25,7 +25,7 @@ const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 // ---------- 转义 ----------
 // XML 1.0 不许出现的控制字符、落单的代理项一律去掉（剧本里偶尔会粘进来）
 const BAD_XML_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
-export function cleanText(s) {
+function cleanText(s) {
   return String(s ?? '').replace(BAD_XML_CHARS, '');
 }
 export function esc(s) {

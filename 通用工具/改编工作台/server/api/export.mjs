@@ -1,33 +1,33 @@
 // 导出接口（规格第 5 节 + 第 9 节）：
-//   POST /api/projects/:pid/export          { format: review|pipeline|text, from, to, onlyFinal, withSec, withSrc } → { dir, files: [{ name }], skipped, warnings, count, lastExport }
-//   POST /api/projects/:pid/export/preview  同样的参数，只算不存 → 审稿版 { blocks }（排好的块，见 export/review-docx.mjs），另两种 { text }（最多前 2 集）
+//   POST /api/projects/:pid/export          { format: review|text, from, to, onlyFinal, withSec, withSrc } → { dir, files: [{ name }], skipped, warnings, count, lastExport }
+//   POST /api/projects/:pid/export/preview  同样的参数，只算不存 → 审稿版 { blocks }（排好的块，见 export/review-docx.mjs），纯文本 { text }（最多前 2 集）
 //   POST /api/open-folder                   { pid, what? } → 用资源管理器打开这个项目的导出目录（导过、导出的文件全不在了 → 404 exportGone，不建空文件夹；
 //                                           少了几个 → 照样打开，回 missing）；what:'project' 打开这本书的文件夹（坏书也行）（WB_NO_EXPLORER=1 时不真打开）
 //                                           12-14：资源管理器由本机服务开（POST /api/fs/<路径>?reveal），这里不再自己起 explorer.exe
 // 页面不下载：文件写进这本书的导出文件夹，页面只给「打开文件夹」
+// 12-14：「给流水线（纯段落）」那种导出（每集一个 Word）删了，由「送进流水线」（api/pipeline.mjs）顶替；format: 'pipeline' 回 400 badFormat
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { httpError } from '../lib/http.mjs';
 import { callService } from '../ai/hand.mjs';
 import { pickEpisodes, buildModel } from '../export/model.mjs';
 import { buildReviewDocx, reviewPreviewBlocks } from '../export/review-docx.mjs';
-import { buildPipeline, pipelinePreviewText } from '../export/pipeline.mjs';
 import { buildPlaintext, plaintextName } from '../export/plaintext.mjs';
 import { checkDocx } from '../export/docx-write.mjs';
 
-const FORMATS = new Set(['review', 'pipeline', 'text']);
+const FORMATS = new Set(['review', 'text']);
 const PREVIEW_MAX = 2;
 
 function readOpts(body) {
   const b = body && typeof body === 'object' ? body : {};
   const format = b.format == null ? 'review' : String(b.format);
-  if (!FORMATS.has(format)) throw httpError(400, 'badFormat', '导出样式只能选审稿 Word、给流水线或纯文本。刷新页面再试。');
+  if (!FORMATS.has(format)) throw httpError(400, 'badFormat', '导出样式只能选审稿 Word 或纯文本。刷新页面再试。');
   return {
     format,
     from: b.from, to: b.to,
     onlyFinal: !!b.onlyFinal,
-    withSec: format === 'pipeline' ? false : !!b.withSec,
-    withSrc: format === 'pipeline' ? false : !!b.withSrc,
+    withSec: !!b.withSec,
+    withSrc: !!b.withSrc,
   };
 }
 
@@ -113,7 +113,7 @@ function insideExport(exportDir, rel) {
 
 export default function register(router, ctx) {
   const { store } = ctx;
-  // 每本书同时只导一份：上一回还在做（给流水线的大书要做一阵）时再点，回 409，不重复起一份
+  // 每本书同时只导一份：上一回还在做（大书要做一阵）时再点，回 409，不重复起一份
   const exporting = new Set();
 
   async function prepare(pid, body) {
@@ -129,7 +129,6 @@ export default function register(router, ctx) {
     const base = { format: opts.format, from: sel.from, to: sel.to, count: sel.picked.length, skipped: sel.skipped, written: sel.written, final: sel.final };
     if (!model) return { ...base, empty: true, message: nothingMessage(sel, opts), blocks: [], text: '' };
     if (opts.format === 'review') return { ...base, blocks: reviewPreviewBlocks(model, { max: PREVIEW_MAX }) };
-    if (opts.format === 'pipeline') return { ...base, text: pipelinePreviewText(model, { max: PREVIEW_MAX }) };
     return { ...base, text: buildPlaintext(model, { max: PREVIEW_MAX }) };
   });
 
@@ -149,15 +148,11 @@ export default function register(router, ctx) {
     if (!model) throw httpError(400, 'nothing', nothingMessage(sel, opts), { skipped: sel.skipped });
 
     // 先在内存里全部做好、自查过，再动盘上的文件
-    let out = [];
+    const out = [];
     let warnings = [];
     if (opts.format === 'review') {
       const r = await buildReviewDocx(model);
       out.push({ rel: r.name, buffer: r.buffer });
-    } else if (opts.format === 'pipeline') {
-      const r = await buildPipeline(model);
-      out = r.files;
-      warnings = r.warnings;
     } else {
       out.push({ rel: plaintextName(model), text: buildPlaintext(model) });
     }
@@ -172,7 +167,7 @@ export default function register(router, ctx) {
 
     const exportDir = store.paths(pid).exportDir;
     try { await fs.mkdir(exportDir, { recursive: true }); } catch (e) { throw folderError(e); }
-    // 一份都还没动之前，先把要换掉的旧文件都探一遍（给流水线的有好几个文件）：正开着、只读的，一个都不动
+    // 一份都还没动之前，先把要换掉的旧文件都探一遍：正开着、只读的，一个都不动
     const old = new Set();
     for (const f of out) {
       f.abs = insideExport(exportDir, f.rel);
@@ -242,7 +237,7 @@ export default function register(router, ctx) {
   router.post('/api/open-folder', async (req, res, { body }) => {
     const pid = String(body?.pid || '');
     let dir;
-    let pick = null;       // 打开以后选中哪一样：导出的那个文件（给流水线的是合在一起的文本），书的 project.json
+    let pick = null;       // 打开以后选中哪一样：导出的那个文件，书的 project.json
     let missing = [];
     const NO_BOOK = '找不到这个项目，可能已经放进回收站了。回书架看看。';
     const GONE = '导出的文件不在了，可能被删了或挪走了。再点一次「导出」就有了。';
@@ -264,7 +259,7 @@ export default function register(router, ctx) {
         for (const rel of done) {
           const abs = insideExport(dir, rel);
           if (!abs || !(await exists(abs))) missing.push(rel);
-          // 选中头一个还在的；在子文件夹里的（流水线/第1-1段/…）选中导出文件夹里那一层（流水线）
+          // 选中头一个还在的；在子文件夹里的（12-14 以前「给流水线」导出的 流水线/第1-1段/…）选中导出文件夹里那一层
           else if (!pick) pick = path.join(dir, rel.split('/')[0]);
         }
         if (missing.length === done.length) throw httpError(404, 'exportGone', GONE);

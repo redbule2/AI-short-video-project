@@ -4,9 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pickEpisodes, buildModel, isStale, pickupText } from '../../改编工作台/server/export/model.mjs';
 import { buildReviewDocx, reviewPreviewBlocks } from '../../改编工作台/server/export/review-docx.mjs';
-import { buildPipeline } from '../../改编工作台/server/export/pipeline.mjs';
 import { buildPlaintext } from '../../改编工作台/server/export/plaintext.mjs';
-import { docxToText } from '../../改编工作台/server/lib/docx-read.mjs';
 
 let seq = 0;
 const beat = (text, x = {}) => ({ id: 'b' + (++seq), text, sec: null, src: 'c0001', fidelity: 'orig', origin: 'user', ...x });
@@ -33,11 +31,10 @@ function model(o = {}) {
   const picked = EPS.map((ep, i) => ({ ep, script: sc[i] }));
   return buildModel({ project: { title: '雾港来信', settings: {} }, plan: {}, bible: {}, chapters: { chapters: [{ id: 'c0001', no: 1 }] }, picked, withSec: true, withSrc: true, now: new Date(2026, 11, 12), ...o });
 }
-const docxTexts = async (buf) => (await docxToText(buf)).text;
 // 审稿版的预览：排好的块里所有的字连成一串（数某句话出现几次用）
 const previewText = (m) => JSON.stringify(reviewPreviewBlocks(m, { max: 2 }));
 
-test('18.4-3 空的一条三种样式都不导出、不占号；纯文本没有〔约0秒〕', async () => {
+test('18.4-3 空的一条两种样式（12-14 起「给流水线」删了）都不导出、不占号；纯文本没有〔约0秒〕', async () => {
   const m = model();
   assert.deepEqual(m.episodes.map((e) => e.beats), [3, 1]);
   const txt = buildPlaintext(m);
@@ -51,11 +48,6 @@ test('18.4-3 空的一条三种样式都不导出、不占号；纯文本没有�
   assert.ok(!previewText(m).includes('约0秒'));
   const d = await buildReviewDocx(m);
   assert.ok(!d.documentXml.includes('约0秒'));
-  const p = await buildPipeline(m);
-  for (const f of p.files) {
-    const t = f.text != null ? f.text : await docxTexts(f.buffer);
-    assert.ok(!/约0秒/.test(t), f.rel);
-  }
 });
 
 test('18.4-1 审稿 Word 和预览里写「新编」，不写「AI 新编」；纯文本仍是〔新编〕', async () => {
@@ -97,7 +89,7 @@ test('18.4-4 总览里第一集的「接」写「（第一集，开门见山）�
   assert.equal(previewText(m).split('（第一集，开门见山）').length - 1, 2);
 });
 
-test('18.3-4 旧稿（不在现在大纲里的剧本）三种导出都不带', async () => {
+test('18.3-4 旧稿（不在现在大纲里的剧本）两种导出都不带', async () => {
   const sc = scripts();
   const orphan = { episodeId: 'e009', status: 'draft', title: '旧稿标题不该出现', pickup: '', core: '旧稿', hook: '',
     scenes: [{ id: 's9', io: '内', place: '旧地方', time: '夜', beats: [beat('△ 旧稿里的一条，不该导出。')] }] };
@@ -114,14 +106,7 @@ test('18.3-4 旧稿（不在现在大纲里的剧本）三种导出都不带', a
   const m = buildModel({ ...sel, withSec: true, withSrc: true });
   assert.ok(!buildPlaintext(m).includes('旧稿'));
   assert.ok(!(await buildReviewDocx(m)).documentXml.includes('旧稿'));
-  for (const f of (await buildPipeline(m)).files) {
-    const t = f.text != null ? f.text : await docxTexts(f.buffer);
-    assert.ok(!t.includes('旧稿'), f.rel);
-  }
-});
-
-test('读回流水线 Word 的字确实读得到（上面「不带旧稿」不是空检查）', async () => {
-  const m = model();
-  const f = (await buildPipeline(m)).files.find((x) => x.buffer);
-  assert.ok((await docxTexts(f.buffer)).includes('卷帘门被风拍得直响'));
+  // 不是空检查：大纲里的集都导出来了
+  assert.ok(buildPlaintext(m).includes('卷帘门被风拍得直响'));
+  assert.ok((await buildReviewDocx(m)).documentXml.includes('卷帘门被风拍得直响'));
 });

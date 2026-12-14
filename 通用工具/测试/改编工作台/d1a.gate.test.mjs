@@ -308,8 +308,8 @@ describe('接口文件少了、坏了：整个后台不开（不悄悄少一块�
     const appDir = path.join(tmp, 'app');
     const api = path.join(appDir, 'server', 'api');
     await fsp.mkdir(api, { recursive: true });
-    // 放四个什么都不做的接口文件，只少 export.mjs（只看少了、坏了的时候出不出错）
-    for (const name of ['projects', 'content', 'settings', 'jobs']) {
+    // 放五个什么都不做的接口文件，只少 export.mjs（只看少了、坏了的时候出不出错；pipeline.mjs 是 12-14 加的）
+    for (const name of ['projects', 'content', 'settings', 'jobs', 'pipeline']) {
       await fsp.writeFile(path.join(api, `${name}.mjs`), 'export default function register() {}\n');
     }
     const opts = { appDir, dataDir: path.join(tmp, 'data'), trashDir: path.join(tmp, 'trash'), quiet: true, deleteDelayMs: 0 };

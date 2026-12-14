@@ -1,14 +1,13 @@
-// 导出的三种样式：直接调生成函数，生成后读回来核对（这台电脑没有 Word，只做结构核对）。
+// 导出的两种样式（审稿 Word、纯文本；「给流水线」12-14 删了，由「送进流水线」顶替）：直接调生成函数，生成后读回来核对（这台电脑没有 Word，只做结构核对）。
 // 示例内容都是自编的。12-14 起打包、读 Word 都走 公用/核心.js（异步），审稿版的预览是排好的块（不是 HTML）。
 import { test, describe, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildModel } from '../../改编工作台/server/export/model.mjs';
 import { buildReviewDocx, reviewPreviewBlocks } from '../../改编工作台/server/export/review-docx.mjs';
-import { buildPipeline, pipelineEpisode, pipelineNameOk } from '../../改编工作台/server/export/pipeline.mjs';
 import { buildPlaintext } from '../../改编工作台/server/export/plaintext.mjs';
 import { checkDocx, checkXml, doc, p, run, esc } from '../../改编工作台/server/export/docx-write.mjs';
 import { readDocx } from '../../改编工作台/server/lib/docx-read.mjs';
-import { parseLines, parseEpisodeText } from '../../改编工作台/js/core/scriptfmt.js';
+import { parseEpisodeText } from '../../改编工作台/js/core/scriptfmt.js';
 
 const SPECIAL = `A&B <标签> "引号" '单引' 😀 ＡＢＣ abc １２３ 123`;
 
@@ -27,7 +26,7 @@ function makeScripts() {
       { id: 's2', io: '外', place: '码头', time: '晨', tag: '回忆', beats: [] }, // 空的场
       { id: 's3', io: '外', place: '灯塔', time: '晨', tag: '', beats: [
         beat('△ 周屿背对着她。\n周屿：别找了。', { fidelity: 'new', src: null }),
-        beat('梗概：这一行名字是保留字，流水线认不出'),
+        beat('梗概：这一行名字是保留字'),
       ] },
     ],
     suggestions: [], notes: [],
@@ -266,89 +265,6 @@ function readDocxLike(xml) {
   for (const m of xml.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\/>/g)) s += m[1] != null ? m[1].replace(/&amp;/g, '&') : '\t';
   return s;
 }
-
-const LINE_OK = /^(△ |字幕：|音效：|旁白：)|^[^\s：（）]{1,12}(（[^（）]*）)?：/;
-
-describe('给流水线', () => {
-  const m = makeModel();
-  let out;
-  before(async () => { out = await buildPipeline(m); });
-
-  test('每集一个 docx + 一份合起来的 txt（排第一个）', () => {
-    assert.deepEqual(out.files.map((f) => f.rel), [
-      '雾港来信_第1-3集_流水线.txt',
-      '流水线/第1-1段/第1-1段_剧本.docx',
-      '流水线/第2-1段/第2-1段_剧本.docx',
-      '流水线/第3-1段/第3-1段_剧本.docx',
-    ]);
-  });
-
-  test('docx 只有纯段落；读回来逐行过「只能是那几种开头」；台词的名字都在「人物：」里', async () => {
-    const txtParts = [];
-    for (const f of out.files.filter((x) => x.buffer)) {
-      const c = await checkDocx(f.buffer);
-      assert.equal(c.ok, true, c.errors.join('\n'));
-      const docXml = c.files.get('word/document.xml').toString('utf8');
-      assert.ok(!docXml.includes('<w:tbl>'), '不许有表格');
-      const header = [...c.files.keys()].find((n) => /header\d+\.xml$/.test(n));
-      assert.match(readDocxLike(c.files.get(header).toString('utf8')), /^雾港来信 · 第\d-1段 · 剧本$/);
-      const paras = (await readDocx(f.buffer)).paragraphs;
-      assert.equal(paras[0].style, 'Title');
-      assert.match(paras[0].text, /^第\d-1段｜/);
-      assert.ok(!paras[0].text.slice(paras[0].text.indexOf('｜') + 1).includes('｜'), '集名里的｜要换成·');
-      assert.match(paras[1].text, /^场景：/);
-      assert.match(paras[2].text, /^人物：/);
-      assert.match(paras[3].text, /^梗概：/);
-      assert.equal(paras[4].text, '正文');
-      assert.equal(paras[4].style, 'Heading1');
-      const bi = paras.findIndex((x) => x.text === '备注');
-      assert.ok(bi > 4);
-      assert.equal(paras[bi].style, 'Heading1');
-      assert.equal(paras.length, bi + 2);
-      assert.match(paras[bi + 1].text, /^12-11 从小说改编导出；接上段：.+；引下段：.+$/);
-      const people = paras[2].text.slice(3).split('、').map((s) => s.replace(/（[^（）]*）$/, ''));
-      for (const x of paras.slice(5, bi)) {
-        assert.match(x.text, LINE_OK, '这一行开头不对：' + x.text);
-        assert.ok(!/【\d+】|〔|\/\//.test(x.text), '不许有条号、出处、备注：' + x.text);
-        const ln = parseLines(x.text)[0];
-        if (ln.type === 'dialog') assert.ok(people.includes(ln.who), `「${ln.who}」不在人物里`);
-        if (ln.type === 'vo') assert.ok(people.includes('旁白'));
-      }
-      txtParts.push(paras.map((x) => x.text).join('\n'));
-    }
-    // txt 和 docx 的文字完全一样
-    assert.equal(out.text, txtParts.join('\n\n') + '\n');
-    assert.ok(!out.text.includes('\r'));
-  });
-
-  test('第 1 集的细节：场景、人物说明、旁白、转场、OS/VO、保留字改写', () => {
-    const e1 = pipelineEpisode(m.episodes[0], m);
-    const t = e1.lines.map((l) => l.text);
-    assert.equal(t[1], '场景：夜｜内｜修理铺；晨｜外｜码头；晨｜外｜灯塔');
-    assert.match(t[2], /^人物：林见夏（雾港夜班修理铺的修理工）、周屿（高个子，总穿旧雨衣，深蓝）、陈阿婆.*、旁白$/);
-    assert.ok(!t[2].includes('码头特写'), '过不了规则的名字不进人物');
-    assert.ok(t.includes('周屿（内心）：她还没发现。'));
-    assert.ok(t.includes('陈阿婆（画外）：丫头，早点睡。'));
-    assert.ok(t.includes('△ （转场）外 码头 晨'));
-    assert.ok(t.includes('△ （转场）外 灯塔 晨'));
-    assert.ok(t.includes('△ 梗概说：这一行名字是保留字，流水线认不出'));
-    assert.ok(e1.warnings.some((w) => w.includes('「梗概」')));
-    assert.ok(e1.warnings.some((w) => w.includes('「码头特写」')));
-    assert.ok(!t.join('\n').includes('这里回头再想'));
-    assert.ok(t.includes(`△ 卷帘门被风拍得直响。${SPECIAL}`));
-    assert.equal(t[t.length - 1], '12-11 从小说改编导出；接上段：无；引下段：信纸背面显出一行字？');
-  });
-
-  test('名字规则', () => {
-    assert.ok(pipelineNameOk('林见夏'));
-    assert.ok(!pipelineNameOk(''));
-    assert.ok(!pipelineNameOk('一二三四五六七八九十一二三'));
-    assert.ok(!pipelineNameOk('林 见夏'));
-    assert.ok(!pipelineNameOk('林·见夏'));
-    assert.ok(!pipelineNameOk('码头特写'));
-    assert.ok(!pipelineNameOk('旁白'));
-  });
-});
 
 describe('纯文本', () => {
   test('每集之间空两行；带时长、带出处；备注行不导出；能再导回来', () => {

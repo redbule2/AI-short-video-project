@@ -302,7 +302,8 @@ a.wf-home:hover { color: var(--dai); }
 .wf-row .nm { display: flex; align-items: baseline; gap: 12px; min-width: 0; padding: 0; border: 0; background: none; cursor: pointer; text-align: left; font: 600 16.5px/1.5 var(--serif); letter-spacing: .04em; }
 .wf-row .nm:hover { color: var(--dai); }
 .wf-row .nm .fs-no { flex: none; }
-.wf-row .nm span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-row .nm .fs-no + span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* 段名：太长缩成省略号 */
+.wf-row .nm small { flex: none; white-space: nowrap; }   /* 段名后面的小字（改编 · 第N集）：不缩 */
 .wf-pill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 13px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--sheet); cursor: pointer; font-size: 12.5px; letter-spacing: .04em; color: var(--ink-2); white-space: nowrap; transition: border-color .15s; }
 .wf-pill:hover { border-color: var(--ink-4); }
 .wf-pill .ic { width: 12px; height: 12px; stroke-width: 2; }

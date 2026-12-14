@@ -6,12 +6,16 @@
 //   左右键挪焦点、Home/End、回车打开；Tab 进来落在正在看的那一集上。集多了横着滚，鼠标滚轮直接横滚，两头淡出。
 // 弹层：旧的那一列原样搬进来（每集一行 .ep-row、顶上「写后面 N 集」、最底下「不在现在大纲里的旧稿」）。
 // 200 集也要顺：格子和行都按集 id 留着，render 只改变了的；弹层关着时不更新行。
+// 送进流水线（对接规格 5.3）：弹层里每一行的小字后面标「已送」「改过未送」（parts/pipeline-send.js 的 pipeMarks）。
+//   这本书送过（project.pipeline）才问：进这一页时、project.pipeline 变了时问一次 pipeline/plan；问不成就不标。集数条不动。
 
 import { h, iconNode, fmtSec } from '../../core/dom.js';
 import { episodeStats } from '../../core/scriptfmt.js';
+import { store } from '../../core/store.js';
 import * as M from './model.js';
 import { stripCell, stripTip, centerScrollLeft, edgeFades } from './look.js';
 import { orphansButton } from './orphans.js';
+import { pipeMarks, pipeSig, askPlan } from '../parts/pipeline-send.js';
 
 export function createEpList(V) {
   // ───────── 集数条 ─────────
@@ -32,6 +36,22 @@ export function createEpList(V) {
   const rows = new Map();    // eid → { el, dot, t, s, w, sig }
   let nextIds = [];
   let popOpen = false;
+
+  // ───────── 送进流水线：标「已送」「改过未送」 ─────────
+  let marks = new Map();   // eid → { text, title, cls }
+  let marksFor = '';
+  let marksSeq = 0;
+  function loadMarks(project) {
+    const sig = pipeSig(project);
+    if (sig === marksFor) return;
+    marksFor = sig;
+    const my = ++marksSeq;
+    const done = (m) => { if (my !== marksSeq) return; marks = m; if (popOpen) renderPop(); };
+    if (!sig) { done(new Map()); return; }
+    askPlan(V.pid).then((res) => done(pipeMarks(res)), () => done(new Map()));
+  }
+  const offProject = store.sub('project', (p, info) => { if (!info.stale) loadMarks(p); });
+  loadMarks(store.get('project'));
 
   // ───────── 每一集的状态 ─────────
   // 这一集正在 / 排着 / 暂停着要写，以及是不是演示模式出的示意稿（规格 18.4 第 8 条）
@@ -194,7 +214,8 @@ export function createEpList(V) {
   }
 
   function fillRow(r, ep, i, cur, sum, act, liveSec) {
-    const sig = [ep.title, ep.no, i, cur, sum && sum.status, sum && sum.sec, sum && sum.stale, act.busy, act.queued, act.paused, act.demo, liveSec].join('|');
+    const mk = marks.get(ep.id);
+    const sig = [ep.title, ep.no, i, cur, sum && sum.status, sum && sum.sec, sum && sum.stale, act.busy, act.queued, act.paused, act.demo, liveSec, mk && mk.text, mk && mk.title].join('|');
     if (sig === r.sig) return;
     r.sig = sig;
     const st = M.episodeRowState(sum, act);
@@ -204,6 +225,7 @@ export function createEpList(V) {
     r.t.replaceChildren(h('span', { class: 'ep-row__no' }, String(no)), ep.title || '（没起名）');
     const sec = liveSec != null ? liveSec : sum ? sum.sec : null;
     r.s.textContent = st.text + (sum && sec != null && !act.busy ? ' · ' + fmtSec(sec) : '') + (sum && sum.stale ? ' · 大纲改过' : '');
+    if (mk) r.s.append(' · ', h('span', { class: 'ep-row__pipe ' + mk.cls, title: mk.title }, mk.text));
     r.w.hidden = !!sum || act.busy || act.queued || act.paused;
     r.el.classList.toggle('is-on', cur);
     r.el.setAttribute('aria-selected', String(cur));
@@ -306,7 +328,7 @@ export function createEpList(V) {
   return {
     el, render, renderCurrent,
     closePop,
-    destroy() { closePop(); if (ro) ro.disconnect(); },
+    destroy() { closePop(); if (ro) ro.disconnect(); offProject(); marksSeq++; },
   };
 }
 

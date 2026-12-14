@@ -1,6 +1,8 @@
 // 导出页（规格第 8 节「导出」+ 第 9 节）。
-// 左边：导哪几集、只导定稿的、三种样式、两个选项、「导出 N 集」、上次导出；右边：导出来的样子（参数一变 300ms 后重取）。
-import { h, iconNode, debounce, fmtWhen } from '../core/dom.js';
+// 左边最上面「送进流水线」（对接规格 5.1：按钮开 parts/pipeline-send.js 的弹窗，底下一行「上次送到…」）；
+// 下面：导哪几集、只导定稿的、两种样式、两个选项、「导出 N 集」、上次导出；右边：导出来的样子（参数一变 300ms 后重取）。
+import { h, iconNode, debounce, fmtWhen, setBusy } from '../core/dom.js';
+import { openPipelineSend, serviceTooOld, OLD_SERVICE_MSG, pipeLine, pipeSig, askPlan } from './parts/pipeline-send.js';
 
 // ───────── 审稿 Word 的预览：后台给排好的块（server/export/review-docx.mjs 的 reviewPreviewBlocks），这里照块画 ─────────
 // 12-14（开发规范第 5、31 条）：不收 HTML，颜色只从皮肤来。这张纸哪套皮肤都是白的，字色取 app.css 里纸上的那几样（--doc-*）；
@@ -78,7 +80,6 @@ export function previewNodes(blocks) {
 
 const FORMATS = [
   { id: 'review', name: '审稿 Word（好看版）', desc: '前面是封面和每集的接、讲、钩总览，后面每集一张分条表格。给导演、制片审稿用。' },
-  { id: 'pipeline', name: '给流水线（纯段落）', desc: '每集一个 Word，只有一段一段的字，短视频流水线能直接读；另附一份合在一起的文本。' },
   { id: 'text', name: '纯文本', desc: '能直接贴进别的软件，也能再导回小说改编。' },
 ];
 const FORMAT_IDS = FORMATS.map((f) => f.id);
@@ -94,13 +95,12 @@ export function staleText(nos) {
 // 导好以后怎么说（files = 后台回的 [{ name }]，name 是导出文件夹里的相对路径）。
 // 不下载、不弹「另存为」：后台已经把文件写进这本书的导出文件夹了，不用再存一遍。
 // 几个文件都一样：左栏留这句话和主按钮「打开文件夹」，一直摆着（人改参数或再导一回时收掉）；提示条带「打开文件夹」，停几秒自己走，不挡预览。
-// 一个文件只说文件名（不说路径）；给流水线的（每集一个 Word + 一份合在一起的文本）说清 Word 在「流水线」那个文件夹里
+// 一个文件只说文件名（不说路径）
 export function doneSay(files) {
   const list = files || [];
   if (!list.length) return '导好了，在导出文件夹里。';
   if (list.length === 1) return `导好了：${baseName(list[0].name)}，在导出文件夹里。`;
-  const words = list.filter((f) => /^流水线\//.test(String(f.name))).length;
-  return `导好了，共 ${list.length} 个文件，都在导出文件夹里` + (words ? `：每集一个 Word（${words} 个）在「流水线」那个文件夹里，另有一份合在一起的文本。` : '。');
+  return `导好了，共 ${list.length} 个文件，都在导出文件夹里。`;
 }
 
 export async function mount(el, ctx) {
@@ -158,7 +158,6 @@ export async function mount(el, ctx) {
   const srcIn = h('input', { type: 'checkbox' });
   const secLabel = h('label', { class: 'check' }, secIn, '带上每条的时长');
   const srcLabel = h('label', { class: 'check' }, srcIn, '带上「出自第几章」');
-  const optHint = h('span', { class: 'field__hint', hidden: true }, '流水线那边不认时长和出处，这两项不用选。');
   const goBtn = h('button', { class: 'btn btn--primary btn--lg', type: 'button' });
   const goHint = h('span', { class: 'field__hint', hidden: true, role: 'status' });
   const resultBox = h('div', { class: 'stack', style: 'gap:var(--sp-2)' });
@@ -166,7 +165,17 @@ export async function mount(el, ctx) {
   const docEl = h('article', { class: 'doc', 'aria-live': 'polite', style: 'transition:opacity .15s' });
   const previewCol = h('section', { class: 'col', 'aria-label': '导出来的样子' }, docEl);
 
+  // 送进流水线：普通按钮（这一页的主按钮还是「导出 N 集」），送过才有底下那一行
+  const pipeBtn = h('button', { class: 'btn', type: 'button' }, iconNode('flow'), '送进流水线');
+  const pipeState = h('div', { class: 'small muted', role: 'status', hidden: true });
+  const pipeBlock = h('section', { class: 'stack pipe-block', 'aria-label': '送进流水线' },
+    h('h2', null, '送进流水线'),
+    h('p', { class: 'muted small' }, '写好的每一集，送进流水线当一段「初步剧本」，接着在那边提炼分镜、出资产、出片。'),
+    h('div', null, pipeBtn),
+    pipeState);
+
   const left = h('aside', { class: 'col col--left' }, h('div', { class: 'col__scroll stack', style: 'padding:20px' },
+    pipeBlock,
     h('h2', null, '导出'),
     h('div', { class: 'field' },
       h('span', { class: 'field__label' }, '导哪几集'),
@@ -178,7 +187,7 @@ export async function mount(el, ctx) {
     h('div', { class: 'field', role: 'radiogroup', 'aria-label': '什么样式' },
       h('span', { class: 'field__label' }, '什么样式'),
       fmtCards.map((c) => c.card)),
-    h('div', { class: 'stack', style: 'gap:var(--sp-2)' }, secLabel, srcLabel, optHint),
+    h('div', { class: 'stack', style: 'gap:var(--sp-2)' }, secLabel, srcLabel),
     h('div', { class: 'stack', style: 'gap:6px' }, goBtn, goHint),
     resultBox,
     lastBox));
@@ -218,13 +227,8 @@ export async function mount(el, ctx) {
       c.input.checked = state.format === c.f.id;
       c.card.classList.toggle('is-on', c.input.checked);
     }
-    const pipe = state.format === 'pipeline';
-    secIn.checked = !pipe && state.withSec;
-    srcIn.checked = !pipe && state.withSrc;
-    secIn.disabled = pipe;
-    srcIn.disabled = pipe;
-    // 变灰：input 设了 disabled，样式自带（.check:has(input:disabled)）
-    optHint.hidden = !pipe;
+    secIn.checked = state.withSec;
+    srcIn.checked = state.withSrc;
     const { n, reason } = pickCount();
     goBtn.replaceChildren(iconNode('download'), n ? `导出 ${n} 集` : '导出');
     goBtn.disabled = !n || busy;
@@ -250,16 +254,53 @@ export async function mount(el, ctx) {
     const p = store.get('project');
     const le = p && p.lastExport;
     if (!le || !Array.isArray(le.files) || !le.files.length) { lastBox.replaceChildren(); return; }
-    const first = baseName(le.files[0]);
-    // 给流水线的：每集的 Word 才是正主，合在一起的文本是附带的
-    const words = le.files.filter((f) => /^流水线\//.test(String(f))).length;
-    const what = words ? `每集一个 Word（${words} 个，在「流水线」里），另有 ${first}` : first + (le.files.length > 1 ? ` 等 ${le.files.length} 个文件` : '');
+    const what = baseName(le.files[0]) + (le.files.length > 1 ? ` 等 ${le.files.length} 个文件` : '');
     const link = h('a', { href: '#', role: 'button' }, '打开文件夹');
     link.addEventListener('click', (e) => { e.preventDefault(); openFolder(); });
     lastBox.replaceChildren(h('div', { class: 'note' },
       '上次导出：', h('span', { style: 'word-break:break-all' }, what),
       le.at ? h('span', { class: 'faint' }, ' · ' + fmtWhen(le.at)) : null,
       ' · ', link));
+  }
+
+  // ───────── 送进流水线 ─────────
+  // 底下那一行：送过才有；有「改过没再送」的集（只算不写问一次，不带项目 = 这本书上回送到的）接半句。问不成就不说那半句
+  let pipeUpdates = 0;
+  let pipeAsked = '';
+  let pipeSeq = 0;
+  function renderPipe({ recount = false } = {}) {
+    const p = store.get('project');
+    const sig = pipeSig(p);
+    pipeState.textContent = pipeLine(p && p.pipeline, pipeUpdates);
+    pipeState.hidden = !pipeState.textContent;
+    if (!sig) { pipeUpdates = 0; pipeAsked = ''; return; }
+    if (sig === pipeAsked && !recount) return;
+    pipeAsked = sig;
+    const my = ++pipeSeq;
+    askPlan(pid, {}, api).then((res) => {
+      if (!alive || my !== pipeSeq) return;
+      pipeUpdates = ((res && res.rows) || []).filter((r) => r && r.act === 'update').length;
+      pipeState.textContent = pipeLine(store.get('project') && store.get('project').pipeline, pipeUpdates);
+      pipeState.hidden = !pipeState.textContent;
+    }, () => {});
+  }
+
+  // 本机服务是旧的：不开弹窗，提示条说清；别的照弹窗走
+  let pipeOpening = false;
+  async function openPipe() {
+    if (pipeOpening) return;
+    pipeOpening = true;
+    setBusy(pipeBtn, true);
+    try {
+      if (await serviceTooOld()) { ui.toast(OLD_SERVICE_MSG, { type: 'error' }); return; }
+      const p = store.get('project');
+      await openPipelineSend(ctx, { title: p && p.title, maxNo: maxNo(), lastNo: lastWrittenNo(), onOpen: () => setBusy(pipeBtn, false) });
+    } catch (err) {
+      ui.toast((err && err.message) || '没打开，再点一次试试。', { type: 'error' });
+    } finally {
+      pipeOpening = false;
+      setBusy(pipeBtn, false);
+    }
   }
 
   // ───────── 预览 ─────────
@@ -380,7 +421,7 @@ export async function mount(el, ctx) {
       el.replaceChildren(h('div', { class: 'view' }, h('div', { class: 'empty', style: 'flex:1' },
         iconNode('download', 'ic--lg'),
         h('div', { class: 'empty__title' }, '还没有能导出的剧本'),
-        h('div', { class: 'empty__text' }, '先去「分集剧本」写出至少一集，写好了回来，这里就能导出审稿用的 Word、给流水线的稿子和纯文本。'),
+        h('div', { class: 'empty__text' }, '先去「分集剧本」写出至少一集，写好了回来，这里就能导出审稿用的 Word 和纯文本。'),
         h('button', { class: 'btn btn--primary', type: 'button', onClick: () => ctx.navigate(`#/p/${pid}/script`) }, '去写剧本'))));
       return false;
     }
@@ -391,6 +432,7 @@ export async function mount(el, ctx) {
     el.replaceChildren(h('div', { class: 'cols cols--2 cols--export' }, left, previewCol));   // 左栏多宽在 app.css（窄了改成上下排）
     renderLeft();
     renderLast();
+    renderPipe();
     loadPreview();
     return true;
   }
@@ -410,6 +452,7 @@ export async function mount(el, ctx) {
   secIn.addEventListener('change', () => { state.withSec = secIn.checked; prefs.set('export.withSec', state.withSec); changed(); });
   srcIn.addEventListener('change', () => { state.withSrc = srcIn.checked; prefs.set('export.withSrc', state.withSrc); changed(); });
   goBtn.addEventListener('click', doExport);
+  pipeBtn.addEventListener('click', openPipe);
 
   // 剧本或大纲在别处变了：重新拉，重新算
   const reload = debounce(async () => {
@@ -418,10 +461,11 @@ export async function mount(el, ctx) {
     const hadPage = !!el.querySelector('.cols');
     if (!hadPage || !written().length) renderPage();
     else { renderLeft(); loadPreview(); }
+    renderPipe({ recount: true });   // 剧本改了：「有几集改过，还没再送」重数
   }, 400);
   unsubs.push(store.sub('scripts', (v, info) => { if (info.stale) reload(); }));
   unsubs.push(store.sub('plan', (v, info) => { if (info.stale) reload(); }));
-  unsubs.push(store.sub('project', (v, info) => { if (!info.stale) renderLast(); }));
+  unsubs.push(store.sub('project', (v, info) => { if (!info.stale) { renderLast(); renderPipe(); } }));
 
   let loaded = false;
   try {

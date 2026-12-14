@@ -20,7 +20,7 @@ import { createRouter, sendError, handleError, checkGate } from './lib/http.mjs'
 import { createStore } from './lib/store.mjs';
 
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const API_FILES = ['projects', 'content', 'settings', 'jobs', 'export'];
+const API_FILES = ['projects', 'content', 'settings', 'jobs', 'export', 'pipeline'];
 
 export const DEFAULT_SETTINGS = { fontSize: '中' };
 

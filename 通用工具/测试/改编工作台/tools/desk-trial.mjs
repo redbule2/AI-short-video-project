@@ -23,6 +23,8 @@
 //   e 导出不下载：点「导出」后 will-download 一次都没有、不弹任何框（真有了就存进场地、框截一张关掉）；导出文件夹里有这个文件（Word：PK 开头、不是空的）；
 //     提示条和左栏都说「导好了：<文件名>…」带「打开文件夹」；提示条停几秒自己走，左栏那句一直在，点了开的是这本书的导出文件夹；导出文件夹被人删了再点：说文件不在了、叫人再导一次，不建一个空文件夹；
 //     店主的「下载」里没有新文件
+//   i 送进流水线（排在 e 后面）：导出页点「送进流水线」→ 弹窗默认新建和书同名的项目 →「送过去」→ 点「去流水线看」：外框把「流水线」摆到前面，
+//     开的是这个项目的总览，送来的段标着「改编 · 第N集」
 //   f 只杀本机服务那一个进程：外框把它重开，页面自己接上，杀之前打的字没丢
 //   g 点顶栏的关：本机服务、改编子进程、引擎都不在了（按记下的 PID 查）；再开一次，书还在
 //   h 本机服务的日志（外框写的 userData\logs）里有「[改编]」的行
@@ -930,6 +932,34 @@ async function stageE() {
     `查的是 ${dl} 里叫 ${names.join('、')} 的：${hits.length ? '新出现 ' + hits.join('、') : '没有新的'}${old.length ? `（早就有的同名文件 ${old.length} 个，不算）` : ''}；整个这一步 will-download ${all.length} 次；场地里接下载的文件夹 ${caught.length} 个文件`);
 }
 
+// i 送进流水线（12-14）：导出页点「送进流水线」→ 弹窗（场地里没有项目：默认「＋ 新建项目…」，名称是书名）→「送过去」→ 结果框里有「去流水线看」
+//   （外框给了 desk.openFlow 才有）→ 点了：外框把「流水线」摆到前面，开的是这个项目的总览，送来的段标着「改编 · 第N集」
+async function stageI() {
+  await gotoView(A, 'export');
+  await A.click('.pipe-block button');
+  const rows = await A.waitFor(`(() => { const r = [...document.querySelectorAll('.dlg .pl-row')]; return r.length && !document.querySelector('.dlg .pl-list.is-loading') ? r.map((x) => x.innerText.replace(/\\s+/g, ' ').trim()) : null; })()`, 15000);
+  const form = await A.eval(`(() => { const d = document.querySelector('.dlg'); if (!d) return null; const s = d.querySelector('select'), n = d.querySelector('input[type=text]'); return { pick: s ? s.options[s.selectedIndex].text : '', name: n && !n.closest('[hidden]') ? n.value : null }; })()`);
+  await A.shot('i_送进流水线_弹窗.png');
+  if (!check('i', !!rows && rows.some((r) => r.includes('新建')) && !!form && form.name === ctx.title, `导出页点「送进流水线」：弹窗默认新建项目「${ctx.title}」，清单里有要新建的段`,
+    `选的：${form && form.pick}，名称：${form && form.name}；清单：${(rows || []).join(' | ')}`)) return;
+  await A.click('.dlg button.zhu', { text: '送过去' });
+  const done = await A.waitFor(`(() => { const d = document.querySelector('.dlg .pl-done'); return d ? { text: d.innerText.replace(/\\s+/g, ' ').trim(), btns: [...document.querySelectorAll('.dlg button')].map((b) => b.innerText.trim()).filter(Boolean) } : null; })()`, 20000);
+  await A.shot('i_送进流水线_送好了.png');
+  if (!check('i', !!done && /^送好了：新建 \d+ 段/.test(done.text) && done.btns.includes('去流水线看'), '点「送过去」：送好了，结果框里有「去流水线看」', short(done))) return;
+  await A.click('.dlg button', { text: '去流水线看' });
+  const want = '/通用工具/流水线/总览.html?p=' + ctx.title;
+  const there = await until(async () => { const t = findPage((u) => u.includes(want)); return t && (await frameState()).current === 'pipeline' ? t : null; }, 10000);
+  if (!check('i', !!there, '点「去流水线看」：外框把「流水线」摆到前面，开的是这个项目的总览',
+    `外框现在摆着：${(await frameState()).current}；${short(await mainEval(LAYOUT).then((l) => l && l.views.map((v) => v.url.split('/通用工具/')[1] || v.url)))}`)) { await F.click('#rail button[data-go="adapt"]'); return; }
+  const Fl = P(there);
+  const tags = await Fl.waitFor(`(() => { const r = [...document.querySelectorAll('.wf-row:not(.head) .nm')]; return r.length ? r.map((b) => b.innerText.replace(/\\s+/g, ' ').trim()) : null; })()`, 15000);
+  await Fl.shot('i_流水线_送来的段.png');
+  winShot('i_窗口_去流水线看');
+  check('i', !!tags && tags.some((t) => t.includes('改编 · 第1集')), '流水线总览里有送来的段，标着「改编 · 第N集」', (tags || []).join(' | '));
+  await F.click('#rail button[data-go="adapt"]');
+  await until(async () => (await frameState()).current === 'adapt', 5000);
+}
+
 const TYPED_BEFORE = '杀服务之前打的甲';
 const TYPED_DURING = '停着时打的乙';
 async function stageF() {
@@ -1046,7 +1076,7 @@ try {
   const p = await ping(PORT);
   check('a', !!p && path.resolve(p.abs).toLowerCase() === path.resolve(WORK).toLowerCase(), `软件开起来、${how}，本机服务认的是试验场地`, p ? `${p.abs}，版本 ${p.v}` : '本机服务不答话');
   const server = await stageA();
-  for (const [name, fn] of [['b', () => stageB(server)], ['c', stageC], ['d', stageD], ['e', stageE], ['f', stageF], ['g', stageG]]) {
+  for (const [name, fn] of [['b', () => stageB(server)], ['c', stageC], ['d', stageD], ['e', stageE], ['i', stageI], ['f', stageF], ['g', stageG]]) {
     try { await fn(); } catch (e) {
       if (e.message !== '停') check(name, false, '这一步没走完', e.stack ? e.stack.split('\n').slice(0, 3).join('\n') : e.message);
       if (name === 'b' || name === 'g') break;

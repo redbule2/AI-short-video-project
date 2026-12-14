@@ -1102,7 +1102,7 @@ export function createStore({ dataDir, trashDir = null, bus = new EventEmitter()
       if (read > 0) step = 2;
       if (read > 0 && episodes > 0) step = 3;
       if (written > 0) step = 4;
-      if (project?.lastExport) step = 5;
+      if (project?.lastExport || project?.pipeline) step = 5;   // 送过流水线也算导出过（12-14）
       const out = { read, chapters: visible.length, episodes, written, final, step };
       if (broken.length) out.broken = broken;
       return out;

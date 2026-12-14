@@ -43,4 +43,10 @@ function stage(size, look, count, drawer) {
   return { x: left, y: BAR, width: Math.max(0, size.width - left - right), height: Math.max(0, size.height - BAR) };
 }
 
-module.exports = { ROUTES, BAR, RAIL, DRAWER, MENUS, SKINS, find, skinOf, skinForPage, fixLook, railOn, stage };
+/* 「流水线」带着项目打开时，网址问号后面那一截（12-14：小说改编送好剧本，点「去流水线看」）；项目名空的回 '' */
+function flowQuery(project) {
+  const p = String(project || '').trim();
+  return p ? '?p=' + encodeURIComponent(p) : '';
+}
+
+module.exports = { ROUTES, BAR, RAIL, DRAWER, MENUS, SKINS, find, skinOf, skinForPage, fixLook, railOn, stage, flowQuery };

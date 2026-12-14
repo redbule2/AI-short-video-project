@@ -108,9 +108,11 @@ function setupTiles() {
 function scenesTable() {
   const row = s => {
     const info = stepInfo(s), i = info.findIndex(x => x.st === 'you');
+    const from = s.来源 && s.来源.改编 ? s.来源 : null;   // 小说改编送来的段（12-14 他要「把小说改编对接到流水线」）：段名后面标「改编 · 第N集」
     return h('div', { class: 'wf-row' },
       h('button', { class: 'nm', type: 'button', title: '打开这一段', onclick: () => go(STEPS[i < 0 ? STEPS.length - 1 : i][0], { s: s.段 }) },
-        h('span', { class: 'fs-no' }, '第' + s.段 + '段'), h('span', null, s.名.trim() || h('span', { class: 'faint' }, '没起名'))),
+        h('span', { class: 'fs-no' }, '第' + s.段 + '段'), h('span', null, s.名.trim() || h('span', { class: 'faint' }, '没起名')),
+        from ? h('small', { class: 'faint small', title: '来自小说改编' + (str(from.书).trim() ? '《' + from.书.trim() + '》' : '') + '第 ' + from.集 + ' 集，' + str(from.时间) + ' 送来' }, '改编 · 第' + from.集 + '集') : null),
       info.map((x, j) => h('span', null, h('button', { class: 'wf-pill ' + x.st, type: 'button', title: x.st === 'lock' ? x.tx + '才能做这一步' : '去这一步', onclick: () => go(STEPS[j][0], { s: s.段 }) },
         x.st === 'ok' ? icon('check') : null, x.tx))));
   };

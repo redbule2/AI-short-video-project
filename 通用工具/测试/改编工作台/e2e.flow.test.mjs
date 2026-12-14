@@ -5,7 +5,7 @@
 // 流程：导入示例小说 → read（前 30 章）→ 章节卡齐、档案有人物有大纲 → 人改一个人物（PUT）→ 再 bible，人改的没被冲掉
 //   → plan → 改第 2 集的讲 → links → links(fix) → planOne → write 第 1、2 集（存下的剧本有正文；第 2 集 prevTail）
 //   → 人改第 1 集一条（PUT）→ rewrite → 照改（PUT）→ revise → review → 锁定的条 rewrite 报错 → 定稿第 1 集
-//   → 再 write 第 1 集被跳过、rewrite/revise/review 报错 → 导出三种格式并核对 → 删项目。
+//   → 再 write 第 1 集被跳过、rewrite/revise/review 报错 → 导出两种格式并核对 → 删项目。
 // 12-14 起 AI 一轮一轮交出去、整份收回来（ai/hand.mjs），不再一个字一个字推 delta：整条流程 SSE 里一条 delta 都没有。
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -326,9 +326,9 @@ async function runFlow(S) {
   const hist = await S.ok('GET', P(`/scripts/${e1}/history`));
   rec('history', Array.isArray(hist));
 
-  // ---------- 导出三种 ----------
+  // ---------- 导出两种（「给流水线」12-14 删了，由「送进流水线」顶替）----------
   const exp = {};
-  for (const format of ['review', 'pipeline', 'text']) {
+  for (const format of ['review', 'text']) {
     const r = await S.ok('POST', P('/export'), { format, from: 1, to: 2, onlyFinal: false, withSec: true, withSrc: true });
     assert.ok(r.files.length >= 1, `${format}：有文件`);
     // 页面不下载、后台也不发文件：导好的文件就在导出文件夹里
@@ -338,13 +338,6 @@ async function runFlow(S) {
       const chk = await checkDocx(first.data);
       assert.ok(chk.ok, `审稿 docx 自查：${chk.errors?.join('；')}`);
       assert.match(r.files[0].name, /_第1-2集_审稿\.docx$/);
-    } else if (format === 'pipeline') {
-      assert.match(r.files[0].name, /_流水线\.txt$/);
-      const txt = first.data.toString('utf8');
-      assert.ok(txt.includes('梗概：') && txt.includes('正文') && !/【\d+】/.test(txt), '流水线：有梗概、正文，没有条号');
-      const docs = r.files.filter((f) => f.name.endsWith('.docx'));
-      assert.equal(docs.length, 2, '流水线：每集一个 docx');
-      for (const f of docs) assert.ok((await checkDocx(await fsp.readFile(path.join(r.dir, f.name)))).ok);
     } else {
       const txt = first.data.toString('utf8');
       assert.ok(txt.includes('第1集') || txt.includes('第 1 集') || /第\d+集｜/.test(txt));

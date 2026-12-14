@@ -1,41 +1,8 @@
-// D4 这一批修补的纯逻辑：流水线人物身份截法（17.7 第 4 条）、章节尺标签不叠（16.2 第 5 条）、
-// 换回冲突时没选的那一版（17.8 第 8 条）、整批再出后对不上的旧剧本怎么说（17.8 第 2 条）。
+// D4 这一批修补的纯逻辑：章节尺标签不叠（16.2 第 5 条）、换回冲突时没选的那一版（17.8 第 8 条）、整批再出后对不上的旧剧本怎么说（17.8 第 2 条）。
+// 原来还有「给流水线」导出的人物身份截法（17.7 第 4 条）：12-14 那种导出删了（由「送进流水线」顶替），那两条跟着删。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { identityShort, pipelineEpisode } from '../../改编工作台/server/export/pipeline.mjs';
 import * as M from '../../改编工作台/js/views/plan/model.js';
-
-test('流水线：人物身份截到第一个逗号 / 顿号 / 句号，最多 12 个字，不留半截话', () => {
-  assert.equal(identityShort('灯塔看守，接老看守的班，三年前沉船唯一的目击者'), '灯塔看守');
-  assert.equal(identityShort('前任灯塔看守、修理铺东家的老伴'), '前任灯塔看守');
-  assert.equal(identityShort('码头工人。后来去了外地'), '码头工人');
-  assert.equal(identityShort('老街修理铺的夜班修理工，干了六年'), '老街修理铺的夜班修理工');   // 11 个字，照留
-  assert.equal(identityShort('一个在港口开了三十多年杂货铺的老人家'), '', '第一截超过 12 个字：不硬切，不写身份');
-  assert.equal(identityShort('邮差（退休）'), '邮差');
-  assert.equal(identityShort(''), '');
-  assert.equal(identityShort(null), '');
-  // 截出来的不带会把「人物：」那一行拆乱的符号
-  for (const s of ['甲：乙', '船上的厨子;会修表', '他的师父(瞎了一只眼)']) assert.doesNotMatch(identityShort(s), /[（）()、；;：:，,]/);
-});
-
-test('流水线：「人物：」那一行用截好的身份，外貌照旧优先', () => {
-  const e = {
-    no: 3, title: '退潮', core: '讲', pickup: '', hook: '',
-    planPeople: ['周屿', '老秦', '阿坤'],
-    scenes: [{ time: '夜', io: '外', place: '码头', beats: [{ text: '周屿：走吧。' }] }],
-  };
-  const m = {
-    mmdd: '12-12', title: '示例',
-    characters: [
-      { name: '周屿', identity: '灯塔看守，接老看守的班，三年前沉船唯一的目击者', look: '' },
-      { name: '老秦', identity: '一个在港口开了三十多年杂货铺的老人家', look: '' },
-      { name: '阿坤', identity: '船工，话少', look: '黑瘦，左手缺一根指头' },
-    ],
-  };
-  const { lines } = pipelineEpisode(e, m);
-  const people = lines.find((l) => l.text.startsWith('人物：')).text;
-  assert.equal(people, '人物：周屿（灯塔看守）、老秦、阿坤（黑瘦，左手缺一根指头）');
-});
 
 test('章节尺：高的段都写字；矮的段很密时每隔几段写一个；相邻两个标签上沿相距不小于 16 px', () => {
   const check = (heights) => {

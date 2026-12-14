@@ -21,7 +21,7 @@ const { makeChat } = require('./lib/chat.js');
 const { makeLessons, readKeys, SCHEME, KEYS_FILE } = require('./lib/lessons.js');
 const { makeCloud } = require('./lib/cloud-lessons.js');
 const { makePacks } = require('./lib/lesson-packs.js');
-const { ROUTES, BAR, RAIL, DRAWER, find, fixLook, railOn, stage, skinOf, skinForPage } = require('./lib/routes.js');
+const { ROUTES, BAR, RAIL, DRAWER, find, fixLook, railOn, stage, skinOf, skinForPage, flowQuery } = require('./lib/routes.js');
 
 const APP_NAME = 'AI短视频流水线';
 const APP_ID = 'online.video8.liushuixian.desktop';
@@ -524,6 +524,16 @@ function home() {
   const r = find(current), p = pages.get(current);
   if (r && p) p.view.webContents.loadURL(routeUrl(r)).catch(() => {});
 }
+/* 小说改编里剧本送进流水线以后，点「去流水线看」（12-14）：「流水线」那一页换到这个项目的总览，摆到前面。
+   那一页还有没存的改动，照旧先问「离开／留下」（guard）；选了留下页面不换，照样把它摆出来 */
+function openFlow(project) {
+  const r = find('pipeline'), q = flowQuery(project);
+  if (!r || !q || !user || !alive(win)) return;
+  const p = pages.get(r.id);
+  if (!p) { openPage(r.id, pageUrl(r.页) + q).catch(() => {}); return; }
+  p.view.webContents.loadURL(pageUrl(r.页) + q).catch(() => {});
+  show(r.id);
+}
 /* 关一页：页里有没存的会先问（guard 里的「离开／留下」）；选了留下回 false，这一页照旧开着 */
 function closePage(id) {
   const p = pages.get(id);
@@ -644,6 +654,8 @@ function ipc() {
   });
   /* 「我的团队」里点了「发消息」：打开「消息」，进和这个人的私聊 */
   ipcMain.on('desk:open-chat', (e, who) => { if (from(e, find('exam').页) && who) openChat({ with: String(who) }); });
+  /* 「小说改编」里送进流水线以后点了「去流水线看」：只认小说改编那一页 */
+  ipcMain.on('desk:open-flow', (e, project) => { if (from(e, find('adapt').页)) openFlow(project); });
   /* 视频教程页放加密课（lib/lessons.js）：只认那一页；回一个只在软件里认的地址，不放了收回 */
   const tutorialPage = e => from(e, find('tutorial').页);
   ipcMain.handle('desk:lesson-open', (e, what) => (!tutorialPage(e) ? { ok: false, message: '不许' } : what && what.id ? lessons.openCloud(e.sender, what.id) : lessons.open(e.sender, work, what)));   // 云上的课给 { id }，本机的给 [通用工具, 套, 课, 文件名]

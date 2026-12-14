@@ -364,12 +364,11 @@ describe('导好以后（export.js）：不下载、不弹「另存为」，文�
     return { ...dom, ...f, view, goBtn, go, fetches, blobs, doneNote, settle };
   }
 
-  test('怎么说（doneSay）：一个文件只说文件名（不带路径）；给流水线的说清每集的 Word 在「流水线」里；别的几个文件说都在导出文件夹里', () => {
+  test('怎么说（doneSay）：一个文件只说文件名（不带路径）；几个文件说都在导出文件夹里（「给流水线」那种导出 12-14 删了，不再数「流水线」里的 Word）', () => {
     assert.equal(doneSay([{ name: '雾港来信_第1-2集_审稿.docx' }]), '导好了：雾港来信_第1-2集_审稿.docx，在导出文件夹里。');
     assert.equal(doneSay([{ name: '雾港来信_第1集.txt' }]), '导好了：雾港来信_第1集.txt，在导出文件夹里。');
-    assert.equal(doneSay([{ name: '流水线/第1-1段/第1-1段_剧本.docx' }]), '导好了：第1-1段_剧本.docx，在导出文件夹里。', '只给文件名，不带文件夹');
-    const pipe = doneSay(['雾港来信_第1-3集_流水线.txt', '流水线/第1-1段/第1-1段_剧本.docx', '流水线/第2-1段/第2-1段_剧本.docx', '流水线/第3-1段/第3-1段_剧本.docx'].map((name) => ({ name })));
-    assert.equal(pipe, '导好了，共 4 个文件，都在导出文件夹里：每集一个 Word（3 个）在「流水线」那个文件夹里，另有一份合在一起的文本。');
+    assert.equal(doneSay([{ name: '子文件夹/第1集.txt' }]), '导好了：第1集.txt，在导出文件夹里。', '只给文件名，不带文件夹');
+    assert.equal(doneSay(['雾港来信_第1-3集.txt', '流水线/第1-1段/第1-1段_剧本.docx'].map((name) => ({ name }))), '导好了，共 2 个文件，都在导出文件夹里。');
     assert.equal(doneSay([{ name: 'a.txt' }, { name: 'b.txt' }]), '导好了，共 2 个文件，都在导出文件夹里。');
     assert.equal(doneSay([]), '导好了，在导出文件夹里。');
     assert.equal(doneSay(undefined), '导好了，在导出文件夹里。');
@@ -406,12 +405,11 @@ describe('导好以后（export.js）：不下载、不弹「另存为」，文�
     assert.equal(p.toasts.length, 1, '打开文件夹没出错就不出声');
   });
 
-  test('给流水线（不止一个文件）也一样：提示条停几秒、左栏留一份；跳过的集、提醒照旧显示；再导一回先收掉上一条提示条', async (t) => {
-    const first = ['雾港来信_第1-2集_流水线.txt', '流水线/第1-1段/第1-1段_剧本.docx', '流水线/第2-1段/第2-1段_剧本.docx'];
-    const p = await openPage(t, { format: 'pipeline', files: [first, ['雾港来信_第1集_流水线.txt', '流水线/第1-1段/第1-1段_剧本.docx']], skipped: [{ no: 3, reason: '还没写' }], warnings: ['第 2 集有一条太长'] });
+  test('纯文本也一样：提示条停几秒、左栏留一份；跳过的集、提醒照旧显示；再导一回先收掉上一条提示条', async (t) => {
+    const p = await openPage(t, { format: 'text', files: [['雾港来信_第1-2集.txt'], ['雾港来信_第1集.txt']], skipped: [{ no: 3, reason: '还没写' }], warnings: ['第 2 集有一条太长'] });
     await p.go();
-    const said = '导好了，共 3 个文件，都在导出文件夹里：每集一个 Word（2 个）在「流水线」那个文件夹里，另有一份合在一起的文本。';
-    assert.equal(p.calls.find((c) => c.path.endsWith('/export')).body.format, 'pipeline');
+    const said = '导好了：雾港来信_第1-2集.txt，在导出文件夹里。';
+    assert.equal(p.calls.find((c) => c.path.endsWith('/export')).body.format, 'text');
     assert.equal(p.toasts[0].msg, said);
     assert.equal(p.toasts[0].opts.ms, undefined);
     assert.deepEqual(p.toasts[0].opts.actions.map((a) => a.label), ['打开文件夹']);
@@ -424,8 +422,21 @@ describe('导好以后（export.js）：不下载、不弹「另存为」，文�
     await p.go();
     assert.equal(p.toasts[0].closed, 1, '再导一回：上一条先收掉，不叠着');
     assert.equal(p.toasts.length, 2);
-    assert.equal(p.toasts[1].msg, '导好了，共 2 个文件，都在导出文件夹里：每集一个 Word（1 个）在「流水线」那个文件夹里，另有一份合在一起的文本。');
+    assert.equal(p.toasts[1].msg, '导好了：雾港来信_第1集.txt，在导出文件夹里。');
     assert.deepEqual(p.doneNote().map((x) => x.text), [p.toasts[1].msg], '左栏也只留新的那一句');
+  });
+
+  test('「给流水线」那种导出删了：样式只剩审稿 Word、纯文本；记着的偏好是 pipeline 的落回审稿；时长、出处两项不再变灰；页面里没有它的话术', async (t) => {
+    const p = await openPage(t, { format: 'pipeline', files: ['雾港来信_第1-2集_审稿.docx'] });
+    const cards = p.root.all((x) => x.classList.contains('fmt-card'));
+    assert.deepEqual(cards.map((c) => c.children[1].children[0].textContent), ['审稿 Word（好看版）', '纯文本']);
+    const boxes = p.root.all((x) => x.tagName === 'LABEL' && x.classList.contains('check')).map((l) => l.children.find((c) => c.tagName === 'INPUT'));
+    assert.ok(boxes.length >= 3 && boxes.every((b) => !b.disabled));
+    await p.go();
+    assert.equal(p.calls.find((c) => c.path.endsWith('/export')).body.format, 'review');
+    const src = read('js', 'views', 'export.js');
+    assert.ok(!/给流水线|optHint|'pipeline'/.test(src) && !src.includes('/^流水线'), 'export.js 里没有「给流水线」那种导出的分支和话');
+    assert.match(src, /这里就能导出审稿用的 Word 和纯文本。/);
   });
 
   test('出错照后台的话说（人话）：导出没成不说「导好了」；「打开文件夹」没打开（比如书已经进了回收站）弹红条', async (t) => {

@@ -1,4 +1,4 @@
-// 导出接口：三种样式各导一遍，从导出文件夹里读回来核对；只导定稿的；跳过没写的集；同名覆盖时旧文件一批进 --trash；
+// 导出接口：两种样式（审稿 Word、纯文本；「给流水线」12-14 删了，format pipeline 回 400）各导一遍，从导出文件夹里读回来核对；只导定稿的；跳过没写的集；同名覆盖时旧文件一批进 --trash；
 // 后台不再发导出的文件（/files/… 没了）；同时只导一份；写盘的错；打开文件夹（WB_NO_EXPLORER=1 不真打开；导出的文件不在了不建空文件夹）；预览；lastExport 回写。
 // 12-14：打开文件夹交给本机服务的 ?reveal（最后一组用一个假的本机服务核对请求）；审稿版预览是排好的块；读 Word、自查是异步的。
 // 服务在本进程里起（端口让系统随机分），数据目录在系统临时目录下，测完删掉。
@@ -110,27 +110,16 @@ describe('导出接口', () => {
     assert.match(added[0], /雾港来信 & 试_第1-2集_审稿\.docx$/);
   });
 
-  test('给流水线：每集一个 docx + txt，txt 排第一个', async () => {
-    const r = ok(await call('POST', `/api/projects/${pid}/export`, { format: 'pipeline', withSec: true, withSrc: true }));
-    assert.deepEqual(r.files.map((f) => f.name), [
-      '雾港来信 & 试_第1-2集_流水线.txt',
-      '流水线/第1-1段/第1-1段_剧本.docx',
-      '流水线/第2-1段/第2-1段_剧本.docx',
-    ]);
-    const txt = readOut(r, r.files[0].name).toString('utf8');
-    const docs = [];
-    for (const f of r.files.slice(1)) {
-      const buf = readOut(r, f.name);
-      const c = await checkDocx(buf);
-      assert.equal(c.ok, true, c.errors.join('\n'));
-      docs.push((await readDocx(buf)).paragraphs.map((x) => x.text).join('\n'));
+  test('「给流水线」那种导出删了（12-14，由「送进流水线」顶替）：format pipeline → 400 badFormat，什么都不写', async () => {
+    const before = fs.existsSync(path.join(tmp, 'data', pid, '导出')) ? fs.readdirSync(path.join(tmp, 'data', pid, '导出')) : [];
+    for (const url of [`/api/projects/${pid}/export`, `/api/projects/${pid}/export/preview`]) {
+      const r = await call('POST', url, { format: 'pipeline' });
+      assert.equal(r.status, 400, url);
+      assert.equal(r.data.error.code, 'badFormat');
+      assert.equal(r.data.error.message, '导出样式只能选审稿 Word 或纯文本。刷新页面再试。');
     }
-    assert.equal(txt, docs.join('\n\n') + '\n');
-    assert.ok(txt.startsWith('第1-1段｜退潮前拆开\n场景：夜｜内｜修理铺；晨｜外｜码头\n人物：林见夏'));
-    assert.ok(txt.includes('第2-1段｜你认识的人·上'));
-    assert.ok(txt.includes('、旁白\n'));
-    assert.ok(txt.includes('△ （转场）外 码头 晨'));
-    assert.ok(!/【|〔|约\d+秒|这是备注/.test(txt));
+    const afterList = fs.existsSync(path.join(tmp, 'data', pid, '导出')) ? fs.readdirSync(path.join(tmp, 'data', pid, '导出')) : [];
+    assert.deepEqual(afterList, before);
   });
 
   test('纯文本 + 只导定稿的', async () => {
@@ -156,7 +145,7 @@ describe('导出接口', () => {
     assert.equal(r.status, 400);
   });
 
-  test('预览：审稿版给排好的块（字原样、不带颜色，页面照皮肤画），另两种给 text；空范围不报错', async () => {
+  test('预览：审稿版给排好的块（字原样、不带颜色，页面照皮肤画），纯文本给 text；空范围不报错', async () => {
     let r = ok(await call('POST', `/api/projects/${pid}/export/preview`, { format: 'review', from: 1, to: 4 }));
     assert.equal(r.html, undefined, '不再给 HTML');
     assert.ok(Array.isArray(r.blocks) && r.blocks.length, '有块');
@@ -167,8 +156,8 @@ describe('导出接口', () => {
     assert.ok(lines.some((l) => l.kind === 'line' && l.who === '林见夏' && l.hint === '（低声）' && l.say === '：谁？' && l.lead === true));
     assert.ok(!/#[0-9a-f]{3,8}\b|rgba?\(|var\(--/i.test(JSON.stringify(r.blocks)), '块里不带颜色');
     assert.equal(r.count, 2);
-    r = ok(await call('POST', `/api/projects/${pid}/export/preview`, { format: 'pipeline' }));
-    assert.match(r.text, /^第1-1段｜/);
+    r = ok(await call('POST', `/api/projects/${pid}/export/preview`, { format: 'text' }));
+    assert.match(r.text, /^第1集｜退潮前拆开\n/);
     r = ok(await call('POST', `/api/projects/${pid}/export/preview`, { format: 'text', from: 3, to: 4 }));
     assert.equal(r.empty, true);
     assert.deepEqual(r.blocks, []);
@@ -263,10 +252,10 @@ describe('导出：这一轮补的（规格 20.11 第 1 条）', () => {
     assert.equal((await exp(pid2)).status, 200);
   });
 
-  test('再导一次：旧文件一批交给回收站（只调一回 trashMany，不一个一个送）', async () => {
+  test('再导一次：旧文件交给回收站走 trashMany（一批一回，不一个一个送）', async () => {
     const pid2 = await newBook();
-    const r1 = ok(await exp(pid2, 'pipeline'));
-    assert.equal(r1.files.length, 3);
+    const r1 = ok(await exp(pid2, 'review'));
+    assert.equal(r1.files.length, 1);
     const calls = [];
     let singles = 0;
     const realMany = store.trashMany;
@@ -275,33 +264,33 @@ describe('导出：这一轮补的（规格 20.11 第 1 条）', () => {
     store.trash = async (p) => { singles++; return realOne(p); };
     const before = trashCount();
     try {
-      ok(await exp(pid2, 'pipeline'));
+      ok(await exp(pid2, 'review'));
     } finally { store.trashMany = realMany; store.trash = realOne; }
-    assert.deepEqual(calls, [3], '三个旧文件一回送走');
+    assert.deepEqual(calls, [1], '旧文件一回送走');
     assert.equal(singles, 0);
-    assert.equal(trashCount() - before, 3);
+    assert.equal(trashCount() - before, 1);
   });
 
-  test('一批里有一个挪不走：别的照样换成新的，最后照实说那一个挪不走（409 fileOpen），它原样在', async () => {
+  test('旧文件挪不走：照实说那一个挪不走（409 fileOpen），它原样在', async () => {
     const pid2 = await newBook();
-    const r1 = ok(await exp(pid2, 'pipeline'));
-    const stuckName = r1.files[1].name;
+    const r1 = ok(await exp(pid2, 'review'));
+    const stuckName = r1.files[0].name;
     const stuckAbs = path.join(r1.dir, stuckName);
     const old = fs.readFileSync(stuckAbs);
     const realMany = store.trashMany;
     store.trashMany = async (list) => {
-      const r = await realMany(list.filter((p) => path.resolve(p) !== path.resolve(stuckAbs)));
+      const rest = list.filter((p) => path.resolve(p) !== path.resolve(stuckAbs));
+      const r = rest.length ? await realMany(rest) : { sent: [], failed: [] };
       return { sent: r.sent, failed: [...r.failed, { path: stuckAbs, why: '回收站关掉了' }] };
     };
     const before = trashCount();
     let r2;
-    try { r2 = await exp(pid2, 'pipeline'); } finally { store.trashMany = realMany; }
+    try { r2 = await exp(pid2, 'review'); } finally { store.trashMany = realMany; }
     assert.equal(r2.status, 409, JSON.stringify(r2.data));
     assert.equal(r2.data.error.code, 'fileOpen');
     assert.equal(r2.data.error.message, `旧的「${path.basename(stuckName)}」挪不走。先手动把它改个名或挪到别处，再点一次导出。`);
     assert.deepEqual(fs.readFileSync(stuckAbs), old, '挪不走的那个原样在');
-    assert.equal(trashCount() - before, 2, '别的两个旧文件进了回收站');
-    for (const f of r1.files) assert.ok(fs.existsSync(path.join(r1.dir, f.name)), f.name + '：别的换成了新的');
+    assert.equal(trashCount() - before, 0, '没送走别的');
   });
 
   test('写盘的错说导出自己的话：磁盘满 / 新文件写不进去 / 旧的那个写不进去 / 导出文件夹建不了', async () => {
@@ -364,10 +353,12 @@ describe('导出：这一轮补的（规格 20.11 第 1 条）', () => {
     assert.equal(r.opened, false);
     assert.equal(r.missing, undefined);
     assert.equal(fs.existsSync(dir), true, '从没导过：建好了再打开');
-    const e = ok(await exp(pid2, 'pipeline'));
-    fs.rmSync(path.join(e.dir, e.files[1].name));
+    // 老书（12-14 以前导过「给流水线」）：lastExport.files 里还记着 流水线/… 子文件夹里的文件，照样认在不在
+    const e = ok(await exp(pid2, 'review'));
+    const OLD = '流水线/第1-1段/第1-1段_剧本.docx';
+    ok(await call2('PATCH', `/api/projects/${pid2}`, { lastExport: { ...e.lastExport, files: [...e.lastExport.files, OLD] } }));
     r = ok(await call2('POST', '/api/open-folder', { pid: pid2 }));
-    assert.deepEqual(r.missing, [e.files[1].name]);
+    assert.deepEqual(r.missing, [OLD]);
     fs.rmSync(dir, { recursive: true, force: true });
     r = await call2('POST', '/api/open-folder', { pid: pid2 });
     assert.equal(r.status, 404);
@@ -467,16 +458,22 @@ describe('打开文件夹：交给本机服务的 ?reveal（12-14）', () => {
     assert.deepEqual(got, [{ method: 'POST', url: revealUrl('项目', '.改编', pid3, '导出', e.files[0].name), host: `127.0.0.1:${fake.port}`, antou: '1' }]);
   });
 
-  test('给流水线的：选中合在一起的文本；它不在了选中「流水线」文件夹，回话照样说少了哪个', async () => {
+  test('老书 12-14 以前导过「给流水线」：选中头一个还在的；在 流水线/… 子文件夹里的选中「流水线」那一层，回话照样说少了哪个', async () => {
     answer = 'ok';
     const pid3 = await newBook3();
-    const e = ok(await call3('POST', `/api/projects/${pid3}/export`, { format: 'pipeline' }));
+    const dir = path.join(tmp3, '项目', '.改编', pid3, '导出');
+    const TXT = '雾港来信_第1集_流水线.txt';
+    const DOC = '流水线/第1-1段/第1-1段_剧本.docx';
+    fs.mkdirSync(path.join(dir, '流水线', '第1-1段'), { recursive: true });
+    fs.writeFileSync(path.join(dir, TXT), '老的');
+    fs.writeFileSync(path.join(dir, ...DOC.split('/')), '老的');
+    ok(await call3('PATCH', `/api/projects/${pid3}`, { lastExport: { at: '2026-12-13 10:00:00', format: 'pipeline', from: 1, to: 1, files: [TXT, DOC] } }));
     let { r, got } = await opened({ pid: pid3 });
-    assert.equal(got[0].url, revealUrl('项目', '.改编', pid3, '导出', e.files[0].name));
-    fs.rmSync(path.join(e.dir, e.files[0].name));
+    assert.equal(got[0].url, revealUrl('项目', '.改编', pid3, '导出', TXT));
+    fs.rmSync(path.join(dir, TXT));
     ({ r, got } = await opened({ pid: pid3 }));
     assert.equal(r.status, 200);
-    assert.deepEqual(r.data.missing, [e.files[0].name]);
+    assert.deepEqual(r.data.missing, [TXT]);
     assert.equal(got[0].url, revealUrl('项目', '.改编', pid3, '导出', '流水线'));
   });
 

@@ -5,7 +5,8 @@
 //        [--shots=K3-shots（放系统临时目录 gzt-tests 下）] [--keep] [--verbose] [--real]
 //   --real：不带 WB_DEVSIM，用真任务（server/ai/stages）+ 演示引擎跑同样的戏（I1 联调加的）。
 //           服务带 MOCK_CALL_MS=150（每次调用先等一下，节奏像演示任务）和 MOCK_FAIL_MARK=出错（要求里写「出错」就失败）。
-//   suite=seam（默认）：并发的几出戏；suite=parts：三个共用零件（键盘、连点、估算挂掉、200 集、截图）。
+//   suite=seam（默认）：并发的几出戏；suite=parts：三个共用零件（键盘、连点、估算挂掉、200 集、截图）；
+//   suite=pipeline：送进流水线（pipeline.mjs：改编页送 → 流水线的总览、剧本、写稿页 → 再送）；suite=all：三样都跑，pipeline 最后。
 // 它会：建临时目录 → 开桌面软件的本机服务（../app-service.mjs；WB_DEVSIM=1，不加速，节奏和界面上看到的一样；后台子进程照带这些环境变量）→
 //       灌演示数据（seed-demo，经本机服务，书在 <临时总文件夹>\项目\.改编）→ 起无界面 Chrome（不许下载）打开 /通用工具/改编工作台/index.html 的书架 →
 //       在页面里用 createSyncDoc + merge* 接真接口、把 bus 的 changed 接到 sync.remote → 逐出演 scenarios.mjs 里的戏 →
@@ -16,6 +17,7 @@ import path from 'node:path';
 import { TMP_ROOT, sleep, createService, launchChrome, cdpConnect, pickPort, parseOpts, SERVICE_PORTS, CHROME_PORTS } from '../app-service.mjs';
 import { SCENARIOS, installSeam } from './scenarios.mjs';
 import { PARTS } from './parts.mjs';
+import { PIPELINE } from './pipeline.mjs';
 
 const opts = parseOpts();
 const ONLY = opts.only ? String(opts.only).split(',') : null;
@@ -37,16 +39,24 @@ const stopServer = () => service.stop();
 
 // ---------- Chrome（CDP，只用 Node 自带的 fetch / WebSocket） ----------
 let chrome = null;
-const cdp = { send: null, consoleErrors: [], pageErrors: [] };
+// failedRequests：回了 4xx/5xx、或者没发成的请求（pipeline 那一组用：组前组后对一下，多出来的算没过）
+const cdp = { send: null, consoleErrors: [], pageErrors: [], failedRequests: [] };
 async function startChrome() {
   chrome = await launchChrome({ port: await pickPort(CHROME_PORTS, opts.chrome), profile: path.join(TMP, 'chrome') });
+  const urls = new Map();
   const conn = await cdpConnect(chrome.pageWsUrl, (d) => {
     if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') cdp.consoleErrors.push(d.params.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 300));
     if (d.method === 'Runtime.exceptionThrown') cdp.pageErrors.push((d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text || '').slice(0, 500));
+    if (d.method === 'Network.requestWillBeSent') urls.set(d.params.requestId, d.params.request.method + ' ' + d.params.request.url);
+    if (d.method === 'Network.responseReceived' && d.params.response.status >= 400) cdp.failedRequests.push({ url: decodeURI(urls.get(d.params.requestId) || d.params.response.url), status: d.params.response.status });
+    if (d.method === 'Network.loadingFailed' && !d.params.canceled) cdp.failedRequests.push({ url: decodeURI(urls.get(d.params.requestId) || ''), error: d.params.errorText });
   });
   cdp.conn = conn;
   cdp.send = conn.send;
   await cdp.send('Page.enable'); await cdp.send('Runtime.enable');
+  await cdp.send('Network.enable');
+  // 页面「AI 用」在页面加载前钉成 mock（app-service.mjs 开头说的规矩）
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('antou:flow:channel', 'mock'); } catch (e) {}" });
 }
 async function evalJS(expr) {
   const r = await cdp.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
@@ -103,6 +113,20 @@ async function viewport(w = 1480, hh = 900) {
   await sleep(200);
 }
 async function typeText(text) { await cdp.send('Input.insertText', { text }); await sleep(60); }
+// 在页面坐标 (x, y) 点一下（iframe 里的元素：调用方把框的位置加上）
+async function clickAt(x, y) {
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none' });
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1, buttons: 1 });
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+  await sleep(120);
+}
+// 换一页（同一个本机服务上的任意网址），等它加载完
+async function goto(url) {
+  await cdp.send('Page.navigate', { url });
+  await sleep(150);
+  for (let i = 0; i < 100; i++) { try { if ((await evalJS('document.readyState')) === 'complete') break; } catch { /* 换页中 */ } await sleep(100); }
+  await sleep(300);
+}
 
 // ---------- 跑 ----------
 let failed = 0;
@@ -116,8 +140,10 @@ try {
   await evalJS(`window.__seam.real = ${REAL}; true`);
   console.log(REAL ? '对着真任务（server/ai/stages + 演示引擎）跑' : '对着演示任务（WB_DEVSIM=1）跑');
   await viewport();
-  const h = { real: REAL, page: (fn, arg) => page(fn, arg && typeof arg === 'object' ? { ...arg, real: REAL } : arg == null ? { real: REAL } : arg), sleep, startServer, stopServer, pid: seeded.pid, base: service.base, shot, key, click, hover, viewport, typeText, evalJS };
-  const list = SUITE === 'parts' ? PARTS : SUITE === 'all' ? [...SCENARIOS, ...PARTS] : SCENARIOS;
+  const h = { real: REAL, page: (fn, arg) => page(fn, arg && typeof arg === 'object' ? { ...arg, real: REAL } : arg == null ? { real: REAL } : arg), sleep, startServer, stopServer, pid: seeded.pid, base: service.base, shot, key, click, hover, viewport, typeText, evalJS,
+    service, cdp, clickAt, goto };   // pipeline 那一组用：总文件夹、接口、换页、出错记录
+  // pipeline 放最后：它离开小说改编那一页（window.__seam 没了），自己灌一本书
+  const list = SUITE === 'parts' ? PARTS : SUITE === 'pipeline' ? PIPELINE : SUITE === 'all' ? [...SCENARIOS, ...PARTS, ...PIPELINE] : SCENARIOS;
   let ranScenario = false;
   for (const sc of list) {
     if (ONLY && !ONLY.includes(sc.name)) continue;

@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('desk', {
      调了就算这一页准备好收了；openChat 叫壳子打开「消息」、进和这个人的私聊（「我的团队」里的「发消息」） */
   onChat: fn => { ipcRenderer.on('desk:chat', (e, m) => fn(m)); ipcRenderer.send('desk:chat-ready'); },
   openChat: username => ipcRenderer.send('desk:open-chat', String(username || '')),
+  /* 小说改编那一页（只认它）：剧本送进流水线以后点「去流水线看」，壳子把「流水线」换到这个项目的总览、摆到前面（12-14） */
+  openFlow: project => ipcRenderer.send('desk:open-flow', String(project || '')),
   /* 视频教程页（只认那一页）：
      list() 云上的课表 { ok, offline, canPublish, lessons }；status(编号们) 下到哪了、正在发的课
      open(本机的 [通用工具, 套, 课, 文件名]，或云上的 { id }) 回 { ok, url }（只在软件里放得出来的地址）或 { ok: false, message }；不放了 close(url)，壳子收回地址、关掉防录屏

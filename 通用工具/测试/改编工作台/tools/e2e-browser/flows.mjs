@@ -446,12 +446,12 @@ export const MAIN = [
     const s = await c.server.api('GET', P(c, `/scripts/${c.state.eid}`));
     if (s.status !== 'final') throw new Error('盘上不是定稿：' + s.status);
   } },
-  // 导出不下载（Chrome 设成不许下载；页面真要下载，那一下会记进 B.downloads）：三种样式点「导出」以后一次下载都没有。
+  // 导出不下载（Chrome 设成不许下载；页面真要下载，那一下会记进 B.downloads）：两种样式点「导出」以后一次下载都没有。
   // 文件就在这本书的导出文件夹里，读盘核对：Word 是 PK 开头的压缩包；文本里有定稿那一集的字。
   // 提示条带「打开文件夹」，停几秒自己走（审稿那一回等过 7.5 秒已经没了，不一直挡着预览）；左栏留同一句话和主按钮「打开文件夹」，一直摆着，点了开的是这本书的导出文件夹；
   // 纯文本那一回趁提示条还在，点它上面的「打开文件夹」
-  // 一个文件只说文件名；给流水线的说清每集的 Word 在「流水线」里
-  ...[['审稿', 'review', '.docx'], ['流水线', 'pipeline', '_流水线.txt'], ['纯文本', 'text', '.txt']].map(([label, fmt, ext], i) => ({ id: 'export-' + fmt, title: `导出：选「${label}」→ 预览 → 导出（不下载：文件在导出文件夹里，左栏留话，带「打开文件夹」）`, run: async (c) => {
+  // 一个文件只说文件名（「给流水线」那种导出 12-14 删了，换成导出页上面的「送进流水线」）
+  ...[['审稿', 'review', '.docx'], ['纯文本', 'text', '.txt']].map(([label, fmt, ext], i) => ({ id: 'export-' + fmt, title: `导出：选「${label}」→ 预览 → 导出（不下载：文件在导出文件夹里，左栏留话，带「打开文件夹」）`, run: async (c) => {
     if (i === 0) { await go(c, `#/p/${c.state.pid}/export`); await c.B.waitSel('.fmt-card'); }
     await c.B.click({ sel: '.fmt-card', text: label });
     await sleep(900);
@@ -461,27 +461,20 @@ export const MAIN = [
     const seenAt = Date.now();
     const files = (await c.server.api('GET', P(c, ''))).project.lastExport.files;
     const main = files.find((f) => f.endsWith(ext));
-    const words = files.filter((f) => /^流水线\/.+\.docx$/.test(f));
-    if (!main || files.length !== (fmt === 'pipeline' ? words.length + 1 : 1) || (fmt === 'pipeline' && !words.length)) throw new Error('导出的文件不对：' + files.join('、'));
-    // 提示条和左栏说的话：一个文件只说文件名；给流水线的说清每集的 Word 在「流水线」里
+    if (!main || files.length !== 1) throw new Error('导出的文件不对：' + files.join('、'));
+    // 提示条和左栏说的话：一个文件只说文件名
     const toast = (await liveToasts(c)).find((t) => t.text.startsWith('导好了'));
-    const want = fmt === 'pipeline' ? null : `导好了：${path.basename(main)}，在导出文件夹里。`;
-    const sayOk = want ? toast.text === want : toast.text.startsWith(`导好了，共 ${files.length} 个文件，都在导出文件夹里`) && toast.text.includes(`每集一个 Word（${words.length} 个）在「流水线」`);
-    if (!sayOk) throw new Error('提示条说的不对：' + toast.text);
+    if (toast.text !== `导好了：${path.basename(main)}，在导出文件夹里。`) throw new Error('提示条说的不对：' + toast.text);
     if (toast.acts.join('、') !== '打开文件夹') throw new Error('提示条上的按钮不对：' + toast.acts.join('、'));
     const left = await leftDone(c);
     if (!left || left.text !== toast.text || left.btn !== '打开文件夹') throw new Error('左栏没留下同一句话和主按钮「打开文件夹」：' + JSON.stringify(left));
-    // 盘上的文件：第 1 条头一行去掉「△」「谁：」这类开头（给流水线的会重写这些），取 8 个字
+    // 盘上的文件：第 1 条头一行去掉「△」「谁：」这类开头，取 8 个字
     const line = (await c.server.api('GET', P(c, `/scripts/${c.state.eid}`))).scenes.flatMap((x) => x.beats)[0].text.split('\n')[0];
     const head = line.replace(/^[△\s]+/, '').replace(/^[^：:]{1,12}[：:]/, '').trim().slice(0, 8);
     const got = exportBytes(c, main);
     if (fmt === 'review') {
       if (got.head !== ZIP_HEAD || got.size < 2000) throw new Error(`导出文件夹里的不像 Word：${got.size} 字节，开头 ${got.head}`);
     } else if (!head || !got.text.includes(head)) throw new Error(`导出的文本里没有第 1 条的字「${head}」：` + got.text.slice(0, 120));
-    for (const w of words) {
-      const b = exportBytes(c, w);
-      if (b.head !== ZIP_HEAD || !b.size) throw new Error(`${w} 不像 Word：${b.size} 字节，开头 ${b.head}`);
-    }
     // 提示条停几秒自己走：审稿那一回等过 7.5 秒，提示条没了、左栏那句还在；纯文本那一回趁它还在，点它上面的「打开文件夹」（点了就收）
     let fromToast = null;
     if (fmt === 'review') {
@@ -494,7 +487,7 @@ export const MAIN = [
       if (fromToast.status !== 200 || !samePath(fromToast.dir, exportDir(c))) throw new Error('提示条上的「打开文件夹」开的不对：' + JSON.stringify(fromToast));
       await sleep(300);
       if ((await liveToasts(c)).some((t) => t.text === toast.text)) throw new Error('点了提示条上的「打开文件夹」，提示条还在');
-    } else await sleep(1200);
+    }
     if (c.B.downloads.length !== n0) throw new Error('页面下载了：' + c.B.downloads[n0].name);
     // 左栏的「打开文件夹」：开的是这本书的导出文件夹，不报错
     const opened = await clickOpen(c, { within: '.col--left', sel: 'button.btn--primary', text: '打开文件夹' });
@@ -502,7 +495,7 @@ export const MAIN = [
     await sleep(300);
     const bad = (await liveToasts(c)).filter((t) => /没能打开/.test(t.text));
     if (bad.length) throw new Error('打开文件夹报错：' + bad.map((t) => t.text).join(' | '));
-    return `没下载；导出文件夹里 ${files.length} 个文件（${fmt === 'review' ? `${got.size} 字节，PK 开头` : '有第 1 条的字'}${words.length ? `，每集的 Word ${words.length} 个` : ''}）；` +
+    return `没下载；导出文件夹里 ${files.length} 个文件（${fmt === 'review' ? `${got.size} 字节，PK 开头` : '有第 1 条的字'}）；` +
       `提示条和左栏都说「${toast.text}」${fmt === 'review' ? '；7.5 秒后提示条自己走了，左栏那句还在' : ''}；「打开文件夹」开的是这本书的导出文件夹${fromToast ? '（提示条上的、左栏的都点了）' : ''}`;
   } })),
   { id: 'export-gone', title: '导出文件夹被人删了（这里是挪走）再点左栏的「打开文件夹」：说文件不在了、叫人再导一次，不建一个空文件夹', run: async (c) => {

@@ -464,6 +464,31 @@ details.modal-section > summary { cursor: pointer; font-weight: 600; color: var(
 /* 导出页的左栏宽度（原来写在页面的 style 里，窄屏那一档管不到） */
 .cols--export { --left: 372px; }
 .field__hint--warn { color: var(--warn-ink); }   /* 设置里「没找到 Claude Code」那句 */
+
+/* ───────── 23. 送进流水线（js/views/parts/pipeline-send.js，对接规格 5.1–5.3） ───────── */
+/* 导出页左栏最上面那一块，和下面的「导出」隔一道线 */
+.pipe-block { gap: var(--sp-2); padding-bottom: var(--sp-5); border-bottom: 1px solid var(--line); }
+.pipe-block p { margin: 0; }
+/* 弹窗：上面两格一行（窄了折行）；清单一集一行，集多了自己滚，框底的那句话和按钮一直看得见 */
+.pl-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-3) var(--sp-5); }
+.pl-form__p { flex: 1 1 240px; max-width: 340px; }
+.pl-form .range-row { flex-wrap: nowrap; }
+.pl-list { max-height: 46vh; padding: 2px 0; transition: opacity .15s; }
+.pl-list.is-loading { opacity: .5; }
+.pl-row { display: grid; grid-template-columns: 4.2em minmax(3em, 1fr) auto minmax(0, 16em) 5.2em; align-items: center; gap: 10px; padding: 6px 12px; font-size: var(--fs-14); }
+.pl-row + .pl-row { border-top: 1px solid var(--line); }
+.pl-row__no { font-weight: 600; white-space: nowrap; }
+.pl-row__seg { white-space: nowrap; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.pl-row__why { font-size: var(--fs-12); color: var(--ink-3); }
+.pl-row > .g-chip { justify-self: end; }
+.pl-foot { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-13); color: var(--ink-2); }
+.pl-foot__why { font-size: var(--fs-12); color: var(--ink-3); }
+.pl-foot__why:empty { display: none; }
+.pl-done p { margin: 0; }
+.pl-done__head { font-size: var(--fs-16); font-weight: 600; color: var(--ink); }
+/* 「全部集」弹层里那一行小字后面的「已送」「改过未送」 */
+.ep-row__pipe.is-sent { color: var(--ok); }
+.ep-row__pipe.is-changed { color: var(--warn-ink); }
 /* 软件开着「设置」栏、窗口又窄时，这一页只剩 476–620 宽：
    顶栏收紧（书名外框顶栏上有，这里藏掉；步骤只留圆圈数字），右边的任务条、帮助、设置一直露着；导出页改成上下排，预览纸不被挤成一指宽 */
 @media (max-width: 900px) { .jobpill { max-width: 220px; } }
