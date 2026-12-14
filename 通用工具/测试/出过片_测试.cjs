@@ -378,6 +378,36 @@ test('照审片批注另存：写初步剧本的段（老段的 自由稿.txt）
   assert.equal(book.split('这一段的剧本是人自己写的初步剧本').length, 2);
   assert.match(book, /^# 任务：照审片批注改视频提示词/);
 });
+test('饭点空桌、节奏慢：照审片批注补邻桌、收紧动作，单独更新新版估时', async t => {
+  const { root, F, put, read } = await setup(t);
+  const vp = '提示词/第1段/', orig = '镜头1：甲乙在餐厅卡座吃饭。乙指着肉，等甲松开筷子才伸手。';
+  const raw = ['【参考素材职责】', '甲对应@图片1，二十出头，蓝衫，做事细心。', '【主体与关系】', '主桌坐着甲和乙。', '【事件脚本】', orig, '声音包括低低的饭点人声。'].join('\r\n');
+  await put(vp + '8-9_改2.txt', raw);
+  const map = JSON.parse(read('资产/参考素材映射.json'));
+  map.prompts[vp + '8-9_改2.txt'] = { references: map.prompts[vp + '11.txt'].references, 秒数: { 镜头: { 1: 4 } } };
+  await put('资产/参考素材映射.json', JSON.stringify(map));
+  await put('成片/第1段/8-9_改2_批注.md', '# 审片批注｜8-9_改2.mp4\n## 1｜0:00.0\n批注：店里没有其他食客，节奏太慢了。\n');
+  const k = jobsOf(root, F).照审片批注另存, j = { 项目: '试', 段: '1', 名: '8-9_改2.txt' };
+  await k.prep(j);
+  const book = await k.book(j);
+  assert.match(book, /店里没有其他食客，节奏太慢了/);
+  assert.match(book, /交稿自检.*环境声.*空等.*收紧动作衔接.*重估/);
+  // 模拟 AI 的回复。场景图没有食客，背景人物也没有单独的素材。
+  const ops = [
+    { 原文: '主桌坐着甲和乙。', 第几处: 1, 改成: '主桌坐着甲和乙。后方邻桌坐着两位食客。' },
+    { 原文: orig, 第几处: 1, 改成: '镜头1：乙指肉时甲就松手，乙顺势抽筷。邻桌一人夹菜，一人喝汤。' },
+  ];
+  await k.apply(j, JSON.stringify(ops) + '\n【秒数】\n镜头1：2');
+  assert.equal(read(vp + '8-9_改2.txt'), raw);
+  const out = read(vp + '8-9_改3.txt');
+  assert.match(out, /后方邻桌坐着两位食客[\s\S]*顺势抽筷。邻桌一人夹菜/);
+  assert.doesNotMatch(out, /【秒数】|交稿自检/);
+  assert.deepEqual(out.match(/@图片[0-9]+/g), ['@图片1']);
+  const ps = JSON.parse(read('资产/参考素材映射.json')).prompts;
+  assert.deepEqual(ps[vp + '8-9_改2.txt'].秒数.镜头, { 1: 4 });
+  assert.deepEqual(ps[vp + '8-9_改3.txt'].秒数.镜头, { 1: 2 });
+  assert.deepEqual(ps[vp + '8-9_改3.txt'].references, ps[vp + '8-9_改2.txt'].references);
+});
 test('照审片批注另存：AI 回空列表、改完一字不差，都不另存；原稿、批注照旧', async t => {
   const { root, F, has, read } = await setup(t);
   const K = jobsOf(root, F), j = { 项目: '试', 段: '1', 名: '11.txt' }, orig = read('提示词/第1段/11.txt');

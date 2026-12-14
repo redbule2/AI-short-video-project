@@ -235,6 +235,7 @@ const sideData = () => ({ 写法: '分镜', 分镜稿: structured, 自由稿: '�
     assert.ok(!book.includes(otherImg));   // 不在这一场的不列
     assert.ok(book.includes('5. 要新挂图的') && book.includes('写法照 sd25-pe，写清图里要照的东西，装着东西的写上里面的') && book.includes('【素材登记】\n[{"ref": "@图片2"'));
     assert.ok(book.includes('6. JSON 后面另起一块【秒数】'));
+    assert.match(book, /交稿自检.*只改批注说到的地方.*收紧动作衔接.*重估/);
   });
   await check('按批注改（11-18）：新挂的图登记了就记进参考素材映射，接在原来的后面；抄了整条 E:\\ 路径也认', async () => {
     const s = setup18();
@@ -277,9 +278,11 @@ const sideData = () => ({ 写法: '分镜', 分镜稿: structured, 自由稿: '�
     assert.ok(!(await s.K.批注提示词.book(job())).includes('## 公用教训'));
     s.files.set(lessonFile, Buffer.from('# 公用教训（测试）\n\n1. 甲。\n2. 乙。\n'));
     const book = await s.K.批注提示词.book(job());
+    assert.match(book, /交稿自检.*环境声.*空等.*指出具体镜头或原句.*只批不改/);
     assert.ok(book.includes('## 公用教训（批的时候记着）\n1. 甲。\n2. 乙。') && !book.includes('# 公用教训（测试）'));
     const real = fs.readFileSync(lessonFile, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').split('\n').slice(1).map(l => l.replace(/^\d+\.\s*/, '').trim()).join('');
     assert.ok(real.length > 0 && real.length <= 325, '公用教训要在三百二十五字内，现在 ' + real.length + ' 字');
+    assert.match(real, /默认明快.*同时发生的部分只算一次.*交稿前从头演一遍.*饭点拍到邻桌.*打烊、特写不硬塞/);
     assert.ok(real.includes('这一条拍不到的，不写'), '公用教训里要有「这一条拍不到的，不写」（2026-11-27 他点头加的）');
     assert.ok(real.includes('音效只写声音，不写像什么'), '公用教训里要有「音效只写声音，不写像什么」（2026-11-27 晚他点头加的）');
     assert.ok(real.includes('要在几处反复写') && real.includes('别当重复删掉'), '公用教训里要有「重要的、难生成的东西，要在几处反复写……别当重复删掉」（2026-11-28 他要加的，来历是持械入宋第 2 课炸路改一）');
@@ -308,6 +311,8 @@ const sideData = () => ({ 写法: '分镜', 分镜稿: structured, 自由稿: '�
     assert.ok(book.includes('人物「甲」：' + manImg) && book.includes('道具「书」：' + bookImg));
     assert.ok(book.includes('△ 甲把书递给乙。') && book.includes('## sd25-pe（') && book.includes('【秒数】'));
     assert.ok(!book.includes('【判断】') && !book.includes('【分区】') && !book.includes('## 写戏规矩'));
+    assert.match(book, /交稿自检.*背景写进【主体与关系】.*人写的事件脚本、动作和停顿原样保留/);
+    assert.ok(!book.includes('结果看清就切'));
     assert.equal(j.已写, false); assert.equal(j.拆, false); assert.deepEqual(j.空, ['event', 'basic', 'keep']);
     assert.deepEqual(j.assets, [manImg, bookImg]); assert.match(j.底, /^[0-9a-f]{8}$/);
   });

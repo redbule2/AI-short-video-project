@@ -78,6 +78,16 @@ test('格式图与地图一致：有图的人物一句写全，没图的说话�
   assert.equal(T.count(draft), 5);
 });
 
+test('环境与节奏：格式图、地图和编辑器提示都提醒写背景，按明快节奏处理动作', () => {
+  const sheet = read('流水线/视频提示词格式.html'), map = read('../.agents/skills/annotate-live/sd25-pe地图.md');
+  for (const s of [sheet, map, read('公用/写稿分区.js')]) {
+    for (const word of ['背景人物', '特写不硬塞', '明快', '边说边做']) assert.ok(s.includes(word), word);
+  }
+  for (const s of [sheet, map]) {
+    for (const word of ['邻桌', '食客', '打烊', '交稿自检']) assert.ok(s.includes(word), word);
+  }
+});
+
 test('提示词页：引了 格式预览.js，顶上那一条摆「格式预览」；打安装包时三样都带上', () => {
   const page = read('流水线/提示词.html');
   assert.ok(page.includes('<script src="格式预览.js"></script>'));

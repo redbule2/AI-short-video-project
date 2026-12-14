@@ -163,6 +163,13 @@ const wav = (secs, rate = 44100, ch = 2, bits = 16) => {   // 一段静音 wav
     await s.K.写提示词.prep(k);
     const old = await s.K.写提示词.book(k);
     assert.ok(old.includes('【分区】') && old.includes(Secs.ASK) && !old.includes('## 台词写法'));
+    for (const t of [book, old]) {
+      assert.match(t, /场景参考图没人不代表成片要空场/);
+      assert.match(t, /交稿自检.*环境声.*空等.*先改好再交稿/);
+      assert.ok(t.includes('边说边做') && !t.includes('最后一句说完停一拍'));
+    }
+    assert.match(book, /2. 节奏：默认明快/);
+    assert.ok(old.includes('同时发生的部分只算一次'));
   });
 
   await check('写提示词（AI 先写·台词）：回来的稿没照台词写法写的打回去；写进去的记台词写法、不分合并分区；整条秒数照字数算', async () => {

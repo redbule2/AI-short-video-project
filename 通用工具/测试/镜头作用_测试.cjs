@@ -123,5 +123,5 @@ test('画作用：有标签出色块，没标签只出那句', () => {
 test('交给 AI 的要求：二十个字、六个标签、关系的两种说法、秒数照真人快慢', () => {
   const t = W.ruleWhy('镜N 的 N 是排第几');
   for (const k of ['二十个字以内', '交代', '铺垫', '转折', '高潮', '反应', '收尾', '「接镜N」', '「为镜N」', '镜N 的 N 是排第几']) assert.ok(t.includes(k), k);
-  assert.match(W.RULE_SEC, /整秒数/);
+  assert.match(W.RULE_SEC, /整秒数.*明快.*同时发生的部分只算一次.*必要停顿/);
 });
