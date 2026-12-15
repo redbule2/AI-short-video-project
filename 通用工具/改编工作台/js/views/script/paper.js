@@ -1,8 +1,12 @@
 // script/paper.js · 稿纸：排好版的卡片 ⇄ 打字框，按 id 就地更新（打字时不整页重画，AI 加建议时不动正在打字的框）。
 // 图纸：设计/03_分集剧本_卡片版.md 第 4～7 节、第 10 节。
 //
-// 结构：.sc-scroll > [.sc-banner] .sc-page > .sc-title（小字 + 集名 + 印章）/ .sc-meta（头像 + 原著）/ .sc-dur（时长色带）
-//        / .sc-jjg（接讲钩，收着）/ .sc-scene… / .sc-add / .sc-ref / .sc-end
+// 结构：页头 header.sc-head（不滚）> .sc-head__in > [.sc-banner] .sc-title（小字 + 集名 + 印章）/ .sc-meta（头像 + 原著）
+//        / .sc-dur（时长色带）/ .sc-jjg-wrap > .sc-jjg（接讲钩，收着只露一行）
+//        下面 .sc-scroll（只有它滚）> .sc-page > .sc-scenes > .sc-scene… / .sc-add / .sc-ref / .sc-end
+// 有稿子、分条（layout === 'doc'）时一屏最多三张卡片，一下翻一屏（公用/分屏.js；这一页怎么用它在 screens.js）：
+//   滚到某一条都走 V.screens.reveal，不直接 scrollIntoView / 改 scrollTop。别的样子照原来的滚法。
+// 还没写、AI 正在写、纯文本时集名那一块也在页头里（不跟着滚）；载入中、出错、没有大纲时页头空着、不占地方。
 // 每一场 section.sc-scene（场景头粘在顶上），每一条一张卡片 .sc-beat：
 //   卡片头 .sc-beat__head（条号牌 + 锁 / AI 小圆点 / 新编，右边 让 AI 改 / 看原著 / ⋯ 和时长）
 //   卡片身子 .sc-beat__body：.sc-lines（一行一个 p.ln：左边记号，右边字）或打字框 .sc-edit + 插字条 V.kit.el；最下面 .sc-cards（AI 的建议）
@@ -24,6 +28,10 @@ import { avatarEl, lineEl, nameCtx as namesCtx } from './lines.js';
 
 export function createPaper(V) {
   const scroll = h('div', { class: 'sc-scroll', tabindex: '-1' });
+  const headIn = h('div', { class: 'sc-head__in' });
+  const head = h('header', { class: 'sc-head' }, headIn);   // 页头：提示条、集名、这一集有谁、色带、接讲钩，不跟着滚
+  const paged = () => !!(V.screens && V.screens.on);         // 分屏开着（有稿子、分条）
+  let backTo = null;          // 切到纯文本前这一屏的那一条：切回分条时回到它那一屏
   let layout = null;          // 现在画的是哪一种（换了才整个重建）
   let els = null;             // doc 视图的固定零件
   const sceneEls = new Map(); // sceneId → { el, head, list, sig }
@@ -48,6 +56,8 @@ export function createPaper(V) {
     if (key !== layout) {
       if (edit) exitEdit({ silent: true });
       const prev = layout;
+      if (prev === 'doc' && key === 'plain' && paged()) { const a = V.screens.anchor(); backTo = a ? a.dataset.bid || null : null; }
+      else if (key !== 'doc' && key !== 'plain') backTo = null;
       layout = key;
       els = null;
       sceneEls.clear();
@@ -55,8 +65,8 @@ export function createPaper(V) {
       streamEl = null;
       streamView = null;
       curBanner = null;
-      const keepTop = (prev === 'doc' && key === 'plain') || (prev === 'plain' && key === 'doc') ? scroll.scrollTop : 0;
       scroll.replaceChildren();
+      headIn.replaceChildren();
       closeSecPop();
       if (key === 'loading') return buildLoading();
       if (key === 'error') return buildError();
@@ -65,14 +75,20 @@ export function createPaper(V) {
       if (key.startsWith('unwritten')) { buildUnwritten(); scroll.scrollTop = 0; return; }
       if (key === 'plain') {
         curBanner = bannerEl();
-        if (curBanner) scroll.appendChild(curBanner);
-        scroll.appendChild(V.plain.build());
+        if (curBanner) headIn.appendChild(curBanner);
+        const pl = V.plain.build();
+        headIn.appendChild(pl.title);
+        scroll.appendChild(pl.page);
         scroll.scrollTop = 0;
         return;
       }
       buildDoc();
       if (layout === 'doc') renderDoc();
-      scroll.scrollTop = keepTop;
+      scroll.scrollTop = 0;
+      // 从纯文本切回来：回到切过去之前那一条所在的屏（换集、头一回打开：第一屏）
+      const back = prev === 'plain' ? backTo : null;
+      backTo = null;
+      if (back && V.screens && beatEls.has(back)) V.screens.reveal(beatEls.get(back).el);
       return;
     }
     if (layout === 'doc') renderDoc();
@@ -125,7 +141,7 @@ export function createPaper(V) {
     const b = bannerEl();
     if (curBanner && curBanner.isConnected) curBanner.remove();
     curBanner = b;
-    if (b) scroll.insertBefore(b, scroll.firstChild);
+    if (b) headIn.insertBefore(b, headIn.firstChild);
     if (layout === 'doc' && els) els.page.classList.toggle('is-readonly', V.readOnly);
     if (layout === 'writing') syncStreamPaused();
   }
@@ -173,15 +189,15 @@ export function createPaper(V) {
   function buildUnwritten() {
     const ep = V.ep || {};
     const banner = bannerEl();
-    if (banner) scroll.appendChild(banner);
+    if (banner) headIn.appendChild(banner);
     curBanner = banner;
     const busy = !!V.queuedWrite;
     const people = (ep.people || []).map((n) => String(n || '').trim()).filter(Boolean);
     const nctx = namesCtx(people);
     const t = titleEl(h('span', { class: 'sc-title__name' }, ep.title || '（这一集还没起名）'));
+    // 集名、这一集有谁在页头；展开的接讲钩是这一页的正文，留在下面
+    headIn.append(t.el, h('div', { class: 'sc-meta' }, metaKids(ep.chapters || [], nctx)));
     scroll.appendChild(h('article', { class: 'sc-page' },
-      t.el,
-      h('div', { class: 'sc-meta' }, metaKids(ep.chapters || [], nctx)),
       jjgBlock({ pickup: ep.pickup, core: ep.core, hook: ep.hook }, true, null, { first: V.epIndex === 0, open: true }),
       h('div', { class: 'sc-blank' },
         h('div', { class: 'sc-blank__acts' },
@@ -229,10 +245,11 @@ export function createPaper(V) {
   function buildWriting() {
     const banner = bannerEl();
     curBanner = banner;
-    if (banner) scroll.appendChild(banner);
+    if (banner) headIn.appendChild(banner);
     const w = writingPage(V);
     streamEl = w.streamEl;
     streamView = w.stream;
+    headIn.appendChild(w.title);
     scroll.appendChild(w.page);
     const paused = !!(V.writing && V.writing.paused);   // 暂停着：停在顶上，「继续」看得见
     stick = !paused;
@@ -274,11 +291,12 @@ export function createPaper(V) {
       h('button', { class: 'btn ghost sm', type: 'button', dataset: { act: 'add-scene-end' } }, iconNode('plus'), '加一场'));
     const ref = h('details', { class: 'sc-ref' });
     const end = h('div', { class: 'sc-end' });
-    const page = h('article', { class: 'sc-page' }, t.el, meta, dur, jjgWrap, scenes, add, ref, end);
+    const page = h('article', { class: 'sc-page sc-page--doc' }, scenes, add, ref, end);
     els = { page, titleInput, titleNo: t.no, stamp, meta, dur, jjgWrap, scenes, add, ref, end, jjg: null };
     const banner = bannerEl();
     curBanner = banner;
-    if (banner) scroll.appendChild(banner);
+    if (banner) headIn.appendChild(banner);
+    headIn.append(t.el, meta, dur, jjgWrap);
     scroll.appendChild(page);
   }
 
@@ -696,9 +714,9 @@ export function createPaper(V) {
     ta.focus({ preventScroll: true });
     suppressBlur--;
     setCaret(ta, caret, end);
-    // 换成打字框以后页面不能跳
+    // 换成打字框以后页面不能跳（分屏开着时由分屏管：卡片撑着最小高度，换了框也还在这一屏）
     const dy = br.el.getBoundingClientRect().top - y0;
-    if (dy) scroll.scrollTop += dy;
+    if (dy && !paged()) scroll.scrollTop += dy;
     if (doScroll) scrollIntoViewIfNeeded(br.el, doScroll === 'nearest');
     V.setFocusBeat(beatId);
     if (V.kit) V.kit.render();
@@ -875,8 +893,9 @@ export function createPaper(V) {
   }
 
   // ───────── 滚动、闪一下、键盘走到条上 ─────────
-  // 上面让出粘着的场景头，下面让出浮着的浮条
+  // 上面让出粘着的场景头，下面让出浮着的浮条。分屏开着：翻到这一条所在的那一屏（V.screens.reveal）
   function scrollIntoViewIfNeeded(el, nearest) {
+    if (paged()) { V.screens.reveal(el, { smooth: false }); return; }
     const r = el.getBoundingClientRect();
     const sr = scroll.getBoundingClientRect();
     const top = sr.top + 50;
@@ -895,7 +914,8 @@ export function createPaper(V) {
     renderDoc();
     const br = beatEls.get(beatId);
     if (!br) return;
-    if (nearest) scrollIntoViewIfNeeded(br.el, true);
+    if (paged()) V.screens.reveal(br.el, { smooth: !nearest });
+    else if (nearest) scrollIntoViewIfNeeded(br.el, true);
     else br.el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     if (flash) {
       br.el.classList.remove('is-flash');
@@ -956,12 +976,12 @@ export function createPaper(V) {
     secPop = null;
   }
 
-  // ───────── 事件代理 ─────────
-  scroll.addEventListener('click', (e) => {
+  // ───────── 事件代理（稿纸和页头一套：色带的一段、提示条上的按钮、原著第几章都在页头里） ─────────
+  function onClick(e) {
     const t = e.target;
     if (V.kit && V.kit.el && V.kit.el.contains(t)) return;   // 插字条自己管自己的按钮
     const actEl = t.closest && t.closest('[data-act]');
-    if (actEl && scroll.contains(actEl) && !actEl.disabled) { onAct(actEl.dataset.act, actEl, e); return; }
+    if (actEl && (scroll.contains(actEl) || head.contains(actEl)) && !actEl.disabled) { onAct(actEl.dataset.act, actEl, e); return; }
     const lines = t.closest && t.closest('.sc-lines');
     if (lines && !V.readOnly) {
       const beatEl = lines.closest('.sc-beat');
@@ -973,7 +993,9 @@ export function createPaper(V) {
       if (sel && !sel.isCollapsed && lines.contains(sel.anchorNode)) return;
       enterEdit(id, { caret: caretFromEvent(e, hit.beat, lines) });
     }
-  });
+  }
+  scroll.addEventListener('click', onClick);
+  head.addEventListener('click', onClick);
 
   function onAct(act, el, e) {
     const bid = el.dataset.bid;
@@ -1035,6 +1057,8 @@ export function createPaper(V) {
 
   return {
     el: scroll,
+    head,
+    get layout() { return layout; },
     render, renderHeader: () => { if (layout === 'doc') renderHeader(); else if (layout && layout.startsWith('unwritten')) { layout = null; render(); } },
     renderBanner: () => { if (layout === 'doc' || layout === 'plain') renderBanner(); else { layout = null; render(); } },
     renderBeat, live, updatePending, appendStream, resetStream,

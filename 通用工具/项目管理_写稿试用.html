@@ -395,6 +395,7 @@ section.sec.fold > .wr, .p-shot.fold > .wr { display: none; }
 <link rel="stylesheet" href="公用/写稿旁窗.css">
 <link rel="stylesheet" href="公用/写稿参考.css">
 <link rel="stylesheet" href="公用/写稿看图.css">
+<link rel="stylesheet" href="公用/写稿素材.css">   <!-- 素材排成图卡（12-07） -->
 <link rel="stylesheet" href="公用/写稿好读.css">   <!-- 好读：手册式排版，排最后盖掉前面的 -->
 </head>
 <body>
@@ -404,7 +405,7 @@ section.sec.fold > .wr, .p-shot.fold > .wr { display: none; }
     <div class="top-right">
       <span class="status" id="save"><i class="dot"></i><span>正在打开…</span></span>
       <button class="btn sm zhu" id="sendNotes" title="把你写给 AI 那几区的批注交给 AI，它照着改，改好这里自动换上" hidden>把批注交给 AI 改</button>
-      <button class="btn sm" id="previewBtn">预览全文</button>
+      <button class="btn sm" id="pdfBtn" title="排成一份 A4 手册（图、分区、镜头卡，最后附原文），存进「下载\提示词PDF」并打开">导出 PDF</button>
       <button class="btn dian" id="askAll" title="AI 批整条提示词" disabled>请 AI 批</button>
     </div>
   </div>
@@ -473,6 +474,8 @@ section.sec.fold > .wr, .p-shot.fold > .wr { display: none; }
 <script src="公用/写稿批注定位.js"></script>
 <script src="公用/写稿资产栏.js"></script>
 <script src="公用/写稿右栏收起.js"></script>
+<script src="公用/提示词手册.js"></script>
+<script src="公用/写稿素材.js"></script>
 <script>
 'use strict';
 const $ = (s, r) => (r || document).querySelector(s);
@@ -2001,7 +2004,14 @@ addEventListener('pagehide', () => { if (READY && dirty() && !Filmed.on()) remem
 addEventListener('beforeunload', e => { if (READY && (dirty() || SAVING || CONFLICT) && !Filmed.on()) { rememberDraft(); e.preventDefault(); e.returnValue = ''; } });
 $('#as-q').addEventListener('input', paintAssets);
 $('#askAll').onclick = () => askAI();
-$('#previewBtn').onclick = previewDraft;   // 「保存草稿」11-15 去掉了：边写边自动存（touch 停 0.7 秒就存），Ctrl+S 照旧能立刻存
+/* 「保存草稿」11-15 去掉了：边写边自动存（touch 停 0.7 秒就存），Ctrl+S 照旧能立刻存。「预览全文」12-07 他让去掉：看全文用「导出 PDF」 */
+/* 素材排成图卡（12-07，公用/写稿素材.js）：图在上、说它的那一句在下，两张一排 */
+RefCards.init({ root: sheet, lineOf, assetOf: assetOfRef, nameOf, pic: a => a.type === '图片' ? thumbUrl(a) : a.type === '视频' ? posterOf(a) : null, open: viewAsset });
+/* 「导出 PDF」（12-07）：排版在 公用/提示词手册.js，打印在本机服务 annotate-live/pdf.js；这里只交这一页的几样 */
+PromptBook.wire($('#pdfBtn'), () => ({ text: activeText(), project: PJ, seg: SEGDIR, stem: STEM, flow: flowParas(),
+  shots: (() => { try { return collect().shots; } catch (e) { return DOC ? DOC.shots : []; } })(),
+  refs: ['图片', '视频', '音频'].flatMap(t => NUM[t].map((p, i) => A[p] && { ref: '@' + t + (i + 1), type: t, name: nameOf(A[p]), path: A[p].path, a: A[p] }).filter(Boolean)),
+  pic: r => r.type === '图片' ? thumbOf(r.a.parts, 1400) : r.type === '视频' ? posterOf(r.a) : null }));
 document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (READY) { touch(); save(); } } });
 $('#sendNotes').onclick = sendNotes;
 $('#tipX').onclick = () => { $('#tip').hidden = true; try { localStorage.setItem('xiegao:tip', '1'); } catch (e) { /* 记不住就下回再提示 */ } };

@@ -96,20 +96,21 @@ export function pausedBanner(who) {
     h('button', { class: 'btn ghost sm', type: 'button', title: '取消这个写剧本的任务。已经写好的集不受影响。', dataset: { act: who + '-cancel' } }, '不写了'));
 }
 
-// 稿纸：同一个头（小字 + 集名）+ 一张淡黛青的卡片，字一行行往里出（末尾光标闪）
+// 稿纸：同一个头（小字 + 集名，放进页头、不跟着滚）+ 一张淡黛青的卡片，字一行行往里出（末尾光标闪）
+// 回 { title（放页头）, page（放下面滚的那一块）, streamEl, stream }
 export function writingPage(V) {
   const ep = V.ep || {};
   const paused = !!(V.writing && V.writing.paused);
   const streamEl = h('div', { class: 'sc-stream', 'aria-live': 'off' });
   const stream = createStreamView(streamEl, ep.people);
   stream.set(V.writing ? V.writing.text : '');
+  const title = h('div', { class: 'sc-title' },
+    h('div', { class: 'sc-title__txt' },
+      h('span', { class: 'sc-title__no' }, '第 ' + V.epNo(V.ep) + ' 集'),
+      h('span', { class: 'sc-title__name' }, ep.title || '')));
   const page = h('article', { class: 'sc-page', 'aria-busy': 'true' },
-    h('div', { class: 'sc-title' },
-      h('div', { class: 'sc-title__txt' },
-        h('span', { class: 'sc-title__no' }, '第 ' + V.epNo(V.ep) + ' 集'),
-        h('span', { class: 'sc-title__name' }, ep.title || ''))),
     h('div', { class: ['sc-streamcard', paused && 'is-paused'] }, streamHead(paused), streamEl));
-  return { page, streamEl, stream };
+  return { title, page, streamEl, stream };
 }
 
 // 卡片头那一句（暂停 / 继续时 paper.renderBanner 就地换它）

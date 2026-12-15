@@ -26,13 +26,13 @@ function promptButtons(draft, busy, side, made = [], task = false, filmed = null
   const context = {
     h: (tag, attrs, ...children) => ({ tag, attrs: attrs || {}, children: children.flat(Infinity).filter(x => x != null) }),
     taskOf: () => '出片任务.txt', promptStale: () => false, PromptDraft: require('../公用/写稿状态.js'),
-    X: { tasks: new Set(task ? ['出片任务.txt'] : []), notes: new Map(), side: new Map(side ? [['1-5.txt', side]] : []), filmed: new Map(filmed ? [['1-5.txt', filmed]] : []) },
+    X: { tasks: new Set(task ? ['出片任务.txt'] : []), notes: new Map(), side: new Map(side ? [['1-5.txt', side]] : []), filmed: new Map(filmed ? [['1-5.txt', filmed]] : []), sync: new Map(), syncOk: true },
     vpVer: require('../公用/核心.js').vpVer, vpLabel: require('../公用/核心.js').vpLabel, forkPrompt: (...args) => calls.push(['另存', ...args]),
     reviewFork: (...args) => calls.push(['照批注改', ...args]), chName: () => '我的 AI',
     AI: { ok: true, jobs: busy ? [{ 段: '1', 名: '1-5.txt', 标题: '正在写' }] : [] }, LINK: { v },
     jobLive: () => true, bmStale: () => false,
     vidRefs: empty, frameWs: empty, frameRefsOf: empty, framesOf: empty,
-    verLine: none, patchesOf: empty, bmLine: none,
+    verLine: none, syncLine: none, patchesOf: empty, bmLine: none,
     frameLine: none, frameWordLine: none, jobFailed: k => { fails.push(k); return null; }, jobLine: none,
     icon: none, at: parts => parts, dirOf: () => ['提示词', '第1段'],
     promptsOf: () => ['这一段的几条'],
@@ -385,6 +385,47 @@ test('写法标签（11-30 他要）：那一行摆这一版是哪种写法；�
   assert.match(got[0].attrs.style, /--zhu/);
   context.X.way = new Map();
   assert.equal(chips(context.rowOf(scene, entry, [])).length, 0, '读不了字的不摆');
+});
+
+test('资产改了自动核对那一行（syncLine，12-01 他定）：对完说一句、改了字的能看改了哪几处，「知道了」收起；没做完的给「重试」；在对的时候不叠', async () => {
+  const syncCode = script.slice(script.indexOf('function showSyncDiff('), script.indexOf('/* 一条提示词那一行'));
+  const reqs = [], toasts = [];
+  const ctx = {
+    h: (tag, attrs, ...children) => ({ tag, attrs: attrs || {}, children: children.flat(Infinity).filter(x => x != null) }),
+    F: { name: '试' }, LINK: { v: 31, req: async (m, u) => { reqs.push([m, u]); return { json: async () => ({ autoOk: true, started: [{ key: '1/1-5.txt' }] }) }; } },
+    X: { sync: new Map(), syncOk: true },
+    rerender: () => {}, loadJobs: async () => {}, toast: m => toasts.push(m), dialog: fn => fn(() => {}), dlgShell: (...a) => a,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(syncCode, ctx, { filename: page });
+  const s = { 段: '1' }, e = { name: '1-5.txt', label: '镜头1-5' };
+
+  ctx.X.sync.set('1-5.txt', { 状态: '无冲突', 摘要: '对过「GEO」，都对得上', 改了: 0, 已读: false });
+  const okNode = ctx.syncLine(s, e, false, false);
+  assert.match(textOf(okNode), /已自动联动：对过「GEO」，都对得上/);
+  assert.deepEqual(buttonsOf(okNode).map(textOf), ['知道了']);
+  assert.equal(ctx.syncLine(s, e, true, false), null, '对过了又改了资产（又待核对）：不说「已自动联动」');
+
+  ctx.X.sync.set('1-5.txt', { 状态: '已同步', 摘要: '改了 1 处', 改了: 1, 改动: [{ 原文: '旧', 改成: '新' }], 已读: false });
+  const editNode = ctx.syncLine(s, e, false, false);
+  assert.deepEqual(buttonsOf(editNode).map(textOf), ['看改动', '知道了']);
+  await buttonsOf(editNode)[1].attrs.onclick();
+  assert.deepEqual(reqs.pop(), ['POST', '/api/asset-sync?p=' + encodeURIComponent('试') + '&ack=' + encodeURIComponent('1/1-5.txt')]);
+  assert.equal(ctx.syncLine(s, e, false, false), null, '「知道了」以后不再摆');
+
+  ctx.X.sync.set('1-5.txt', { 状态: '未完成', 错误: 'DeepSeek 没答上来：402', 已读: false });
+  const errNode = ctx.syncLine(s, e, true, false);
+  assert.match(textOf(errNode), /后台自动核对没做完：DeepSeek 没答上来：402/);
+  assert.deepEqual(buttonsOf(errNode).map(textOf), ['重试']);
+  await buttonsOf(errNode)[0].attrs.onclick();
+  assert.deepEqual(reqs.pop(), ['POST', '/api/asset-sync?p=' + encodeURIComponent('试') + '&s=1&n=' + encodeURIComponent('1-5.txt')]);
+  assert.match(toasts.pop(), /后台在对/);
+  assert.equal(ctx.syncLine(s, e, true, true), null, '在对的时候：任务那一行说着，这里不叠');
+
+  ctx.X.sync.set('1-5.txt', { 状态: '在核对', 已读: false });
+  assert.match(textOf(ctx.syncLine(s, e, true, false)), /停掉了，或者本机服务重开过/, '记着在核对、却没有任务在做');
+  ctx.X.syncOk = false;
+  assert.deepEqual(buttonsOf(ctx.syncLine(s, e, true, false)).map(textOf), [], '本机没配 DeepSeek：不给重试，照旧手点「照新资产改」');
 });
 
 /* 删除只看实际样片。任务书、估计的归属和以前带时间删走的片都不算。 */

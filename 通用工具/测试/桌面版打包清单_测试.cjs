@@ -29,3 +29,19 @@ test('用到的文件不在里面就报出来：require、script、样式', () =
     '通用工具/流水线/总览.html → 通用工具/公用/样式.css',
   ]);
 });
+
+test('风格库入包时必须带云端视频清单，样片仍从网盘读取', () => {
+  const page = '通用工具/流水线/风格.html';
+  const catalog = '通用工具/AI短片风格库/云端视频.json';
+  const files = {
+    [page]: '<script src="../公用/风格库.js"></script>',
+    '通用工具/公用/风格库.js': '',
+    '通用工具/AI短片风格库/样片_a.mp4': '',
+  };
+  assert.deepEqual(checkRefs(pickFiles(Object.keys(files)), f => files[f]), [{ from: page, to: catalog }]);
+  files[catalog] = '["样片_a.mp4"]';
+  const bundled = pickFiles(Object.keys(files));
+  assert.ok(bundled.includes(catalog));
+  assert.ok(!bundled.some(f => f.endsWith('.mp4')));
+  assert.deepEqual(checkRefs(bundled, f => files[f]), []);
+});

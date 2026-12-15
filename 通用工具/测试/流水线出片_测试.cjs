@@ -124,7 +124,12 @@ function fakeJimeng(o = {}) {
       if (op.state === 'running') finish(op);
       return ok({ state: 'succeeded', resources: [{ resourceId: op.rid, state: 'succeeded' }] });
     }
-    if (cmd === 'operation status') { const op = ops.get(a[2]); return op ? ok({ state: op.state }) : bad(1, 'operation not found'); }
+    if (cmd === 'operation status') {
+      const op = ops.get(a[2]);
+      if (!op) return bad(1, 'operation not found');
+      if (op.state === 'running' && !(op.polls-- > 0)) finish(op);
+      return ok({ state: op.state, resources: [{ resourceId: op.rid, state: op.state }] });
+    }
     if (cmd === 'resource download') {
       const b = Buffer.from('片子:' + a[2]);
       fs.writeFileSync(f('--output'), b);
@@ -158,8 +163,8 @@ function locks() {
     return result;
   };
 }
-const go = (pr, jm, { plan = pr.plan, dir = pr.dir, j = { id: 'j1' }, lock, now, WAIT_MAX, cmds, marks } = {}) =>
-  make({ JM: 'dreamina-canvas', run: jm.run, HOME: pr.HOME, canvas: jm.canvas, PAUSE: 0, TICK: 0, withFileLocks: lock, ...(now ? { now } : {}), ...(WAIT_MAX ? { WAIT_MAX } : {}), ...(cmds ? { cmds } : {}), ...(marks ? { marks } : {}) }).go(j, plan, dir);
+const go = (pr, jm, { plan = pr.plan, dir = pr.dir, j = { id: 'j1' }, lock, now, cmds, marks } = {}) =>
+  make({ JM: 'dreamina-canvas', run: jm.run, HOME: pr.HOME, canvas: jm.canvas, PAUSE: 0, TICK: 0, withFileLocks: lock, ...(now ? { now } : {}), ...(cmds ? { cmds } : {}), ...(marks ? { marks } : {}) }).go(j, plan, dir);
 const readJson = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const gen = (pr, refs, over = {}) => ({ mode: 'm2v', model: 'seedance_2.5_draft', prompt: PROMPT, references: refs.map(id => ({ kind: 'node', id, type: 'image' })), ratio: '16:9', resolution: '480p', durationSeconds: 10, outputCount: 1, ...over });
 
@@ -409,11 +414,100 @@ T('两条一起出、要传同一张图：同一张画布一次只一条认素�
   assert.equal(vids[0].generation.references[2].id, vids[1].generation.references[2].id);
 });
 
-T('等太久：说清即梦照样在出，过一会儿再点会直接下载', async () => {
-  const pr = project(), jm = fakeJimeng({ polls: 1000 });
-  let t = Date.parse('2026-11-21T12:00:00+08:00');
-  await assert.rejects(go(pr, jm, { now: () => (t += 1000), WAIT_MAX: 60e3 }), /等了 1 分钟还没出完：即梦那边照样在出（节点 node_[0-9a-z]{10}）/);
+T('等满 40 分钟改查原单，超过 40 分钟出好也自动下载，只提交一次', async () => {
+  const pr = project(), j = { id: 'j1' }, start = Date.now();
+  let t = start;
+  const jm = fakeJimeng({ polls: 3, hook: cmd => {
+    if (cmd === 'operation wait') t += 20 * 60e3;
+    if (cmd === 'operation status') {
+      assert.equal(t >= start + 40 * 60e3, true);
+      assert.equal(j.出片等起, start);
+      assert.equal(j.等即梦, true);
+      assert.match(j.步骤, /每 2 分钟查一次/);
+      t += 120e3;
+    }
+  } });
+  await go(pr, jm, { j, now: () => t });
   assert.equal(jm.named('node run').length, 1);
+  assert.equal(jm.named('operation wait').length, 2);
+  assert.deepEqual(jm.named('operation status').map(a => a[2]), Array(2).fill([...jm.ops.keys()][0]));
+  const log = fs.readFileSync(path.join(pr.dir, '出片记录.log'), 'utf8');
+  assert.match(log, /operation status .*查到 running/);
+  assert.match(log, /operation status .*查到 succeeded/);
+  assert.equal(jm.named('resource download').length, 1);
+  assert.equal(j.出片等起, undefined);
+  assert.equal(j.等即梦, false);
+});
+
+T('真正的等待超时从 stderr 回来，连续多次仍查同一单，日志不记成生成失败', async () => {
+  const pr = project();
+  const jm = fakeJimeng({ polls: 6, hook: (cmd, a, ctx) => {
+    if (cmd !== 'operation wait') return;
+    const r = ctx.def();
+    return r.code === 20 ? { code: 20, out: '', err: r.out } : r;
+  } });
+  await go(pr, jm);
+  const log = fs.readFileSync(path.join(pr.dir, '出片记录.log'), 'utf8');
+  assert.equal((log.match(/还没有结果/g) || []).length, 6);
+  assert.doesNotMatch(log, /没成/);
+  assert.equal(jm.named('node run').length, 1);
+  assert.equal(jm.named('resource download').length, 1);
+});
+
+T('服务重开已等 50 分钟，原单断网一次又恢复，直接低频查到下载，不从头等', async () => {
+  const pr = project(), j = { id: 'j1' }, start = Date.now();
+  const jm = fakeJimeng({ polls: 2, hook: cmd => {
+    if (cmd === 'operation wait') j.停 = true;
+    if (cmd === 'operation status' && jm.named(cmd).length === 1) return { code: 1, out: '', err: 'offline' };
+  } });
+  await assert.rejects(go(pr, jm, { j, now: () => start }), /停掉了/);
+  const at = jm.calls.length;
+  await go(pr, jm, { plan: null, now: () => start + 50 * 60e3 });
+  assert.deepEqual(jm.calls.slice(at).map(a => a.slice(0, 2).join(' ')),
+    ['operation status', 'operation status', 'operation status', 'resource get', 'resource download']);
+  assert.equal(jm.named('node run').length, 1);
+});
+
+T('低频检查时平台明确失败，或者一直查不到，停下说清，不下载也不重提', async () => {
+  for (const failed of [true, false]) {
+    const pr = project(), j = { id: 'j1' };
+    let t = Date.now();
+    const jm = fakeJimeng({ polls: 9, hook: cmd => {
+      if (cmd === 'operation wait') t += 40 * 60e3;
+      if (cmd === 'operation status') return failed
+        ? { code: 0, out: JSON.stringify({ ok: true, data: { state: 'running', resources: [{ state: 'failed', message: '原片未通过' }] } }) }
+        : { code: 20, out: '', err: JSON.stringify({ ok: false, error: { code: 40012, message: 'unknown' } }) };
+    } });
+    await assert.rejects(go(pr, jm, { j, now: () => t }), failed ? /即梦没出成：原片未通过/ : /一直查不到出片进度.*不要重复提交/);
+    assert.equal(jm.named('operation status').length, failed ? 1 : 5);
+    assert.equal(jm.named('node run').length, 1);
+    assert.equal(jm.named('resource download').length, 0);
+    assert.equal(j.出片等起, undefined);
+  }
+});
+
+T('服务重开时提交结果不明，原单查不到，绝不回到确认积分那一步', async () => {
+  const pr = project(), sid = crypto.randomUUID();
+  fs.writeFileSync(path.join(pr.dir, '出片进度.json'), JSON.stringify({ 计划: pr.plan, 提交: sid, 节点: { id: 'node_1234567890' } }));
+  const jm = fakeJimeng();
+  await assert.rejects(go(pr, jm, { plan: null }), /已保留原编号，没有重提/);
+  assert.deepEqual(jm.calls, [['operation', 'status', sid, '--project-id', CID]]);
+});
+
+T('沿用已提交的画布视频，长等、重开后只认原视频，不能误下同节点的新片', async () => {
+  const pr = project(), j = { id: 'j1' }, start = Date.now();
+  const jm = fakeJimeng({ polls: 8, hook: cmd => { if (cmd === 'node show' && j.等即梦) j.停 = true; } });
+  const ids = [jm.addImage('人物和道具_洪七公'), jm.addImage('人物和道具_砂锅'), jm.addImage('第1-1段_镜头1_首帧')];
+  const id = jm.addVideo(pr.plan.节点名, gen(pr, ids), '在出');
+  await assert.rejects(go(pr, jm, { j, now: () => start }), /停掉了：已经提交了/);
+  const node = jm.nodes.get(id);
+  assert.equal(readJson(path.join(pr.dir, '出片进度.json')).等资源, node.resources[0].resourceId);
+  node.resources = [{ type: 'video', status: 'success', resourceId: crypto.randomUUID() }];
+  const at = jm.calls.length;
+  await assert.rejects(go(pr, jm, { plan: null, now: () => start + 50 * 60e3 }), /找不到原来那条视频/);
+  assert.equal(jm.calls.length, at + 1);
+  assert.deepEqual(jm.calls.at(-1).slice(0, 2), ['node', 'show']);
+  assert.equal(jm.named('node run').length, 0);
 });
 
 T('生成记录：原来的条目照留、换行照原文件（CRLF 的还是 CRLF）；读不懂的不冲掉，片子照样算出好', async () => {

@@ -32,6 +32,9 @@ test('任务书只给地图和 sd25-pe 的路径，不贴原文；挂了哪样�
   assert.ok(plain.text.length < 600, '又把原文贴进来了：' + plain.text.length + ' 字');
   for (const s of ['所有 `<占位符>` 必须替换为具体内容', '旧木椅的弧形椅背', 'npx --yes skills@latest', '| 块 |']) assert.ok(!plain.text.includes(s), '不该贴：' + s);
   assert.ok(plain.rows.length && plain.rows.every(r => r.组.startsWith('每一条')));
+  const audio = plain.rows.find(r => r.块 === '环境音自检');
+  assert.ok(audio && audio.节.some(n => n.t === '声音、台词和文字'));
+  assert.match(audio.要点, /场所.*时段.*人数.*开场.*动作.*同步.*切镜.*远近.*强弱.*对白.*声音包括.*音效/);
   assert.match(plain.text, /没挂音色、白模、关键帧/);
   const all = M.bookRef(SKILL, { voice: true, bm: true, frame: true });
   for (const b of ['素材·音色', '素材·白模', '素材·关键帧']) assert.ok(all.text.includes(b), '挂了没点名：' + b);

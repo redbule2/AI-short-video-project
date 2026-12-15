@@ -207,6 +207,7 @@
     "frontend.exam.manualGradingTasks.enter": 1,
     "frontend.exam.trainingsPage.enter": 3,
     "frontend.exam.trainings.switchTraining": 1,
+    "frontend.exam.trainings.switchBasis": 1,
     "frontend.exam.trainings.refresh": 2,
     "frontend.exam.trainings.reactivate": 2,
     "frontend.exam.trainings.beforeEdit": 1,
@@ -798,6 +799,9 @@
       "frontend/src/features/training/trainingPage.test.ts"
     ],
     "frontend.exam.trainings.switchTraining": [
+      "frontend/src/features/training/trainingPage.test.ts"
+    ],
+    "frontend.exam.trainings.switchBasis": [
       "frontend/src/features/training/trainingPage.test.ts"
     ],
     "frontend.exam.trainings.refresh": [

@@ -195,6 +195,10 @@ export function useExamPaperEdit() {
         score: question.score,
         group: question.group ? { ...question.group } : null
       }));
+      // 旧服务可能没预置题目；只给从实战综合卷入口建的空草稿补上。
+      if (!readonly.value && questions.value.length === 0 && route.query.kind === "comprehensive") {
+        questions.value = [{ ...emptyQuestion("comprehensive"), score: 100 }];
+      }
       dirty.value = false;
       notFound.value = false;
     } catch (error) {

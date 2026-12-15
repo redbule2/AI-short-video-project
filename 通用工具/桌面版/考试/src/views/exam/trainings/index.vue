@@ -3,11 +3,14 @@
 import { nextTick, ref } from "vue";
 import TrainingEditorDialog from "@/features/training/components/TrainingEditorDialog.vue";
 import {
+  BASIS_TEXT,
   CELL_STATE_TEXT,
+  basisRule,
   cellHint,
   formatDeadline,
   isBelowPass
 } from "@/features/training/trainingRank";
+import type { TrainingScoreBasis } from "@/api/training";
 import { useTrainings } from "@/features/training/useTrainings";
 import "../exam-shared.css";
 import "./index.css";
@@ -34,8 +37,12 @@ const {
   visibleRows,
   filtering,
   removing,
-  rankingReady
+  rankingReady,
+  basis
 } = page;
+
+/** 分数按哪条算的两个按钮（按人工分在前，是默认） */
+const BASES: TrainingScoreBasis[] = ["manual", "ai"];
 
 const editor = ref<InstanceType<typeof TrainingEditorDialog> | null>(null);
 /** 点了「修改」、正在把这一期读新 */
@@ -219,6 +226,24 @@ async function jumpToMine() {
               </span>
             </div>
             <div class="trainings-actions">
+              <div
+                class="training-basis"
+                role="group"
+                aria-label="分数按哪条算"
+                title="一张卷人工、AI 都判过时，用哪一个分；只判过一种的，两边都算那一个分"
+              >
+                <button
+                  v-for="item in BASES"
+                  :key="item"
+                  type="button"
+                  :class="{ 'is-on': basis === item }"
+                  :aria-pressed="basis === item"
+                  :disabled="rankingLoading"
+                  @click="page.setBasis(item)"
+                >
+                  {{ BASIS_TEXT[item] }}
+                </button>
+              </div>
               <button
                 class="exam-link"
                 type="button"
@@ -467,9 +492,8 @@ async function jumpToMine() {
           </div>
 
           <p v-if="ranking.rows.length > 0" class="trainings-legend">
-            总分 = 各卷分数相加。老师判过用人工分，没判用系统 / AI
-            分；交了卷没判完先记已出的分、标「待判」；没考、缺考按 0
-            分；同分并列。红色的分数是没到及格分。
+            总分 = 各卷分数相加。{{ basisRule(basis) }}；只判过一种的卷，两边都算那一个分；交了卷没判完先记已出的分、标「待判」；没考、缺考按
+            0 分；同分并列。红色的分数是没到及格分。
             <template v-if="canManage">点分数可以看那份答卷。</template>
             <template v-else>答案公布以后，点分数可以看那份答卷。</template>
           </p>

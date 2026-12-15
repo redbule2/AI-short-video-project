@@ -17,6 +17,7 @@ import {
   type TrainingPaperDto,
   type TrainingRankingDto,
   type TrainingRowDto,
+  type TrainingScoreBasis,
   type TrainingSummaryDto,
   deleteTraining,
   getTrainingRanking,
@@ -83,6 +84,8 @@ export function useTrainings() {
   const ranking = shallowRef<TrainingRankingDto | null>(null);
   const rankingLoading = ref(false);
   const rankingError = ref(false);
+  /** 分数按哪条算：按人工分（默认）/ 按 AI 分；换了重读这一期的排名 */
+  const basis = ref<TrainingScoreBasis>("manual");
 
   /** 「按部门看」用的团队部门；读不到就不摆这个筛选，排名照看 */
   const team = ref<TeamOverview | null>(null);
@@ -169,22 +172,33 @@ export function useTrainings() {
   async function loadRanking(trainingId: string) {
     if (!trainingId) return;
     rankingLoading.value = true;
+    const wanted = basis.value;
+    /** 读回来之前又换了一期、或换了口径：这份不要了，也不替新的那一回收场 */
+    const stale = () =>
+      selectedId.value !== trainingId || basis.value !== wanted;
     let result: TrainingRankingDto | null;
     try {
-      result = await getTrainingRanking(trainingId);
+      result = await getTrainingRanking(trainingId, wanted);
     } catch (error) {
-      // 读回来之前又换了一期：这份不要了，也不替新的那一期收场
-      if (selectedId.value === trainingId) {
+      if (!stale()) {
         rankingError.value = true;
         rankingLoading.value = false;
         message(getExamErrorMessage(error), { type: "error" });
       }
       return;
     }
-    if (selectedId.value !== trainingId) return;
+    if (stale()) return;
     rankingError.value = false;
     rankingLoading.value = false;
     if (result) {
+      // 老后台不认口径，回的总是按人工分：按钮跟着表走，别一个说按 AI、表是按人工
+      const shown = result.basis ?? "manual";
+      if (shown !== wanted) {
+        basis.value = shown;
+        message("服务器还不认「按 AI 分」，这张表是按人工分算的。", {
+          type: "warning"
+        });
+      }
       ranking.value = result;
       return;
     }
@@ -229,6 +243,13 @@ export function useTrainings() {
     departmentId.value = "";
     ranking.value = null;
     void loadRanking(trainingId);
+  }
+
+  /** 换口径（按人工分 / 按 AI 分）：只重读这一期的排名 1 次；搜的字、部门照留，读回来以前旧表先留着 */
+  function setBasis(next: TrainingScoreBasis) {
+    if (basis.value === next) return;
+    basis.value = next;
+    if (selectedId.value) void loadRanking(selectedId.value);
   }
 
   /** 点「刷新」：连列表一起读新（别人刚建的一期、刚改的名字也看得到） */
@@ -329,8 +350,11 @@ export function useTrainings() {
     if (!ranking.value) return;
     const papers = ranking.value.papers;
     const rows = visibleRows.value;
-    const text = clipboardTable(papers, rows);
-    let ok = await writeRichClipboard(text, clipboardHtml(papers, rows));
+    const text = clipboardTable(papers, rows, basis.value);
+    let ok = await writeRichClipboard(
+      text,
+      clipboardHtml(papers, rows, basis.value)
+    );
     if (!ok) {
       try {
         ok = copyTextToClipboard(text);
@@ -380,6 +404,8 @@ export function useTrainings() {
     rankingLoading,
     rankingError,
     rankingReady,
+    basis,
+    setBasis,
     stats,
     myRow,
     myRemaining,

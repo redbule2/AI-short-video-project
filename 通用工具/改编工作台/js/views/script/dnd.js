@@ -1,5 +1,6 @@
 // script/dnd.js · 按住条号拖动换位置（同一场里、跨场都行），落点上方一道 .is-drop 线；Esc 取消；拖到边上自动滚。
 // 键盘换位置是 Alt+↑/↓（keys.js、paper.js），这里只管鼠标和触屏。
+// 拖着的时候分屏（V.screens）暂停：不吸、不翻，边上自动滚照旧；松手后它重排一次。
 
 
 export function attachDnd(V, scrollEl) {
@@ -91,6 +92,7 @@ export function attachDnd(V, scrollEl) {
     if (!drag.on) {
       if (Math.abs(e.clientX - drag.x0) + Math.abs(e.clientY - drag.y0) < 5) return;
       drag.on = true;
+      if (V.screens) V.screens.pause();
       V.paper.exitEdit({ silent: true });
       V.selbar.hide();
       drag.el.classList.add('is-dragging');
@@ -105,6 +107,7 @@ export function attachDnd(V, scrollEl) {
 
   function end() {
     clearMark();
+    if (drag && drag.on && V.screens) V.screens.resume();
     if (drag && drag.el) drag.el.classList.remove('is-dragging');
     document.body.style.cursor = '';
     document.removeEventListener('pointermove', onMove);

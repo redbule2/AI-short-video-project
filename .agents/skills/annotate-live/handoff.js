@@ -197,5 +197,5 @@ module.exports = function makeHandoff({ log = () => {} } = {}) {
   }
 
   log('看得见的 AI：Codex 桌面版' + (codexOn ? '有' : '没装') + '，DeepSeek Harness' + (dshOk ? '有' : '没装') + '，豆包工作' + (doubaoExe ? '有' : '没装') + '，Claude 桌面版' + (claudeExe ? '有' : '没装'));
-  return { claudeDesktop: !!claudeExe, openClaude, claudeStarted, codexDesktop: codexOn, dsHarness: dshOk, openDeepSeek, dsState, dsStop, doubaoWork: !!doubaoExe, openDoubao };
+  return { claudeDesktop: !!claudeExe, openClaude, claudeStarted, codexDesktop: codexOn, dsHarness: dshOk, dsKey, openDeepSeek, dsState, dsStop, doubaoWork: !!doubaoExe, openDoubao };
 };

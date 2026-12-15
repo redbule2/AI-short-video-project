@@ -11,7 +11,9 @@ import type {
 } from "@/api/training";
 import { UNASSIGNED } from "@/features/team/teamTree";
 import {
+  BASIS_TEXT,
   CELL_STATE_TEXT,
+  basisRule,
   canOpenSheet,
   cellHint,
   cellText,
@@ -256,6 +258,23 @@ describe("成绩表、卷名、时间", () => {
       "1\t小 艾\tamy\t80\t20（待判）\t100",
       "2\t名bob\tbob\t缺考\t未发\t0"
     ]);
+  });
+
+  it("给了口径：总分那一列写明按人工分还是按 AI 分（字和表格两份一样）", () => {
+    const papers = [paper("p1", { title: "第1课" })];
+    const rows = [row("amy", [cell("graded")], { rank: 1, total: 80 })];
+    expect(clipboardTable(papers, rows, "ai").split("\n")[0]).toBe(
+      "名次\t姓名\t账号\t第1课\t总分（按 AI 分）"
+    );
+    expect(clipboardHtml(papers, rows, "manual")).toContain(
+      "<th>总分（按人工分）</th>"
+    );
+  });
+
+  it("表下那句「算哪个分」照口径说，两种说法不一样", () => {
+    expect(basisRule("manual")).toContain("老师判过的用人工分");
+    expect(basisRule("ai")).toContain("系统 / AI 判过的用 AI 分");
+    expect(BASIS_TEXT).toEqual({ manual: "按人工分", ai: "按 AI 分" });
   });
 
   it("表格版：分数是数，名字、账号、状态都标成文字——手机号账号不变样、= 开头的名字不当公式、尖括号不当标签", () => {

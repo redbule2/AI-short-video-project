@@ -88,6 +88,23 @@ test('环境与节奏：格式图、地图和编辑器提示都提醒写背景�
   }
 });
 
+test('人物反应：逐条必读的地图、格式图和写稿页动作栏都提醒看听者和手上的动作', () => {
+  const map = require('../../.agents/skills/annotate-live/pe-map.js');
+  const rows = map.pickRows(map.parse(read('../.agents/skills/annotate-live/sd25-pe地图.md')), {});
+  const rule = rows.find(r => r.块 === '人物表演与反应自检');
+  assert.match(rule.要点, /只看听的人.*悬着.*切镜后.*有意停顿.*不硬加小动作/);
+  assert.match(read('流水线/视频提示词格式.html'), /交稿自检.*背景、节奏和人物反应.*只看听的人.*手上的动作/);
+  assert.match(read('公用/写稿分区.js'), /'动作':.*只看听的人.*手上的动作/);
+});
+
+test('美食镜头：地图、格式图和动作栏提醒检查接触后的变化', () => {
+  const map = require('../../.agents/skills/annotate-live/pe-map.js');
+  const rows = map.pickRows(map.parse(read('../.agents/skills/annotate-live/sd25-pe地图.md')), {});
+  assert.match(rows.find(r => r.块 === '美食镜头自检').要点, /受力.*挂汁.*咬下.*切镜后.*火候.*少油/);
+  assert.match(read('流水线/视频提示词格式.html'), /交稿自检.*拍美食，夹、蘸、咬后有何变化/);
+  assert.match(read('公用/写稿分区.js'), /'动作':.*拍美食，夹、蘸、咬后有何变化/);
+});
+
 test('提示词页：引了 格式预览.js，顶上那一条摆「格式预览」；打安装包时三样都带上', () => {
   const page = read('流水线/提示词.html');
   assert.ok(page.includes('<script src="格式预览.js"></script>'));

@@ -86,9 +86,8 @@
 'use strict';
 {
 const SL = window.StyleLib, DIR = SL.DIR;
-const VID = /\.(mp4|m4v|mov|webm)$/i;
 const KIND = { 样片: '', 对比: '对比片', 淘汰: '淘汰的', 剧情试片: '试片', 试片: '试片' };   // 文件名打头那一段
-const G = { lib: null, files: [], recs: [], txt: new Map(), urls: [], err: '' };
+const G = { lib: null, files: [], cloud: new Map(), recs: [], txt: new Map(), urls: [], err: '' };
 const baseOf = n => String(n || '').replace(/\.[^.]+$/, '');
 const shortTime = t => str(t).trim().slice(5, 16);   // 2026-11-14 16:08:55 → 11-14 16:08
 const msTime = ms => { const d = new Date(ms); return two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()); };
@@ -97,9 +96,12 @@ const ratioOf = s => { const m = /^\s*(\d+(?:\.\d+)?)\s*[:：]\s*(\d+(?:\.\d+)?)
 
 /* ---------- 读：卡片、文件夹里有什么、生成记录、每份稿子（都很小，一次读完；片子点了才读） ---------- */
 async function loadAll() {
-  const [r, ents] = await Promise.all([FS.read([...DIR, SL.FILE]), FS.list(DIR)]);
+  const [r, ents, cloud] = await Promise.all([FS.read([...DIR, SL.FILE]), FS.list(DIR), SL.cloudVideos(FS.read)]);
   G.lib = SL.parse(C.decodeText(r.buf).text);
   G.files = ents.filter(e => e.kind === 'file');
+  G.cloud = cloud;
+  const local = new Set(G.files.map(e => e.name));
+  for (const name of cloud.keys()) if (!local.has(name)) G.files.push({ name, cloudOnly: true });
   G.recs = [];
   if (G.files.some(e => e.name === '生成记录.json')) {
     try { G.recs = flatRecs(JSON.parse(unbom(C.decodeText((await FS.read([...DIR, '生成记录.json'])).buf).text))); } catch (e) { G.recs = []; }   // 读不了就不摆时间、备注
@@ -173,13 +175,13 @@ function whyOf(rs) {
 function build() {
   const has = new Set(G.files.map(e => e.name)), mt = new Map(G.files.map(e => [e.name, e.mtime || 0])), used = new Set();
   const groups = new Map(G.lib.list.map(c => [c.名, { c, vids: [], miss: [] }])), other = [];
-  const vids = G.files.filter(e => VID.test(e.name)), vidBases = new Set(vids.map(e => baseOf(e.name)));
+  const vids = G.files.filter(e => SL.VIDEO.test(e.name)), vidBases = new Set(vids.map(e => baseOf(e.name)));
   for (const e of vids) {
     const b = baseOf(e.name), info = nameInfo(b), rs = G.recs.filter(r => recMatch(r, e.name, b));
     for (const r of rs) used.add(r);
     const r = rs.find(x => x.成片 === e.name) || latest(rs);
     const own = has.has(b + '.txt') ? b + '.txt' : '', feed = own ? '' : rs.map(x => str(x.喂料)).find(n => has.has(n)) || '';   // 没有同名稿：用的是别的稿（老写法重出用的是 10 秒那份）
-    const v = { file: e.name, b, info, r, mtime: e.mtime || 0, txt: own || feed, feed,
+    const v = { file: e.name, b, info, r, mtime: e.mtime || 0, txt: own || feed, feed, local: !e.cloudOnly, cloud: G.cloud.get(e.name),
       key: ['_关键帧.jpg', '_关键帧.jpeg', '_关键帧.png', '_关键帧.webp'].map(x => b + x).find(x => has.has(x)) || '',
       palette: r && has.has(str(r.色卡)) ? str(r.色卡) : '',
       characters: r && Array.isArray(r.人物资产) ? r.人物资产.filter(a => a && typeof a === 'object').map(a => ({ name: str(a.名称).trim() || '人物', image: has.has(str(a.图片)) ? str(a.图片) : '', prompt: has.has(str(a.提示词)) ? str(a.提示词) : '' })).filter(a => a.image || a.prompt) : [] };
@@ -283,21 +285,27 @@ function vidTile(v, c) {
       v.key ? h('button', { class: 'fl-link', type: 'button', onclick: () => showImg(v.key) }, '看关键帧') : null,
       v.palette ? h('button', { class: 'fl-link', type: 'button', onclick: () => showImg(v.palette, '这条样片使用的色卡，仅供画面配色参考。') }, '看色卡') : null,
       v.characters.length ? h('button', { class: 'fl-link', type: 'button', onclick: () => showCharacters(v.characters) }, '看人物') : null,
-      h('button', { class: 'fl-link', type: 'button', title: v.file, onclick: () => reveal(v.file) }, '在文件夹里显示')));
+      v.cloud ? h('a', { class: 'fl-link', href: v.cloud, target: '_blank', rel: 'noopener noreferrer', download: v.file }, '下载视频') : null,
+      v.local ? h('button', { class: 'fl-link', type: 'button', title: v.file, onclick: () => reveal(v.file) }, '在文件夹里显示') : null));
 }
 function playBtn(v, media, r) {
   const mb = +r.成片字节 ? Math.round(+r.成片字节 / 1048576) + ' MB' : '', tx = h('span', null, '放这条');
   const b = h('button', { class: 'fg-play', type: 'button', title: '点了才从库里读进来' + (mb ? '（约 ' + mb + '）' : '') }, icon('play'), tx);
+  const failed = message => {
+    b.disabled = false; tx.textContent = '放这条'; media.replaceChildren(b);
+    toast('样片读不了：' + message, 'err');
+  };
   b.addEventListener('click', async () => {
     b.disabled = true; tx.textContent = '在读样片…';
     try {
-      const u = URL.createObjectURL(await FS.file([...DIR, v.file]));
-      G.urls.push(u);
+      const u = v.local ? URL.createObjectURL(await FS.file([...DIR, v.file])) : v.cloud;
+      if (v.local) G.urls.push(u);
       const vid = h('video', { src: u, controls: '', autoplay: '', playsinline: '', preload: 'auto' });
       vid.addEventListener('loadedmetadata', () => { if (vid.videoWidth && vid.videoHeight) media.style.aspectRatio = vid.videoWidth + ' / ' + vid.videoHeight; });
       vid.addEventListener('play', () => { for (const o of document.querySelectorAll('.fg-media video')) if (o !== vid && !o.paused) o.pause(); });   // 一次只响一条
+      if (!v.local) vid.addEventListener('error', () => failed('云上的视频暂时打不开'), { once: true });
       media.replaceChildren(vid);
-    } catch (e) { b.disabled = false; tx.textContent = '放这条'; toast('样片读不了：' + e.message, 'err'); }
+    } catch (e) { failed(e.message); }
   });
   return b;
 }

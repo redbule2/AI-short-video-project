@@ -4,7 +4,9 @@
 // 数据：大纲用 SyncDoc（createSyncDoc + mergePlan），AI 在检查钩子、重出某一集的时候编剧照样能改别的集，改的不丢（规格 11.1）。
 //       拆、并、移、删、改章节范围是纯函数（plan/model.js）；结构改动走撤销栈（core/undo.js），Ctrl+Z / Ctrl+Y。
 //       剧本状态来自 store.load(pid, 'scripts')；AI 任务状态来自 store 的 jobs（SSE 就地更新）。
-// 拆开的几块：plan/model.js（纯操作）、plan/card.js（一张卡）、plan/ruler.js（章节尺）、plan/side.js（右栏参数）。
+// 拆开的几块：plan/model.js（纯操作）、plan/card.js（一张卡）、plan/ruler.js（章节尺）、plan/side.js（右栏参数）、plan/screens.js（分屏）。
+// 中间一栏：标题行 .col__head、任务条和演示提示 .plan-top 不滚；只有卡片那一列 .plan-scroll > .plan-list 滚，
+//   有卡片时一屏最多三张，一下翻一屏（公用/分屏.js）。滚到某一集都走 scrollToEp → 分屏的 reveal。
 
 import { h, iconNode, isEditable, debounce, fmtWhen, setBusy } from '../core/dom.js';
 import { api } from '../core/api.js';
@@ -21,6 +23,7 @@ import * as M from './plan/model.js';
 import { createCard } from './plan/card.js';
 import { renderRuler } from './plan/ruler.js';
 import { renderSide } from './plan/side.js';
+import { createPlanScreens } from './plan/screens.js';
 
 const ACTIVE = ['running', 'queued', 'paused'];
 const FIRST_BATCH = 40;          // 第一次先画这么多张卡，剩下的下一帧补上
@@ -41,19 +44,22 @@ export async function mount(el, ctx) {
   const headBtns = h('span', { class: 'col__head__acts' });
   const head = h('div', { class: 'col__head col__head--wrap col__head--page' },
     h('h3', null, '分集大纲'), summary, h('span', { class: 'spacer' }), saveEl, headBtns);
-  // 任务条钉在标题行下面：往下翻也看得到 AI 在干什么
-  const jobHost = h('div', { class: 'jobbar-sticky' });
+  // 任务条、演示提示在标题行下面，不跟着滚：往下翻也看得到 AI 在干什么（都空着时这一块不占地方）
+  const jobHost = h('div', { class: 'plan-top__job' });
   const decidedHost = h('div');
   const demoHost = h('div');          // 演示模式出的分集：顶上一条（规格 18.4 第 8 条）
   const list = h('div', { class: 'plan-list', 'aria-live': 'off' });
-  const center = h('section', { class: 'col', 'aria-label': '分集卡片' }, head, list);
+  const topEl = h('div', { class: 'plan-top' }, h('div', { class: 'plan-top__in' }, jobHost, demoHost));
+  const scroller = h('div', { class: 'plan-scroll', tabindex: '-1' }, list);   // 只有它滚
+  const center = h('section', { class: 'col plan-center', 'aria-label': '分集卡片' }, head, topEl, scroller);
+  let scr = null;                     // 分屏（开页拉完数据以后才建）
   const sideBody = h('div', { class: 'col__scroll stack' });
   const sideTitle = h('b', { class: 'grow' }, '这一批怎么分');
   const sideClose = h('button', { class: 'btn ghost btn--icon sm', type: 'button', 'aria-label': '收起右栏', title: '收起', hidden: true, onClick: () => setSideOpen(false) }, iconNode('x'));
   const right = h('aside', { class: 'col col--right', 'aria-label': '分集参数' }, h('div', { class: 'col__head' }, sideTitle, sideClose), sideBody);
   const cols = h('div', { class: 'cols', style: '--left:168px;--right:340px' }, left, center, right);
   el.replaceChildren(cols);
-  list.replaceChildren(jobHost, ...skeletonCards(3));
+  list.replaceChildren(...skeletonCards(3));
 
   // ───────── 状态 ─────────
   let visible = [];
@@ -387,8 +393,8 @@ export async function mount(el, ctx) {
     const onDown = (ev) => { if (!pop.contains(ev.target) && !anchor.contains(ev.target)) closeRange(); };
     const onScroll = (ev) => { if (!pop.contains(ev.target)) closeRange(); };
     document.addEventListener('mousedown', onDown, true);
-    center.addEventListener('scroll', onScroll);
-    rangePop = { id, el: pop, close() { pop.remove(); document.removeEventListener('mousedown', onDown, true); center.removeEventListener('scroll', onScroll); } };
+    scroller.addEventListener('scroll', onScroll);
+    rangePop = { id, el: pop, close() { pop.remove(); document.removeEventListener('mousedown', onDown, true); scroller.removeEventListener('scroll', onScroll); } };
     check();
     a.focus(); a.select();
   }
@@ -482,7 +488,7 @@ export async function mount(el, ctx) {
     const r = job.result || {};
     if (job.type === 'planOne' && r.episodeId) {
       const n = V.indexOf(r.episodeId) + 1;
-      flashCard(r.episodeId);
+      scrollToEp(r.episodeId, true);
       toast('第 ' + (n || '?') + ' 集重出好了', r.before ? { action: { label: '撤销', fn: () => restoreOne(r.before) } } : {});
     } else if (job.type === 'links' && job.params && job.params.fix) {
       if (r.episodeId && r.newPickup) { fixes.set(r.episodeId, r.newPickup); renderLinks(); }
@@ -496,6 +502,8 @@ export async function mount(el, ctx) {
         { ms: 15000, action: { label: '撤销', fn: () => restorePrev('undo') } });
       setTimeout(() => { if (alive) sync.remote({}); }, 50);
     } else if (job.type === 'plan') {
+      // 接着往下分：新的卡画出来以后翻到新的第一张
+      if (job.params && job.params.mode === 'append' && (r.added || 0) > 0) revealFrom = Math.max(0, eps().length);
       // new 盖掉已有的集时也会留上一版、也可能有对不上的旧剧本（17.8 第 2 条）
       const um = job.params && job.params.mode === 'append' ? '' : M.unmatchedText(r.unmatched);
       toast(job.params && job.params.mode === 'append' ? '接着分好了，新加了 ' + (r.added || 0) + ' 集。'
@@ -704,20 +712,20 @@ export async function mount(el, ctx) {
         h('div', { class: 'empty__text' }, '分集要先知道每一章讲了什么。让 AI 把小说读一遍（先读前 30 章就行），再回来这里。'),
         h('div', { class: 'row' }, h('button', { class: 'btn zhu', type: 'button', onClick: () => openReadDialog(ctx) }, iconNode('spark'), '开始通读'),
           h('button', { class: 'btn', type: 'button', onClick: () => ctx.navigate('#/p/' + encodeURIComponent(pid) + '/bible') }, '去故事档案')));
-      reconcile(list, [jobHost, emptyEl]);
+      reconcile(list, [emptyEl]);
       return;
     }
     if (!all.length) {
-      if (pj) { skelEls = skelEls.length ? skelEls : skeletonCards(4); reconcile(list, [jobHost, ...skelEls]); return; }
+      if (pj) { skelEls = skelEls.length ? skelEls : skeletonCards(4); reconcile(list, skelEls); return; }
       emptyEl = h('div', { class: 'empty' },
         h('div', { class: 'empty__title' }, '还没分集'),
         h('div', { class: 'empty__text' }, '这一步把读过的章分成一集一集：每集讲一件事，开头接住上一集，结尾留个钩子。在右边选好范围，点「出分集方案」。'));
-      reconcile(list, [jobHost, emptyEl]);
+      reconcile(list, [emptyEl]);
       return;
     }
     // 有方案
     const limit = fullRendered ? all.length : Math.min(all.length, FIRST_BATCH);
-    const nodes = [jobHost, demoHost, decidedHost];
+    const nodes = [decidedHost];
     const keep = new Set();
     for (let i = 0; i < limit; i++) {
       const e = all[i];
@@ -736,7 +744,10 @@ export async function mount(el, ctx) {
     if (!fullRendered && limit < all.length) {
       setTimeout(() => { if (!alive) return; fullRendered = true; renderList(); renderRulerNow(); }, 30);
     } else fullRendered = true;
+    // 接着往下分完了：新的卡到了就翻到新的第一张
+    if (revealFrom != null && all.length > revealFrom && !pj) { const id = all[revealFrom].id; revealFrom = null; setTimeout(() => { if (alive) scrollToEp(id, true); }, 0); }
   }
+  let revealFrom = null;
 
   // 只动该动的节点：正在打字的卡不被挪走（挪走会丢光标）
   function reconcile(parent, nodes) {
@@ -868,7 +879,7 @@ export async function mount(el, ctx) {
     scrollRaf = requestAnimationFrame(() => {
       scrollRaf = 0;
       if (!ruler || !alive) return;
-      const top = center.getBoundingClientRect().top + 90;
+      const top = scroller.getBoundingClientRect().top + 24;
       let curId = null;
       for (const e of eps()) {
         const c = cards.get(e.id);
@@ -879,15 +890,14 @@ export async function mount(el, ctx) {
       if (curId && curId !== lastOn) { lastOn = curId; ruler.highlight(curId); }
     });
   }
-  center.addEventListener('scroll', onScroll, { passive: true });
+  scroller.addEventListener('scroll', onScroll, { passive: true });
 
+  // 翻到这一集所在的那一屏（分屏没开——还没建好——就滚到中间），再闪一下
   function scrollToEp(id, flash) {
     if (!fullRendered) { fullRendered = true; renderList(); }
     const c = cards.get(id);
     if (!c) return;
-    // 卡片用了 content-visibility：没画过的卡高度是估的，先跳过去，等它画出来再对一次位置（平滑滚动会停歪）
-    c.el.scrollIntoView({ block: 'center' });
-    requestAnimationFrame(() => requestAnimationFrame(() => { if (alive && c.el.isConnected) c.el.scrollIntoView({ block: 'center' }); }));
+    if (!(scr && scr.reveal(c.el, { smooth: true }))) c.el.scrollIntoView({ block: 'center' });
     if (flash) flashCard(id);
   }
   function flashCard(id) {
@@ -936,6 +946,7 @@ export async function mount(el, ctx) {
     await Promise.all([loadChapters(), sync.ready, loadScripts()]);
   } catch (err) {
     if (!alive) return { unmount() {} };
+    topEl.hidden = true;
     list.replaceChildren(h('div', { class: 'empty' },
       h('div', { class: 'empty__title' }, '分集大纲没拉出来'),
       h('div', { class: 'empty__text' }, (err && err.message ? err.message + ' ' : '') + '刷新一下再试。'),
@@ -949,6 +960,7 @@ export async function mount(el, ctx) {
   writing = M.writingMap(jobs);
 
   const jobbar = mountJobBar(jobHost, ctx, { types: ['plan', 'planOne', 'links'], onDone: onJobDone });
+  scr = createPlanScreens({ scroller, list, host: center, decidedHost });
   renderAll();
 
   // 订阅
@@ -961,8 +973,6 @@ export async function mount(el, ctx) {
   unsubs.push(store.sub('chapters', (v, info) => { if (info.stale) reloadChapters(); }));
   unsubs.push(store.sub('cards', (v, info) => { if (info.stale) reloadChapters(); }));
   const onResize = debounce(() => renderRulerNow(), 200);
-  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { jobHost.style.setProperty('--stick-top', (head.offsetHeight + 4) + 'px'); }) : null;
-  if (ro) ro.observe(head);
   window.addEventListener('resize', onResize);
 
   // Ctrl+Z / Ctrl+Y：结构改动的撤销重做（打字框里的 Ctrl+Z 是浏览器自己的）
@@ -983,9 +993,9 @@ export async function mount(el, ctx) {
       jobbar.unmount();
       unsubs.forEach((u) => u());
       window.removeEventListener('resize', onResize);
-      if (ro) ro.disconnect();
+      scr.destroy();
       document.removeEventListener('keydown', onKey);
-      center.removeEventListener('scroll', onScroll);
+      scroller.removeEventListener('scroll', onScroll);
       if (scrollRaf) cancelAnimationFrame(scrollRaf);
       await sync.dispose();
     },

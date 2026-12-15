@@ -23,7 +23,7 @@
     按批注改: '剧本', 与AI沟通剧本: '剧本', 影响清单: '剧本',
     提炼: '分场', 提炼按批注改: '分场',
     出图: '资产', 改图: '资产', 写字: '资产', 按批注改字: '资产', 核GEO: '资产',
-    写提示词: '提示词', 写完提示词: '提示词', 出片任务书: '提示词', 出片: '提示词', 批注提示词: '提示词', 按批注改提示词: '提示词', 照审片批注另存: '提示词', 照对话改提示词: '提示词', 另写一种: '提示词',
+    写提示词: '提示词', 写完提示词: '提示词', 出片任务书: '提示词', 出片: '提示词', 批注提示词: '提示词', 按批注改提示词: '提示词', 照审片批注另存: '提示词', 照对话改提示词: '提示词', 另写一种: '提示词', 自动照新资产改: '提示词',
   };
   const PAGE_NAME = { 总览: '首页', 设定: '全片设定', 剧本: '剧本', 分场: '提炼', 资产: '资产', 提示词: '提示词', 网盘: '网盘' };
   const PAN_KIND = { up: '上传', down: '拿下来', del: '删网盘上的', oldget: '拿回旧版', olddel: '删旧版' };
@@ -39,6 +39,7 @@
   /* 一件 AI 任务在哪一页看：{ page, s（第几段，全片的空着）, hash（全片设定的分页） } */
   function targetOf(j) {
     const s = segOf(j), 事 = str(j.事);
+    if (事 === '拟音色') return { page: '设定', s: '', hash: '人物' };
     if (事 === '补细') return { page: '设定', s: '', hash: Array.isArray(j.人物) && j.人物.length ? '人物' : '道具' };
     if (事 === '推荐风格') return s ? { page: '剧本', s, hash: '' } : { page: '设定', s: '', hash: '风格' };   // 一段另选的风格：那一段页面顶上的风格小牌子
     const page = PAGE_OF[事];
@@ -87,7 +88,19 @@
     return m >= 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') + ':' + ss : m + ':' + ss;
   }
   const agoText = ms => ms < 60e3 ? '刚刚' : Math.floor(ms / 60e3) + ' 分钟前';
-  const pure = { LIVE, PAGE_OF, segOf, targetOf, whereOf, sayOf, endOf, aiRow, panRow, rowsOf, durText, agoText };
+  // 从即梦接单开始算，排任务书、传素材不算。页面重新打开时只报当前这一轮。
+  function videoNotice(j, now) {
+    const start = Number(j.出片等起);
+    if (j.事 !== '出片' || j.状态 !== '在做' || !j.id || !(start > 0)) return null;
+    const minutes = Math.floor((now - start) / 60e3);
+    if (minutes < 10) return null;
+    const key = j.id + '/' + start + '/' + Math.floor(minutes / 10);
+    const title = str(j.标题).replace(/^出片 · /, '') || '出片';
+    const text = (j.项目 ? '《' + j.项目 + '》' : '') + title + ' 已等 ' + minutes + ' 分钟。'
+      + (minutes >= 40 ? '后台每 2 分钟查一次，' : '无需重提，') + '出好自动下载。';
+    return { key, text };
+  }
+  const pure = { LIVE, PAGE_OF, segOf, targetOf, whereOf, sayOf, endOf, aiRow, panRow, rowsOf, durText, agoText, videoNotice };
   if (typeof document === 'undefined' || typeof h !== 'function' || typeof LINK !== 'object') return Object.freeze(pure);
   if (window.BgTasks) return window.BgTasks;   // 引了两回：用头一回的
 
@@ -126,6 +139,8 @@
 .bg-l2 > b { flex: none; font: 600 12px var(--mono); }
 .bg-l2 > i { flex: none; font-style: normal; white-space: nowrap; }
 .bg-row.live .bg-say { color: var(--zhe); }
+.bg-l2.video-wait { flex-wrap: wrap; row-gap: 3px; }
+.bg-l2.video-wait .bg-say { flex-basis: 100%; order: 1; white-space: normal; line-height: 1.5; }
 .bg-row.you .bg-say { color: var(--zhu); }
 .bg-acts { grid-column: 2; grid-row: 1 / span 2; align-self: center; display: flex; align-items: center; gap: 12px; }
 .bg-acts .hai-mini { margin-left: 0; }
@@ -146,13 +161,30 @@
     const ids = new Set(S.ai.map(j => j.id)), mine = ready() && Array.isArray(AI.jobs) ? AI.jobs.filter(j => !ids.has(j.id)) : [];
     return rowsOf([...S.ai, ...mine], S.pan, cur(), Date.now());
   }
+  // 和换页、刷新前共用已提醒的记录。存不下时本页也只提示一次。
+  const NOTICE_KEY = 'antou:flow:video-notices';
+  let shown = new Set();
+  function remind() {
+    if (document.hidden) return;
+    const current = S.ai.map(j => videoNotice(j, S.at)).filter(Boolean);
+    const due = current.filter(n => !shown.has(n.key));
+    shown = new Set(current.map(n => n.key));
+    if (!due.length) return;
+    const kept = window.Base.lsGet(NOTICE_KEY, []);
+    const seen = new Set(Array.isArray(kept) ? kept : []);
+    const fresh = due.filter(n => !seen.has(n.key));
+    if (!fresh.length) return;
+    const text = fresh.length === 1 ? fresh[0].text : fresh.length + ' 条视频仍在等即梦，出好会自动下载，无需重提。';
+    toast(text, { ms: 8000, action: { label: '看进度', fn: open } });
+    window.Base.lsSet(NOTICE_KEY, [...seen, ...fresh.map(n => n.key)].slice(-400));
+  }
   async function poll() {
     if (S.busy) return;
     clearTimeout(S.timer);
     S.busy = true; S.tried = Date.now();
     try {
       if (ready() && !document.hidden) {
-        try { const r = await (await LINK.req('GET', '/api/job')).json(); S.ai = Array.isArray(r.jobs) ? r.jobs : []; S.at = Date.now(); }
+        try { const r = await (await LINK.req('GET', '/api/job')).json(); S.ai = Array.isArray(r.jobs) ? r.jobs : []; S.at = Date.now(); remind(); }
         catch (e) { /* 本机服务断了一下、正在重开：下回再问 */ }
         if (!S.panOff && LINK.v >= 7) {
           try { const r = await (await LINK.req('GET', '/api/wangpan/jobs')).json(); S.pan = Array.isArray(r.jobs) ? r.jobs : []; }
@@ -256,7 +288,7 @@
       onclick: e => { if (!e.target.closest('button')) jump(r); },
       onkeydown: e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); jump(r); } } },
       h('div', { class: 'bg-l1' }, mark, h('b', null, r.title)),
-      h('div', { class: 'bg-l2' }, h('span', null, (r.live && other ? '' : other ? r.p + ' · ' : '') + r.where), h('span', { class: 'bg-say', title: r.say }, r.say),
+      h('div', { class: 'bg-l2' + (r.live && r.job.出片等起 ? ' video-wait' : '') }, h('span', null, (r.live && other ? '' : other ? r.p + ' · ' : '') + r.where), h('span', { class: 'bg-say', title: r.say }, r.say),
         r.live ? (r.t0 ? h('b', { 'data-t0': String(r.t0) }) : null) : h('i', { 'data-t1': String(r.t1) })),
       acts.length ? h('div', { class: 'bg-acts' }, acts) : null);
   }

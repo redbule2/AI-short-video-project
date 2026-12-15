@@ -145,5 +145,5 @@ test('本机服务接上了：第 27 版，/api/pairs，开好就盯着', () => 
   const src = fs.readFileSync(path.join(SKILL, 'server.js'), 'utf8');
   assert.match(src, /const VERSION = (2[7-9]|[3-9][0-9]);/);
   assert.match(src, /url\.pathname === '\/api\/pairs'\) return await pairs\.handle/);
-  assert.match(src, /pairs\.watch\(\)/);
+  assert.match(src, /pairs\.watch\(\{ also: assetSync\.onRel \}\)/);   // 12-02：资产改了自动核对一起听这一个 fs.watch
 });

@@ -1,12 +1,13 @@
 // 接缝验收：真浏览器里的「人和 AI 同时动一份东西」（规格 11.1 / 11.2），能重复跑。
 // 用法（在软件目录下，就是 通用工具 的上一层）：
-//   node 通用工具/测试/改编工作台/tools/seam-browser/run.mjs [--suite=seam|parts|all] [--only=rewrite,plan-links]
+//   node 通用工具/测试/改编工作台/tools/seam-browser/run.mjs [--suite=seam|parts|screens|pipeline|all] [--only=rewrite,plan-links]
 //        [--port=<本机服务端口，默认 8880–8899 里空着的>] [--chrome=<调试端口，默认 9430–9449 里空着的>]
 //        [--shots=K3-shots（放系统临时目录 gzt-tests 下）] [--keep] [--verbose] [--real]
 //   --real：不带 WB_DEVSIM，用真任务（server/ai/stages）+ 演示引擎跑同样的戏（I1 联调加的）。
 //           服务带 MOCK_CALL_MS=150（每次调用先等一下，节奏像演示任务）和 MOCK_FAIL_MARK=出错（要求里写「出错」就失败）。
 //   suite=seam（默认）：并发的几出戏；suite=parts：三个共用零件（键盘、连点、估算挂掉、200 集、截图）；
-//   suite=pipeline：送进流水线（pipeline.mjs：改编页送 → 流水线的总览、剧本、写稿页 → 再送）；suite=all：三样都跑，pipeline 最后。
+//   suite=screens：分集剧本一屏三张（screens.mjs：1856×992、1366×768 两个窗口，页头不动、一下一屏、打字不跳）；
+//   suite=pipeline：送进流水线（pipeline.mjs：改编页送 → 流水线的总览、剧本、写稿页 → 再送）；suite=all：四样都跑，screens 在 pipeline 前面，pipeline 最后。
 // 它会：建临时目录 → 开桌面软件的本机服务（../app-service.mjs；WB_DEVSIM=1，不加速，节奏和界面上看到的一样；后台子进程照带这些环境变量）→
 //       灌演示数据（seed-demo，经本机服务，书在 <临时总文件夹>\项目\.改编）→ 起无界面 Chrome（不许下载）打开 /通用工具/改编工作台/index.html 的书架 →
 //       在页面里用 createSyncDoc + merge* 接真接口、把 bus 的 changed 接到 sync.remote → 逐出演 scenarios.mjs 里的戏 →
@@ -18,6 +19,7 @@ import { TMP_ROOT, sleep, createService, launchChrome, cdpConnect, pickPort, par
 import { SCENARIOS, installSeam } from './scenarios.mjs';
 import { PARTS } from './parts.mjs';
 import { PIPELINE } from './pipeline.mjs';
+import { SCREENS } from './screens.mjs';
 
 const opts = parseOpts();
 const ONLY = opts.only ? String(opts.only).split(',') : null;
@@ -143,7 +145,8 @@ try {
   const h = { real: REAL, page: (fn, arg) => page(fn, arg && typeof arg === 'object' ? { ...arg, real: REAL } : arg == null ? { real: REAL } : arg), sleep, startServer, stopServer, pid: seeded.pid, base: service.base, shot, key, click, hover, viewport, typeText, evalJS,
     service, cdp, clickAt, goto };   // pipeline 那一组用：总文件夹、接口、换页、出错记录
   // pipeline 放最后：它离开小说改编那一页（window.__seam 没了），自己灌一本书
-  const list = SUITE === 'parts' ? PARTS : SUITE === 'pipeline' ? PIPELINE : SUITE === 'all' ? [...SCENARIOS, ...PARTS, ...PIPELINE] : SCENARIOS;
+  // screens 也自己灌一本书、换页走（和 pipeline 一样），放在 pipeline 前面
+  const list = SUITE === 'parts' ? PARTS : SUITE === 'screens' ? SCREENS : SUITE === 'pipeline' ? PIPELINE : SUITE === 'all' ? [...SCENARIOS, ...PARTS, ...SCREENS, ...PIPELINE] : SCENARIOS;
   let ranScenario = false;
   for (const sc of list) {
     if (ONLY && !ONLY.includes(sc.name)) continue;

@@ -5,6 +5,9 @@
  *   tail  素材句后面多出来的半句（站位、在做什么）：分号、句号后面的，不是「只采用」「不采用」「只属于」「全程只有一台」这类、也没在说这张图的
  *   bare  素材块里没挂素材的行（没图的样子、场景空间、开场站位）
  *   av    【动作与声音】里没有视频、录音（这一组只放它们管什么）
+ *   scene 场景句里写了哪边是什么、从哪往哪看（2026-12-05 他定：场景只写一处，【主体与关系】最前面的方向、锚点、要用的场地）
+ *   same  同一个场景挂了几张图，素材里没有一句点明它们是同一个场景（2026-12-06 他定；
+ *         sd25-pe「多份素材共同定义同一实体时必须显式说明」，官方 2.0 指南「多素材同主体……应统一绑定」，主体含场景）
  * 关键帧、白模、录音那几句有自己的写法（sd25-pe「关键帧锚点」「白模参考与渲染」、公用/音色.js），不查。
  * 【主体与关系】写不写不查：官方是用得上才写（「只保留当前任务需要的段落」），素材分没分组都一样。
  *   归谁、有几个可以留在道具那一句里（官方多素材的例子：「便携记录仪对应@图片3，只属于巡检员，全程只有一台。」）。
@@ -28,6 +31,18 @@
   /* 分号、句号后面还算职责的半句：采用什么、不采用什么、归谁、一共几个（只这一句、不带别的），在说这张图，或者写明这一样照事件脚本 */
   const DUTY = /^(?:只|仅|不)采用|^不(?:参考|沿用|照搬)|^(?:只|仅|都)(?:属于|归|在[^，。；]*手[里中上])|^(?:全程|全片|这一条|这一镜)?(?:只有|共有?|一共)[^，。；]{1,12}$|^每[^，。；]{1,6}[一二两三四五六七八九十0-9]+[^，。；]{1,3}$|共同定义|(?:这张|这幅|该|此)图|图(?:里|上|中|内|片)|@(?:图片|视频|音频)\s*[0-9]+|照(?:事件脚本|文字)/;
   const COUNT = /副本|各不相同|不重复|来回重复|成片[里中]|一共|只有|同一[个位名群]/;   // 「共同定义」那一句后面说人数、说不是复制的
+  /* 场景句：【场景】组里挂图的句子，和不分组时讲场景、空间、布局的句子。只说这张图管什么、不要什么；
+     方位话（哪边是什么、从哪往哪看）不写在这里。场景名（「〔场景名〕朝东参考@图片N」里 @ 前面的）和「不采用……」那半句不看 */
+  const SCENE_ROW = /场景|空镜|空间|布局/;
+  const WHERE = /[东南西北](?:头|侧|边|面|端|段|翼)|[左右](?:侧|边|手边)|[左右正][前后]方|远处|近处|尽头|纵深|(?:往|朝|向)[^，。；、]{0,12}(?:看|拍)|从[^，。；、]{1,16}(?:看|拍)/;
+  const sceneBody = row => row.replace(/^[^@，。；]*?(?:参考|对应)(?=@图片)/, '').replace(/^@图片\s*[0-9]+用于.*?的(?=空间|布局)/, '');
+  const whereIn = row => sceneBody(row).split(/[，,；;。]/).map(p => p.trim()).some(p => p && !/^不/.test(p) && WHERE.test(p));
+  /* 同一个场景的几张图：场景名去掉说哪一面的话（「朝东」「朝西反打」「反方向」「（俯视）」）以后一样的算同一个场景。
+     名字不一样的程序认不出是不是同一处，不管（宁可漏、不错点） */
+  const VIEW = /(?:[（(][^（）()]*[）)]|朝[东南西北]+|[正反背侧][面向]|反打|反方向|另一[头侧面边]|全景|远景|近景|俯视|俯瞰|细节|局部)+$/;
+  const sceneName = row => { const m = /^([^@，。；]*?)(?:参考|对应)@图片/.exec(row) || /^@图片\s*[0-9]+用于(.+)的(?:空间|布局)/.exec(row.split(/[，,；;。]/)[0]); return m ? m[1].trim().replace(VIEW, '').replace(/的$/, '') : ''; };
+  const picsOf = row => (row.match(/@图片\s*[0-9]+/g) || []).map(s => s.replace(/\D/g, ''));
+  const SAME = /同一|共同定义/;
   const headOf = line => { const t = String(line).trim().replace(/\s+/g, ''); return /^【[^】]+】$/.test(t) ? t : ''; };
   const short = (t, n = 30) => (t.length > n ? t.slice(0, n) + '…' : t);
   const flat = t => String(t == null ? '' : t).replace(/\s+/g, '');
@@ -48,6 +63,8 @@
     tail: '素材句不接戏。人物的年龄、外貌、性格和嗓音合成一句，规模、站位、空间挪到【主体与关系】，动作挪到【事件脚本】',
     bare: '素材那几块里有没挂素材的行（样子、人数、站位、空间写进【主体与关系】，动作、声音写进【事件脚本】）',
     av: '【动作与声音】只放视频、录音管什么：这一条没挂视频、录音，这一组不写；里面讲动作怎么发生的挪到【事件脚本】，讲整体质感的并进【基础设定】',
+    scene: '场景只写一处：方向、锚点、场地在哪都写在【主体与关系】最前面；素材里的场景句只说这张图管什么、不要什么（「〔场景名〕参考@图片N，只采用空间、布局和光线，不采用图中人物。」），哪边是什么、从哪往哪看不写在这一句里',
+    same: '同一个场景挂了几张图的，这几句后面要再加一句点明它们是同一个场景（「@图片4、@图片5共同定义〔场景名〕，是同一个场景。」）',
   };
 
   /* 给一份稿，回哪几处不对：[{ code, sec 哪一块, line 整行, part 不对的那半句, msg 说给 AI 听的话 }] */
@@ -67,12 +84,27 @@
         if (people && !OWN_WAY.test(row) && oldPerson(sec, row, people)) add('person', sec, row, row);
         if (OWN_WAY.test(row) || AV.test(row) || NOTE.test(row)) continue;
         if (!REF.test(row)) { if (!SWAP.test(row)) add('bare', sec, row, row); continue; }
+        if ((sec === '【场景】' || (sec === '【参考素材职责】' && SCENE_ROW.test(row))) && whereIn(row)) add('scene', sec, row, row);
         const parts = row.split(/[；;。]/).map(p => p.trim()).filter(Boolean);
         /* 「……共同定义这一群人：」后面：成片里是几个人、不是复制出来的可以写（sd25-pe：声明共同定义同一实体，不生成多个副本，并明确成片中的实体数量）；站位、在做什么不行 */
         const same = /共同定义/.test(row), ok = p => DUTY.test(p) || (same && COUNT.test(p));
         const m = /共同定义[^：:]*[：:](.+)$/.exec(parts[0] || '');
         if (m && !ok(m[1])) add('tail', sec, row, m[1].trim());
         for (const p of parts.slice(1)) if (!ok(p)) add('tail', sec, row, p);
+      }
+      /* 同一个场景挂了几张图：一张一句以外，还要有一句点着这几张图说它们是同一个场景 */
+      const byName = new Map();
+      for (const row of body) {
+        if (OWN_WAY.test(row) || AV.test(row) || NOTE.test(row) || !REF.test(row)) continue;
+        if (sec !== '【场景】' && !(sec === '【参考素材职责】' && SCENE_ROW.test(row.split(/[，,]/)[0]))) continue;
+        const name = sceneName(row);
+        if (name) byName.set(name, [...(byName.get(name) || []), picsOf(row)]);
+      }
+      for (const [name, lists] of byName) {
+        const pics = [...new Set(lists.flat())];
+        if (lists.length < 2 || pics.length < 2) continue;
+        const said = body.some(r => SAME.test(r) && pics.filter(n => new RegExp('@图片\\s*' + n + '(?![0-9])').test(r)).length >= 2);
+        if (!said) add('same', sec, '', name);
       }
     };
     lines.forEach((line, i) => {

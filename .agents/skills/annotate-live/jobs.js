@@ -173,6 +173,20 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   const depthOf = j => j.深度 || j.实际深度 || '';   // 这个任务用的推理深度：选了的，或者做完读出来的
   const modelOf = j => j.模型 || j.实际模型 || '';   // 这个任务用的模型：选了的，或者做完读出来的
   const chLabel = j => { if (KINDS[j.事] && KINDS[j.事].local) return '流水线'; if (j.渠道 === SELF) return '你自己交的 AI'; const t = [modelName(modelOf(j)), depthName(depthOf(j))].filter(Boolean).join(' · '); return ((CHANNELS[j.渠道] || {}).名 || j.渠道) + (t ? '（' + t + '）' : ''); };   // 本机的活（排任务书、出片）不经 AI，叫「流水线」
+  /* DeepSeek 接口（deepseek.py）：没装 DeepSeek Harness 时的 DeepSeek 通道，和资产改了自动核对（后台静默，12-02）共用 */
+  async function askDeepSeekPy(job, book, files, images) {
+    const fwd = p => p.replace(/\\/g, '/');
+    const mine = job.渠道 === 'deepseek', m = (mine && job.模型) || 'deepseek-flash';
+    if (m === 'deepseek-v4-pro' && (images || []).length) throw fail('DeepSeek V4 Pro 看不了图，这件事要看图：模型换成 Flash 再点一次');
+    const r = await run(PY, ['-I', DS, '--model', m, '--effort', (mine && job.深度) || 'high', '-f', fwd(files.book), '--out', fwd(files.raw), ...(images || []).flatMap(p => ['--image', fwd(p)])], { env: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', MSYS_NO_PATHCONV: '1' }, job });
+    const j = resultJson(r.out);
+    if (j && mine) { if (j.model) job.实际模型 = String(j.model); if (j.effort) job.实际深度 = String(j.effort); }
+    if (!j || !j.ok) throw fail('DeepSeek 没答上来：' + ((j && j.error) || r.err.trim() || '没有结果').slice(0, 300));
+    if (j.truncated) throw fail('DeepSeek 的回答太长，被截断了。换 Claude 或 Codex 试试');
+    const text = await fsp.readFile(j.out || files.raw, 'utf8');
+    await fsp.unlink(j.out || files.raw).catch(() => {});
+    return text;
+  }
   const CHANNELS = {
     claude: HAND.claudeDesktop ? {
       名: 'Claude', 说明: '在 Claude 桌面版新开一个对话，任务填好，你按一下发送；看得见、能插话，做完它告诉项目', hand: 'claude',
@@ -239,19 +253,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
       模型: ['deepseek-flash', 'deepseek-v4-pro'], 默认模型: () => 'deepseek-flash', 模型说明: '默认＝Flash，能看图。V4 Pro 看不了图，贵三四倍',
       深度: ['none', 'low', 'high', 'max'], 默认深度: () => 'high', 深度说明: '默认＝高。越深越慢、花钱越多',
       ok: () => !!PY && fs.existsSync(DS),
-      async ask(job, book, files, images) {
-        const fwd = p => p.replace(/\\/g, '/');
-        const mine = job.渠道 === 'deepseek', m = (mine && job.模型) || 'deepseek-flash';
-        if (m === 'deepseek-v4-pro' && (images || []).length) throw fail('DeepSeek V4 Pro 看不了图，这件事要看图：模型换成 Flash 再点一次');
-        const r = await run(PY, ['-I', DS, '--model', m, '--effort', (mine && job.深度) || 'high', '-f', fwd(files.book), '--out', fwd(files.raw), ...(images || []).flatMap(p => ['--image', fwd(p)])], { env: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', MSYS_NO_PATHCONV: '1' }, job });
-        const j = resultJson(r.out);
-        if (j && mine) { if (j.model) job.实际模型 = String(j.model); if (j.effort) job.实际深度 = String(j.effort); }
-        if (!j || !j.ok) throw fail('DeepSeek 没答上来：' + ((j && j.error) || r.err.trim() || '没有结果').slice(0, 300));
-        if (j.truncated) throw fail('DeepSeek 的回答太长，被截断了。换 Claude 或 Codex 试试');
-        const text = await fsp.readFile(j.out || files.raw, 'utf8');
-        await fsp.unlink(j.out || files.raw).catch(() => {});
-        return text;
-      },
+      ask: askDeepSeekPy,
     },
     doubao: {   // 11-24 他定半自动：豆包工作不让外面的程序替人发话，这边复制好、把它叫到前面，人点「新工作任务」、按 Ctrl+V、回车（handoff.js）
       名: '豆包工作', 说明: '把豆包工作叫到前面、话复制好，你点「新工作任务」，按 Ctrl+V、回车；看得见、能插话，做完它告诉项目', hand: 'doubao',
@@ -280,6 +282,10 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
      没选过的用头一个这台电脑上开得起来的；Claude 他没要，不摆（以前交给 Claude、服务重开后接着等的照旧接） */
   const SHOWN = ['codex', 'deepseek', 'doubao', SELF, 'mock'];
   const shownOk = id => SHOWN.includes(id) && !!CHANNELS[id] && CHANNELS[id].ok();
+  /* 后台静默问 AI（12-02，资产改了自动核对，asset-sync.js）：不开窗口、不抢焦点，只走 DeepSeek 接口（Claude 他没要）；试验服务走假通道。
+     没配 DeepSeek（没 Python、没 deepseek.py、没 key）就不自动，页面照旧手点「照新资产改」 */
+  const silentOk = () => !!CHANNELS.mock || (!!PY && fs.existsSync(DS) && !!HAND.dsKey());
+  const silentAsk = (job, book, files, images) => CHANNELS.mock ? CHANNELS.mock.ask(job, book, files, images) : askDeepSeekPy(job, book, files, images);
 
   /* ---------- 读项目里的东西 ---------- */
   const AI_FILE = '流水线_AI扩写.json';
@@ -419,8 +425,9 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
       '', '## 这一段：第' + j.段 + '段｜' + (str(s.名).trim() || '（没起名）'), ...(str(s.表达).trim() ? ['这一段想写什么：' + str(s.表达).trim()] : []),
       '', '## 定稿的剧本', script, '', '## 现在的全片设定', settingText(flow), '', '## 别的段（只为了写全片梗概）', restScenes(flow, s), TAIL].join('\n');
   }
-  const Speech = require('./speech.js')({ Voice, Taici, check: require(path.join(TOOLS, '公用', '台词表达.js')).check, fail });
+  const Speech = require('./speech.js')({ Voice, Taici, check: require(path.join(TOOLS, '公用', '台词表达.js')).check, fail, readFlow, jsonIn, TAIL });
   const KINDS = {
+    拟音色: Speech.拟音色,
     补细: {
       title: j => '补细描写 · ' + [...(j.人物 || []), ...(j.道具 || [])].join('、'), key: j => 'all',
       async book(j) {
@@ -1241,8 +1248,8 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
     '1. 段名独占一行。这一条挂的素材五份以内用写法一「带参考素材的生成」：【生成目标】【参考素材职责】【未采用素材】（挂了没用上的才写）【基础设定】【主体与关系】（用得上才写，见第 4 条）【事件脚本】【保持一致】。',
     '2. 素材多于五份用写法二「多素材组织」：只是把【参考素材职责】换成【人物】【道具】【场景】【动作与声音】四组，别的和写法一一样：【生成目标】【人物】【道具】【场景】【动作与声音】【未采用素材】【基础设定】【主体与关系】（用得上才写，见第 4 条）【事件脚本】【保持一致】；首帧、尾帧那几句放在【场景】最前面。【动作与声音】只放视频、录音管什么，没挂视频、录音就不写这一组。',
     '3. 一份素材一句。人物按本项目的短句写，优先于 sd25-pe 的人物范例。两种写法都写成「爸爸对应@图片1，四十来岁，短发蓝衫，嘴硬心软，嗓音低沉微哑。」通常三四十字，用逗号连成一句。年纪、身份照剧本、不照图写，外貌选图里最好认的一两处，性格从人物设定或剧本言行里挑最鲜明的一点。没依据就省略，不看脸猜性格，不拿声音年龄当实际年龄。开口才写嗓音。人物句不用「用于／不用于」「只采用／不采用」，不列全身穿戴、灰底和分格。挂了没用上的素材在【未采用素材】逐个列编号，写「未参与本条」即可。',
-    '   群演写共同特征，不逐人编性格。同一人的年龄、性格、嗓音只写在主图那句。同一个人、同一群人挂了几张图的：一张一句说它补哪一样（一群人先对应群像那一张，单人图只补服装这类细节；一张图里画了同一个人的几个视角、几种姿势，写明是同一个人），再加一句「@图片1、@图片2共同定义〔称谓〕」，后面写明成片里是几个人（一群人就写人人长相不同、不是图里那几个人来回重复）。出场的不止一个人、一拨人，人物那几句最后加一句「〔甲〕和〔乙〕的外貌、服装、动作和站位不互相交换。」道具归谁、一共几个可以带在这一句里（「〔道具〕对应@图片3，只属于〔称谓〕，全程只有一台。」）。首帧写「@图片N作为首帧。」，下一句写「该首帧定义……」。规模、站位、场景空间、谁在做什么都不接在素材句后面，也不在素材那几块里另起一行。',
-    '4. 【主体与关系】用得上才写，写法一、写法二一样（sd25-pe：只保留当前任务需要的段落）：整条片子里要钉住的事才写在这里——几个人、各是谁（成群的写规模；没挂人物图的写长相衣着，其中说话的各写一行五项音色；有图的不重复年龄、性格和音色），开场谁在哪、朝着谁，道具几个、归谁，场景空间。按时段和场所定背景人物的规模、位置，和主角分开写。别处已经说清的小事不用再说一遍；重点（最怕错的那几样，比如人数、规模、人人长相不同）可以在这里再说一遍。没有要钉住的，这一块就不写。',
+    '   群演写共同特征，不逐人编性格。同一人的年龄、性格、嗓音只写在主图那句。同一个人、同一群人挂了几张图的：一张一句说它补哪一样（一群人先对应群像那一张，单人图只补服装这类细节；一张图里画了同一个人的几个视角、几种姿势，写明是同一个人），再加一句「@图片1、@图片2共同定义〔称谓〕」，后面写明成片里是几个人（一群人就写人人长相不同、不是图里那几个人来回重复）。出场的不止一个人、一拨人，人物那几句最后加一句「〔甲〕和〔乙〕的外貌、服装、动作和站位不互相交换。」道具归谁、一共几个可以带在这一句里（「〔道具〕对应@图片3，只属于〔称谓〕，全程只有一台。」）。场景一张图一句，只说这张图管什么、不要什么：写法一「@图片4用于〔场景名〕的空间、布局和光线，不采用图中人物。」写法二「〔场景名〕参考@图片4，只采用空间、布局和光线，不采用图中人物。」哪边是什么、东南西北、这张图从哪往哪看都不写在这一句里，只写在【主体与关系】最前面（第 4 条）。同一个场景挂了几张图的：一张一句，场景名后面带上是哪一面（「〔场景名〕朝东」「〔场景名〕朝西反打」），这几句后面再加一句点明它们是同一个场景：「@图片4、@图片5共同定义〔场景名〕，是同一个场景。」首帧写「@图片N作为首帧。」，下一句写「该首帧定义……」。规模、站位、场景空间、谁在做什么都不接在素材句后面，也不在素材那几块里另起一行。',
+    '4. 【主体与关系】用得上才写，写法一、写法二一样（sd25-pe：只保留当前任务需要的段落）：整条片子里要钉住的事才写在这里——场景（放在最前面：方向、锚点、这一条用到的场地；场景只写在这一处，素材句里不写），几个人、各是谁（成群的写规模；没挂人物图的写长相衣着，其中说话的各写一行五项音色；有图的不重复年龄、性格和音色），开场谁在哪、朝着谁，道具几个、归谁。按时段和场所定背景人物的规模、位置，和主角分开写。别处已经说清的小事不用再说一遍；重点（最怕错的那几样，比如人数、规模、人人长相不同）可以在这里再说一遍。没有要钉住的，这一块就不写。',
     '5. 【事件脚本】一镜一行「镜头1：……」，镜头号从 1 连着编、不补 0，不写镜头标题；人和道具用称谓，镜头里指人写名字，不写他、她（台词、旁白里的照原文）。台词 {}、音效 <>、音乐 ()、字幕【】写在发生处，原话不用引号包。分镜里构图点出能看见的背景，动作顺带写出相关动静，合并写法照样写。最后一行写「声音包括〔配乐或无背景音乐、环境声、音效〕。」；整条的影像风格、光色基调不写在这里，写进【基础设定】（第 10 条）；某一镜要交代怎么打光，写在那一镜里（分区写在灯光栏，按需写）。',
     '6. 【保持一致】写「保持……稳定。」，只写最怕错的两三样。',
     '7. 不写总时长、画幅分辨率（在生成参数里设），不写画面里没有的东西。要说清某一段在第几秒（比如白模只管的那几秒），写整秒「第2-4秒」。',
@@ -1335,13 +1342,15 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
     const got = Tai.kindOf(text) ? await Tai.secsGot(name, rel, text, nowText()) : Secs.make(Secs.parse(reply), text, nowText());   // 台词写法（11-30）：不让 AI 估，整条自己算
     if (!got.rec) return got;
     const mp = pj(name, '资产', '参考素材映射.json');
-    let map = null;
-    try { map = JSON.parse(unbom(await fsp.readFile(mp, 'utf8'))); } catch (e) { return got; }
-    const cur = map && map.prompts && map.prompts[rel.join('/')];
-    if (!cur) return got;
-    cur.秒数 = got.rec;
-    await writeFile(mp, JSON.stringify(map, null, 2) + '\n');
-    return got;
+    return withFileLocks([mp], async () => {   // 和 resha、页面写登记同一把锁（12-02：后台自动核对和人同时动登记，不盖掉别人刚写的）
+      let map = null;
+      try { map = JSON.parse(unbom(await fsp.readFile(mp, 'utf8'))); } catch (e) { return got; }
+      const cur = map && map.prompts && map.prompts[rel.join('/')];
+      if (!cur) return got;
+      cur.秒数 = got.rec;
+      await writeFile(mp, JSON.stringify(map, null, 2) + '\n');
+      return got;
+    });
   }
   const secsSay = g => !g ? '' : g.whole ? Tai.say(g) : !g.rec ? '；AI 没估每镜秒数，出片时自己填时长' : '；每镜秒数估好了，共 ' + Secs.total(g.rec) + ' 秒' + (g.missing.length ? '（镜头' + g.missing.join('、') + ' 没估）' : '');
   /* 这一场能挂的图：出场的人物、道具各自引用的图，这一段当人物、道具用的图，和这一场的场景图。一样一项 { 行：任务书里那一行, f：文件 }。
@@ -1378,7 +1387,8 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
      按条裁（11-27 他定）：这一条拍不到的场地不点名。起因：李云龙 3-4 镜头11（镜头在敌群里、背对我军阵地）把「沙袋墙、重机枪架在墙后」整句抄进了提示词 */
   const SCENE_TRIM = '这一条各镜拍不到的场地不点名，也不写它「在镜头身后」「不入画」；镜头朝哪拍，拿这一镜看得到的东西说（写镜头正对什么），不写镜头「背对××」。';
   const SCENE_SEEN = '场景话只写这一条各镜拍得到的地方和东西；拍不到的不点名，也不写它「不入画」。';
-  const SCENE_USE = '写进【主体与关系】的开头：方向一句（「场景图」换成它的 @图片N；这一条没挂场景图的，照描述里的方向直接说哪边是什么）、锚点一句、这一条用到的场地逐个点名说在哪；人和会动的道具另起，写在后面。' + SCENE_TRIM + '各镜照这套方向写机位、朝哪拍；画面里谁在左、谁在右，每一镜照机位重算。';
+  /* 12-05 他定：场景只写一处——【主体与关系】最前面三行；素材里的场景句只说那张图管什么、不要什么（方位话程序查：公用/素材职责.js 的 scene） */
+  const SCENE_USE = '写进【主体与关系】的开头，只写这一处，照「方向：」「锚点：」「要用的场地：」三行：方向一句（「场景图」换成它的 @图片N；这一条没挂场景图的，照描述里的方向直接说哪边是什么）、锚点一句、这一条用到的场地逐个点名说在哪；人和会动的道具另起，写在后面。素材里的场景句只说那张图管什么、不要什么，方向、锚点、场地不在那里再写一遍。' + SCENE_TRIM + '各镜照这套方向写机位、朝哪拍；画面里谁在左、谁在右，每一镜照机位重算。';
   async function geoPart(j, sceneImgs, s) {
     const all = sceneStems(s), off = all.length > 0 && all.every(st => core('noGeo')(s, st));   // 人定的不写场景描述（不要GEO，11-17）：这一段的场景都标了
     if (off) return { make: false, images: [], text: '', ref: '', rule: '这一段的场景不用场景描述（人定的）：场景照全片的场景描写、剧本写，挂了场景图的照图，不要编图上才有的细节。' + SCENE_SEEN };
@@ -1621,56 +1631,67 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
           framePart(frames, '关键帧那几句的编号和先后、每一镜开头的秒数和参考哪张，批注没说到的不动。', vpText, s, shotsOf(s, j.名)), await lookPart(j.项目, null, s, '改', '全片的光影总基调（批注说到画面味道时照它改）'), '', '## 能挂的图（这一场的）', imgs.map(x => x.行).join('\n') || '（没有）', '', '## 批注', note,
           (await exists(sp)) ? '\n## 这一段的剧本（对照用）\n' + await docText(sp) : '', castText(flow, s), '', PE_FORMAT, Speech.part(j, flow, Tai.kindOf(vpText), '改稿'), '', PE_DRAMA, Styles.sceneCheck('改稿'), ...Tai.partFor(vpText), TAIL].join('\n');
       },
-      async apply(j, text, opt = {}) {   // opt.must：一定要改出新东西（照审片批注另存，review-fork.js）：没改就说这一句，不另存
+      async apply(j, text, opt = {}) {   // opt.must：一定要改出新东西（review-fork.js）；opt.baseRaw、note、noFork：资产改了自动核对（asset-sync.js）
         const alt = Styles.takeBlocks(text, ['另一种']);   // 另一种写法跟着改的几镜（shot-styles.js）：先掐出来，别混进 JSON、素材登记
         text = alt.rest;
         const z = text.indexOf('【素材登记】'), q = text.indexOf('【秒数】'), reg = z >= 0 ? text.slice(z, q > z ? q : undefined) : '';   // 新挂的图（11-18）登记在 JSON 后面的【素材登记】
-        const ops = opsOf(z >= 0 ? text.slice(0, z) : text), rel = ['提示词', segDir(j.段), j.名];
+        const ops = opsOf(z >= 0 ? text.slice(0, z) : text), rel = ['提示词', segDir(j.段), j.名], vpAbs = vpPath(j);
+        const MOVED = '核对的时候稿子又改过了：这回没动它，照你改的为准';   // 自动核对交出去的是 opt.baseRaw 那一版，落盘前在锁里比一遍（12-02）
+        const notep = j.rel ? pj(j.项目, ...j.rel) : '', noteOf = async () => opt.note != null ? opt.note : notep && (await exists(notep)) ? unbom(await fsp.readFile(notep, 'utf8')) : '';   // 自动核对不写批注文件，批注直接给
         if (!ops.length && opt.must) throw fail(opt.must);
         if (!ops.length) {   // 照新资产改（11-17，公用/资产改过.js）：AI 对过说都对得上。稿子一字不动，只把时间更新（不再标「资产改了」），批注照旧收走
-          const note = pj(j.项目, ...j.rel), md = (await exists(note)) ? unbom(await fsp.readFile(note, 'utf8')) : '';
-          if (!AssetEdit || !AssetEdit.onlyAuto(md)) throw fail('AI 说没有要改的地方');
-          await writeFile(vpPath(j), await fsp.readFile(vpPath(j)));
+          if (!AssetEdit || !AssetEdit.onlyAuto(await noteOf())) throw fail('AI 说没有要改的地方');
+          await withFileLocks([vpAbs], async () => {   // 和写稿页存稿同一把锁
+            const buf = await fsp.readFile(vpAbs);
+            if (opt.baseRaw != null && buf.toString('utf8') !== opt.baseRaw) throw fail(MOVED);
+            await writeFile(vpAbs, buf);
+          });
           if (j.rel) await dropNote(j.项目, j.rel, false);   // 自动写的批注，用过就删
           const secs = await putSecs(j.项目, rel, text);   // 回的【秒数】照样记（11-17 晚他要）：不记的话，稿子估完以后改过的，出片弹窗一直说「估完以后改过」
-          return { 结果: '对过改了的资产：这一条没有要改的，提示词一字没动，不再标待核对' + secsSay(secs), 产出: [rel.join('/')] };
+          return { 结果: '对过改了的资产：这一条没有要改的，提示词一字没动，不再标待核对' + secsSay(secs), 产出: [rel.join('/')], 改了: 0 };
         }
-        const raw = await fsp.readFile(vpPath(j), 'utf8'), bom = raw.charCodeAt(0) === 0xFEFF, eol = /\r\n/.test(raw) ? '\r\n' : '\n';
-        const lines = (bom ? raw.slice(1) : raw).split(/\r\n|\n|\r/), miss = [];
-        for (const o of ops) {
-          const want = o.原文.trim(), nth = Math.max(1, Number(o.第几处) || 1), put = o.改成.split(/\r?\n/).map(l => l.trim()).filter((l, i, arr) => l || arr.length === 1);
-          let hit = -1, seen = 0;
-          for (let i = 0; i < lines.length; i++) if (lines[i] !== null && lines[i].trim() === want && ++seen === nth) { hit = i; break; }
-          if (hit < 0) {   // 没有一模一样的整行：AI 可能只抄了一行里的半句。全文只有一处含着它，就换那半句
-            const idx = lines.map((l, i) => l !== null && l.includes(want) ? i : -1).filter(i => i >= 0);
-            if (idx.length === 1 && lines[idx[0]].split(want).length === 2) { lines[idx[0]] = lines[idx[0]].replace(want, () => o.改成.replace(/\r?\n/g, '')); continue; }   // 用函数换：AI 的话里有 $& 这类记号也照原样放
-            miss.push(want.slice(0, 20)); continue;
+        const change = async () => {   // 自动核对的整段在稿子的锁里做（人那头存稿同一把锁）；别的照旧不锁：出过片的要另存，filmed.fork 自己取这把锁
+          const raw = await fsp.readFile(vpAbs, 'utf8'), bom = raw.charCodeAt(0) === 0xFEFF, eol = /\r\n/.test(raw) ? '\r\n' : '\n';
+          if (opt.baseRaw != null && raw !== opt.baseRaw) throw fail(MOVED);
+          const lines = (bom ? raw.slice(1) : raw).split(/\r\n|\n|\r/), miss = [];
+          for (const o of ops) {
+            const want = o.原文.trim(), nth = Math.max(1, Number(o.第几处) || 1), put = o.改成.split(/\r?\n/).map(l => l.trim()).filter((l, i, arr) => l || arr.length === 1);
+            let hit = -1, seen = 0;
+            for (let i = 0; i < lines.length; i++) if (lines[i] !== null && lines[i].trim() === want && ++seen === nth) { hit = i; break; }
+            if (hit < 0) {   // 没有一模一样的整行：AI 可能只抄了一行里的半句。全文只有一处含着它，就换那半句
+              const idx = lines.map((l, i) => l !== null && l.includes(want) ? i : -1).filter(i => i >= 0);
+              if (idx.length === 1 && lines[idx[0]].split(want).length === 2) { lines[idx[0]] = lines[idx[0]].replace(want, () => o.改成.replace(/\r?\n/g, '')); continue; }   // 用函数换：AI 的话里有 $& 这类记号也照原样放
+              miss.push(want.slice(0, 20)); continue;
+            }
+            lines.splice(hit, 1, ...(put.length === 1 && !put[0] ? [null] : put));   // 删掉的先占着位，下面一起拿掉：不影响后面几处数第几处
           }
-          lines.splice(hit, 1, ...(put.length === 1 && !put[0] ? [null] : put));   // 删掉的先占着位，下面一起拿掉：不影响后面几处数第几处
-        }
-        if (miss.length) throw fail('有 ' + miss.length + ' 处在稿子里没找到原话（「' + miss[0] + '…」），这回没改。稿子可能刚改过，再交一次');
-        const out = (bom ? BOMCH : '') + lines.filter(l => l !== null).join(eol), add = await newRefs(j, raw, out, reg);   // 新挂的图登记不全就不改（11-18）
-        const notep = j.rel ? pj(j.项目, ...j.rel) : '';
-        dutyOk(j, out, raw, notep && await exists(notep) ? unbom(await fsp.readFile(notep, 'utf8')) : '');   // 这一回新补进素材句的戏不收（11-26）：打回去放进该在的那一块
-        Styles.lenOk(out, raw);   // 这一回新写的机位、构图超字数的打回去（12-05），原来就有的不算
-        if (Tai.kindOf(raw)) Tai.mustOk(out, raw);   // 台词写法（11-30）：改坏了格式的打回去，原来就有的毛病不算
-        Speech.mustOk(j, out, raw);
-        if (j.另一种 && alt.got.另一种) Speech.mustOk(j, '【事件脚本】\n' + alt.got.另一种, raw, { skipVoice: true });
-        const f = await filmedOf(j), was = f && f.出过片 ? j.名 : '';   // 出过片的（11-22 他定）：原稿不动，先另存成下一版，改的是新的这一版
-        if ((was || opt.must) && sameText(out, raw)) throw fail(opt.must || '改出来和原稿一字不差：出过片的要改出新的一版，原样照抄不算（11-23 他定），这回没另存');
-        if (was) {
-          if (f.不能另存) throw fail(f.在出 ? '这一版正在出片：出完再交给 AI 改' : '这一版出过片，原稿不能改，也另存不了：' + f.不能另存);
-          try { j.名 = (await filmed.fork(j.项目, j.段, j.名, { text: out })).名; } catch (e) { throw fail('这一版出过片，要另存成新的一版，没存成：' + e.message); }   // 带着改好的字另存（filmed.js 再比一遍，和原稿一样的不另存）
-          rel[2] = j.名;
-        }
-        await writeFile(vpPath(j), out);
+          if (miss.length) throw fail('有 ' + miss.length + ' 处在稿子里没找到原话（「' + miss[0] + '…」），这回没改。稿子可能刚改过，再交一次');
+          const out = (bom ? BOMCH : '') + lines.filter(l => l !== null).join(eol), add = await newRefs(j, raw, out, reg);   // 新挂的图登记不全就不改（11-18）
+          dutyOk(j, out, raw, await noteOf());   // 只查本次修改，保留原有写法和人指定的原句
+          Styles.lenOk(out, raw);   // 这一回新写的机位、构图超字数的打回去（12-05），原来就有的不算
+          if (Tai.kindOf(raw)) Tai.mustOk(out, raw);   // 台词写法（11-30）：改坏了格式的打回去，原来就有的毛病不算
+          Speech.mustOk(j, out, raw);
+          if (j.另一种 && alt.got.另一种) Speech.mustOk(j, '【事件脚本】\n' + alt.got.另一种, raw, { skipVoice: true });
+          const f = await filmedOf(j), was = f && f.出过片 ? j.名 : '';   // 出过片的（11-22 他定）：原稿不动，先另存成下一版，改的是新的这一版
+          if (was && opt.noFork) throw fail('这一版出过片了：自动核对不另存，要改到提示词页点「照审片批注交给 AI 改」');
+          if ((was || opt.must) && sameText(out, raw)) throw fail(opt.must || '改出来和原稿一字不差：出过片的要改出新的一版，原样照抄不算（11-23 他定），这回没另存');
+          if (was) {
+            if (f.不能另存) throw fail(f.在出 ? '这一版正在出片：出完再交给 AI 改' : '这一版出过片，原稿不能改，也另存不了：' + f.不能另存);
+            try { j.名 = (await filmed.fork(j.项目, j.段, j.名, { text: out })).名; } catch (e) { throw fail('这一版出过片，要另存成新的一版，没存成：' + e.message); }   // 带着改好的字另存（filmed.js 再比一遍，和原稿一样的不另存）
+            rel[2] = j.名;
+          }   // 没出片的就地改，不留历史记录（12-08）
+          await writeFile(vpPath(j), out);
+          return { raw, out, add, was };
+        };
+        const { raw, out, add, was } = opt.baseRaw != null ? await withFileLocks([vpAbs], change) : await change();
         const side = await sideOf(j).catch(() => ({}));   // 写稿资料里的分镜稿跟着换（11-30）：不换的话一打开写稿页就得先对齐、多存一回
         if (side.写法 !== '自由' && typeof side.分镜稿 === 'string' && side.分镜稿 !== unbom(out)) await Styles.putSide(j, { 分镜稿: unbom(out) }).catch(e => log('分镜稿没跟着换：' + e.message));
         if (j.rel) await dropNote(j.项目, j.rel, was);   // 照审片批注另存的：这一版提示词上没写批注就没有（审片批注留在样片旁边）
         await resha(j.项目, rel, undefined, add.length ? add : undefined);
         const secs = await putSecs(j.项目, rel, text), altSay = await Styles.fixApply(j, alt.got.另一种, out);
         const grew = plainText(out).length - plainText(raw).length, grewSay = grew > 0 ? '（比原来多 ' + grew + ' 字）' : grew < 0 ? '（比原来少 ' + -grew + ' 字）' : '';   // 越改越长要看得见（11-26）
-        return { 结果: (was ? '「' + was + '」出过片，原稿没动；改好的另存成「' + j.名 + '」，' : '提示词按批注改好了，') + '改了 ' + ops.length + ' 处' + grewSay + (add.length ? '，新挂了 ' + add.map(r => r.ref + '（' + (r.name || stemOf(r.path)) + '）').join('、') : '') + secsSay(secs) + altSay, 产出: [rel.join('/')] };
+        return { 结果: (was ? '「' + was + '」出过片，原稿没动；改好的另存成「' + j.名 + '」，' : '提示词按批注改好了，') + '改了 ' + ops.length + ' 处' + grewSay + (add.length ? '，新挂了 ' + add.map(r => r.ref + '（' + (r.name || stemOf(r.path)) + '）').join('、') : '') + secsSay(secs) + altSay, 产出: [rel.join('/')],
+          改了: sameText(out, raw) ? 0 : ops.length, 改动: ops.map(o => ({ 原文: o.原文.trim(), 改成: o.改成.trim() })) };   // 自动核对记下改了哪几处（asset-sync.js）
       },
     },
   });
@@ -1704,6 +1725,8 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   /* 11-16 加的「对剧本」（审片、定稿后项目自己调 Codex 拿片子对剧本、写剧本批注）11-22 删了：他定以后都先写提示词，不再对剧本 */
   /* ---------- 与AI沟通剧本（11-17 他定）：剧本页「与AI继续沟通」，先和人商量，他说「定稿」才写回来。都在 script-talk.js ---------- */
   Object.assign(KINDS, require('./script-talk.js')({ fsp, pj, str, fail, exists, unbom, nameOk, docText, writeDoc, archive, body, today, mmdd }).KINDS);
+  /* 资产改了自动核对（12-02）：本机服务盯着资产，后台静默问 DeepSeek（silentAsk）。都在 asset-sync.js；落盘借「按批注改提示词」（PF.wrap 以前登记） */
+  Object.assign(KINDS, require('./asset-sync.js').kinds({ fsp, pj, str, fail, exists, nameOk, RE_VP, vpPath, filmed, withFileLocks, today, nowText, edit: KINDS.按批注改提示词, ask: silentAsk, log }).KINDS);
   PF.wrap(KINDS);   // 写初步剧本的段（11-21 起）：各样事的任务书开头说一句「剧本」指的是初步剧本、成片可以二次创作
 
   /* ---------- 任务：排队、一个一个做 ---------- */
@@ -1717,7 +1740,8 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
   const fileOf = j => KINDS[j.事].file ? j.项目 + '｜' + KINDS[j.事].file(j) : '';
   /* 旧：服务重开前了结的，照存下的那份给（job-store.js） */
   const pub = j => j.旧 || ({ id: j.id, 事: j.事, 渠道: j.渠道, 渠道名: chLabel(j), 深度: depthOf(j), 模型: modelOf(j), 项目: j.项目, 段: j.段 || '', 标题: j.标题, 状态: j.状态, 步骤: j.步骤, 建: j.建, 开始: j.开始, 结束: j.结束, 错误: j.错误, 结果: j.结果, 产出: j.产出, 缺积分: j.缺积分,   // 缺积分：出片报完价、这个号的积分不够（jm-video.js 记的，页面照它问换不换号）
-    记录: j.dir ? path.relative(ROOT, j.dir).split(path.sep).join('/') : '', 人物: j.人物, 道具: j.道具, 批注: j.批注, 类别: j.类别, 名: j.名, 状态名: j.状态名, 视频: j.视频, 文件名: j.文件名, 只名: j.只名, 只: (j.只 || []).map(x => x.类别 + '/' + (x.图 ? stemOf(x.图) : x.状态名 ? x.名称 + '_' + x.状态名 : x.名称)), 只提示词: (j.只 || []).map(x => x.提示词 || ''), 本机: !!KINDS[j.事].local,
+    出片等起: j.出片等起,   // 只在等即梦时有，后台任务照它每 10 分钟提醒一次
+    记录: j.dir ? path.relative(ROOT, j.dir).split(path.sep).join('/') : '', 人物: j.人物, 道具: j.道具, 音色描述: j.音色描述, 批注: j.批注, 类别: j.类别, 名: j.名, 状态名: j.状态名, 视频: j.视频, 文件名: j.文件名, 只名: j.只名, 只: (j.只 || []).map(x => x.类别 + '/' + (x.图 ? stemOf(x.图) : x.状态名 ? x.名称 + '_' + x.状态名 : x.名称)), 只提示词: (j.只 || []).map(x => x.提示词 || ''), 本机: !!KINDS[j.事].local,
     交给: j.交给 && j.交给.等 ? { 方式: j.交给.方式, 等: j.交给.等, ...(j.交给.会话 ? { 会话: j.交给.会话 } : {}) } : null });   // 在等交给 AI 的回复：怎么交的（self 给我提示词 / claude / deepseek / codex）、等什么（你 / 发送 / 做）；会话：Codex 里是哪个对话
   function pump() {
     for (const j of jobs) {
@@ -1759,7 +1783,7 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
       j.步骤 = chLabel(j) + ' 在写';
       let r;
       for (;;) {
-        const text = await ch.ask(j, book, files, j.images || []);
+        const text = await (K.ask || ch.ask)(j, book, files, j.images || []);   // K.ask：自己定怎么问 AI 的事（资产改了自动核对：后台静默问 DeepSeek，asset-sync.js）
         await writeFile(files.answer, text);
         if (j.停) throw fail('停掉了');
         j.步骤 = '在存盘';
@@ -2175,5 +2199,5 @@ module.exports = function makeJobs({ ROOT, TOOLS, log, withFileLocks = async (pa
     }
   }
   const liveJobs = () => jobs.filter(live).map(j => ({ 事: j.事, 项目: j.项目, 段: j.段 || '', 名: str(j.名) }));   // 在做、排着的（filmed.js 看哪一版正在出片）
-  return { handle, KINDS, liveJobs };
+  return { handle, KINDS, liveJobs, create: b => create(b), silentOk };   // create、silentOk：资产改了自动核对（asset-sync.js）自己开任务、看能不能后台问 AI
 };

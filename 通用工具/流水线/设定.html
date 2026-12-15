@@ -54,7 +54,7 @@ function listSection(K) {
         picsEl(it),
         h('span', { class: 'fr-name' }, it.名),
         h('span', { class: 'fr-desc' }, oneLine(it.描写) || h('span', { class: 'faint' }, '还没写' + (K.key === '人物' ? '他什么样' : '它什么样'))),
-        K.key === '人物' ? VoiceBind.buttons(it.名, paint) : null,   // 人物的音色：试听、挑一段（音色绑定.js，11-15）
+        K.key === '人物' ? VoiceBind.buttons(it.名, paint) : null,
         hint ? h('button', { class: 'fl-link', type: 'button', title: '项目里有叫这个名字的图：' + hint.map(x => x.文件).join('、'), onclick: e => { e.stopPropagation(); it.资产 = hint.map(x => x.文件); touch(); repaintRefs(); } }, hint.length > 1 ? '引用这 ' + hint.length + ' 张图' : '引用「' + hint[0].名称 + '」') : null,
         aiText(K.key, it.名) ? h('span', { class: 'fr-ai', title: 'AI 把描写补细了，点开看，合适就采用' }, 'AI 补了描写') : aiWaiting(K.key, it.名) ? h('span', { class: 'fr-ai wait', title: aiWaiting(K.key, it.名) + ' 交给 AI 了，补好这里会提示' }, 'AI 在补…') : null,
         used.length ? h('span', { class: 'fr-use', title: '这几段用了' }, used.map(x => x + ' 段').join('、')) : null,
@@ -63,7 +63,7 @@ function listSection(K) {
       return row;
     }));
     if (!list.length) box.append(h('div', { class: 'fr-empty' }, '还没有' + K.key + '。点右边「加' + K.key + '」，一行一个。'));
-    if (K.key === '人物') box.append(h('div', { class: 'fr-note' }, '音色：录音放进 资产 / 人物和道具，点「＋ 音色」挑一段给他（起名「叫法_音色.wav」的不挑也认得上）。写提示词时他有台词就挂上。'));
+    if (K.key === '人物') box.append(h('div', { class: 'fr-note' }, '点「写音色」填五项，也可以让 AI 帮写。录音可选，放进「资产 / 人物和道具」后点「＋ 录音」。文件叫「叫法_音色.wav」会自动认出来。人物有台词才挂录音。'));
     const free = poolOf(K).filter(x => !list.some(e => e.资产.includes(x.文件))).length;
     bulk.hidden = !free;
     bulk.textContent = '从已有的图里加（' + free + '）';
@@ -220,6 +220,7 @@ function render() {
 
 start({
   name: '设定', render,
+  jobDone(jobs) { if (jobs.some(j => j.事 === '拟音色')) VoiceBind.jobDone(); },
   steps() { const el = document.getElementById('wf-tabs'); if (el) el.replaceChildren(...tabsEls()); },   // 写了字、加了行：分页上的小字跟着变
   sides(changed) { if (changed.has('*')) { VoiceBind.reset(); repaintRefs(); } },   // AI 补了描写、出了图：表里跟着换（音色也重新列一遍）
 });

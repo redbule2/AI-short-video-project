@@ -48,7 +48,7 @@ async function onCreate(kind: "normal" | "comprehensive" = "normal") {
   if (paperId) {
     void router.push({
       name: "ExamPaperEdit",
-      query: { paperId, setup: "rules" }
+      query: { paperId, setup: "rules", kind: kind === "comprehensive" ? kind : undefined }
     });
   }
 }

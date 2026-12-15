@@ -118,11 +118,15 @@ module.exports = function makePairs({ ROOT, TOOLS, filmed, log = () => {}, withL
     if (!m || !segOk(m[1]) || parts.length < i + 3 || !Core.nameOk(parts[0]) || /\.antou-tmp$/i.test(rel)) return null;
     return { p: parts[0], s: m[1] };
   }
-  let watcher = null, closed = false;
-  function watch({ sweepAfter = 5e3 } = {}) {
+  let watcher = null, closed = false, also = null;   // also：一起听这个文件夹的（12-02 资产改了自动核对，asset-sync.js 的 onRel）：一个 项目 文件夹只开一个 fs.watch
+  function watch({ sweepAfter = 5e3, also: more = null } = {}) {
+    if (more) also = more;
     if (closed) return;
     try {
-      watcher = fs.watch(HOME, { recursive: true, persistent: false }, (ev, rel) => { const x = seen(rel); if (x) poke(x.p, x.s); });
+      watcher = fs.watch(HOME, { recursive: true, persistent: false }, (ev, rel) => {
+        const x = seen(rel); if (x) poke(x.p, x.s);
+        if (also) try { also(rel); } catch (e) { log('一起听 项目 文件夹的出错：' + e.message); }
+      });
       watcher.on('error', e => { log('盯 项目 文件夹出错（' + e.message + '），一分钟后再盯'); try { watcher.close(); } catch (x) { /* 已经关了 */ } again(); });
     } catch (e) { log('盯不了 项目 文件夹（' + e.message + '），一分钟后再试'); again(); return; }
     if (sweepAfter >= 0) { const t = setTimeout(() => sweep('本机服务开起来对一遍').catch(e => log('提示词和样片同进同出没对成：' + e.message)), sweepAfter); if (t.unref) t.unref(); }

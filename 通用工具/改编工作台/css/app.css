@@ -250,6 +250,19 @@ button.chip:hover { background: var(--line); color: var(--ink); }
 
 /* ───────── 9. 分集大纲 ───────── */
 .plan-list { max-width: 860px; margin: 0 auto; padding: var(--sp-4) var(--sp-5) 120px; display: flex; flex-direction: column; }
+/* 分集大纲的中间一栏：标题行、任务条和演示提示不滚，只有卡片那一列滚（plan/screens.js：一屏最多三张，一下翻一屏）。
+   页头和卡片那一列都留着滚动条的位置，两边才对得齐 */
+.plan-center { display: flex; flex-direction: column; overflow: hidden; position: relative; }
+.plan-center > .col__head { flex: none; }
+.plan-top { flex: none; overflow: hidden; scrollbar-gutter: stable; }
+.plan-top:not(:has(> .plan-top__in > * > *)) { display: none; }   /* 没有任务、不是演示：不占地方 */
+.plan-top__in { max-width: 860px; margin: 0 auto; padding: 12px var(--sp-5) 0; display: flex; flex-direction: column; gap: 8px; }
+.plan-top__in > :empty { display: none; }
+.plan-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; scrollbar-gutter: stable; }
+.plan-scroll:focus { outline: none; }
+.plan-scroll[data-scr-on] .plan-list { padding-bottom: var(--sp-4); }   /* 分屏时末尾的空白由分屏补 */
+.plan-list > .ep:not([data-scr-free]) { min-height: var(--scr-slot, 0px); }
+.plan-list > .ep > .ep__foot { margin-top: auto; }                      /* 卡片被撑高时，最后一行（章节、状态）落在卡片底下，字留在上面 */
 .ep { background: var(--sheet); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-1); padding: var(--sp-4) var(--sp-5); display: flex; flex-direction: column; gap: 10px; }
 .ep.is-locked { background: var(--surface-2); } .ep.is-busy { border-color: var(--ai); }
 .ep__head { display: flex; align-items: center; gap: 10px; } .ep__no { font-weight: 700; color: var(--accent); white-space: nowrap; } .ep__title { font-size: var(--fs-16); font-weight: 700; }
@@ -389,7 +402,6 @@ button.chk:hover { background: var(--surface-3); } .chk__ic { margin-top: 3px; }
 .range-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .range-row .input--num { width: 72px; }
 .runnote { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; height: var(--h-ctl-sm); padding: 0 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ai-ink); font-size: var(--fs-12); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; } .runnote:hover { background: var(--ai-soft); }
 .runbar.is-error { flex-wrap: wrap; row-gap: 6px; } .runbar.is-error .runbar__text { white-space: normal; flex: 1 1 200px; }
-.jobbar-sticky { position: sticky; top: var(--stick-top, 52px); z-index: 2; margin-bottom: 12px; }
 .col__head--wrap { flex-wrap: wrap; row-gap: 6px; } .col__head--page { background: var(--bg); }
 .col__head__acts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-left: auto; }
 .view__head--bar { border-bottom: 1px solid var(--line); background: var(--sheet); flex-wrap: wrap; row-gap: 8px; }

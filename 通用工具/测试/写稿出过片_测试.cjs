@@ -162,14 +162,14 @@ test('锁着能看图：资产栏不锁；插入、挂上的钮藏起来（body 
 /* 11-28 他说「不能编辑，但是允许复制啊」：正文不整块锁，字能选、能复制；改字、点按钮的路子都拦下 */
 const RO = '#sheet textarea, #sheet input:not([type=checkbox]):not([type=radio])', CE = '#sheet [contenteditable="true"]',
   IN = '#sheet button, #sheet select, #sheet input[type=checkbox], #sheet input[type=radio], #sheet .shot-handle';
-function fields(s) {   // 正文里的几样：文字框、写稿页自己设了只读的框、AI 写的一行、按钮；$$ 照 fix 用的几个选择器给
-  const mk = more => ({ readOnly: false, inert: false, dataset: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, ...more });
-  const f = { ta: mk(), own: mk({ readOnly: true }), ed: mk({ attrs: { contenteditable: 'true' } }), btn: mk() };
+function fields(s) {   // 正文里的几样：文字框、写稿页自己设了只读的框、AI 写的一行、按钮、只换着看的钮（顶上各区入口这些）；$$ 照 fix 用的几个选择器给
+  const mk = more => ({ readOnly: false, inert: false, dataset: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, matches: () => false, ...more });
+  const f = { ta: mk(), own: mk({ readOnly: true }), ed: mk({ attrs: { contenteditable: 'true' } }), btn: mk(), look: mk({ matches: sel => sel.split(',').map(x => x.trim()).includes('[data-common]') }) };
   const all = Object.values(f);
   s.box.SHEET = {
     get [RO]() { return [f.ta, f.own]; },
     get [CE]() { return all.filter(x => x.attrs.contenteditable === 'true'); },
-    get [IN]() { return [f.btn]; },
+    get [IN]() { return [f.btn, f.look]; },
     get ['#sheet [data-filmed]']() { return all.filter(x => x.dataset.filmed); },
   };
   return f;
@@ -180,6 +180,7 @@ test('锁着：正文不整块锁，字能选能复制——文字框只读、AI
   await s.F.init();
   assert.equal(s.locks.get('#sheet').inert, false);
   assert.equal(f.ta.readOnly, true); assert.equal(f.ed.attrs.contenteditable, 'false'); assert.equal(f.btn.inert, true);
+  assert.equal(f.look.inert, false); assert.equal(f.look.dataset.filmed, undefined);   // 顶上各区入口、收起展开这些只换着看：照样能点（12-07）
   assert.equal(f.own.readOnly, true); assert.equal(f.own.dataset.filmed, undefined);   // 写稿页自己设的只读：不记、不还原
   s.btn().attrs.onclick();   // 点另存：放开
   assert.equal(f.ta.readOnly, false); assert.equal(f.ed.attrs.contenteditable, 'true'); assert.equal(f.btn.inert, false);
@@ -220,6 +221,9 @@ test('锁着：按键、粘贴、拖放、松开鼠标、点字点按钮都拦�
   assert.deepEqual(run(ev('click', at('#sheet', '.blk'))), [1, 1]);   // 点字、点按钮：不写批注、不加镜头
   assert.deepEqual(run(ev('click', ta)), [1, 1]);
   assert.deepEqual(run(ev('click', at('#sheet', '.ref'))), [0, 0]);   // 点 @图片N 小牌子：看大图
+  assert.deepEqual(run(ev('click', at('#sheet', '.rc-pic'))), [0, 0]);   // 点素材卡片上的图：看大图（12-07）
+  for (const c of ['[data-common]', '.fold-b', '.fold-me', '.peek', '.sum']) assert.deepEqual(run(ev('click', at('#sheet', c))), [0, 0], c);   // 顶上各区入口、收起展开：只换着看（12-07 他说顶上那排点不动）
+  for (const c of ['.linkb', '.mini-b', '.zchip']) assert.deepEqual(run(ev('click', at('#sheet', c))), [1, 1], c);   // 整体批注、上移下移删除、换写法：照旧拦
   assert.deepEqual(run(ev('click', ta, { ctrlKey: true })), [0, 0]);   // 按住 Ctrl 点字里的 @图片N：看大图
   assert.deepEqual(run(ev('click', at('#sheet', '.ed'), { metaKey: true })), [0, 0]);
   assert.deepEqual(run(ev('keydown', out, { key: 's', ctrlKey: true })), [1, 1]);   // Ctrl+S：哪里按都拦

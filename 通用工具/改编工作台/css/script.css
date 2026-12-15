@@ -16,8 +16,30 @@
 /* 整页：集数条在上；下面中间一栏 + 右边抽屉 */
 .g-sp { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); }
 .sp-body { position: relative; display: flex; flex: 1; min-height: 0; }
-.sp-main { position: relative; flex: 1; min-width: 0; min-height: 0; }
-.sp-main > .sc-scroll { position: absolute; inset: 0; overflow: hidden auto; scroll-padding-bottom: 84px; }   /* 跳到某一条时别停在浮条底下；只竖着滚 */
+/* 中间一栏上下两块：页头不滚（集名、色带、接讲钩），下面 .sc-scroll 占剩下的、只有它滚 */
+.sp-main { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.sp-main > .sc-scroll { position: relative; flex: 1; min-height: 0; overflow: hidden auto; scroll-padding-bottom: 84px; scrollbar-gutter: stable; }   /* 跳到某一条时别停在浮条底下；只竖着滚 */
+/* 页头：内容和下面的卡片同宽（--sp-col，两边 32px），一条细线和下面隔开；载入中、出错、没有大纲时空着、不占地方。
+   接讲钩展开得太高时页头最多占一半多一点，自己滚，下面总留着地方 */
+.sc-head { flex: none; max-height: 60%; overflow: hidden auto; scrollbar-gutter: stable; border-bottom: 1px solid var(--line); background: var(--bg); }   /* 右边也留滚动条那一格：和下面的卡片左右对齐 */
+.sc-head:not(:has(> .sc-head__in > *)) { display: none; }
+.sc-head__in { max-width: var(--sp-col); margin: 0 auto; padding: 16px 32px 0; font-size: var(--script-fs, 15px); }
+.sc-head__in > :last-child { margin-bottom: 12px; }
+.sc-head .sc-title { margin-bottom: 6px; }
+.sc-head .sc-meta { margin-bottom: 8px; }
+.sc-head .sc-dur { margin-bottom: 10px; }
+.sc-head .sc-jjg { margin-bottom: 12px; }
+.sc-head .sc-banner { width: auto; max-width: none; margin: 0 0 10px; }
+
+/* 分屏（公用/分屏.js、分屏.css；这一页怎么用它在 js/views/script/screens.js）：一屏最多三张卡片。
+   卡片撑到 --scr-slot（分屏开着时滚动的盒子上才有）；场和场之间那 28px 由推开的空白代替 */
+.sc-beat:not([data-scr-free]) { min-height: var(--scr-slot, 0px); }
+.sc-scroll[data-scr-on] .sc-scene { margin-top: 0; }
+/* 页码那一粒和浮条一个样；中间一栏窄、和浮条撞上时挪到浮条上面一行（screens.js 量了打 is-up） */
+.sp-main .scr-pager { box-shadow: var(--shadow-2); font-family: var(--font-ui); color: var(--ink-2); }
+.sp-main .scr-pager__btn:hover:not(:disabled) { background: var(--surface-3); }
+.sp-main .scr-pager__btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.sp-main .scr-pager.is-up { bottom: 68px; }
 
 /* 右边抽屉：平时没有；开着 = .g-sp.has-side */
 .sp-side { flex: none; width: 384px; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--sheet); border-left: 1px solid var(--line); }
@@ -94,7 +116,7 @@ body:has(.sp-dock:not([hidden])) #toasts { bottom: 76px; }
 .sp-main.is-narrow .sp-dock__txt { display: none; }
 .sp-main.is-narrow .sp-dock__btn:not(.is-icon) { width: 32px; padding: 0; }
 /* 抽屉盖在上面时（窗口窄于 1040）：浮条挪到露出来的那一块的正中；再窄就只留图标 */
-@media (max-width: 1039.98px) { .g-sp.has-side .sp-dock { left: calc((100% - 340px) / 2); max-width: calc(100% - 364px); } }
+@media (max-width: 1039.98px) { .g-sp.has-side .sp-dock { left: calc((100% - 340px) / 2); max-width: calc(100% - 364px); } .g-sp.has-side .scr-pager { right: 356px; } }
 @media (max-width: 960px) { .g-sp.has-side .sp-dock__txt { display: none; } .g-sp.has-side .sp-dock__btn:not(.is-icon) { width: 32px; padding: 0; } }
 /* 存盘小灯：一个圆点；没存上、别处也改了才把话写出来（能点了重试） */
 .sp-dock .save-state { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px 0 10px; font: 400 13px/1 var(--font-ui); color: var(--ink-2); white-space: nowrap; max-width: none; text-decoration: none; cursor: default; }
@@ -124,9 +146,10 @@ body:has(.sp-dock:not([hidden])) #toasts { bottom: 76px; }
 .sc-kit.is-compact .sc-kit__keys { display: none; }
 
 /* ───────── 二、这一集：标题、印章、时长色带、接讲钩 ───────── */
-/* 中间一栏：最宽 --sp-col，居中；最下面留 120px 给浮条让地方 */
-.sc-page { max-width: var(--sp-col); margin: 0 auto; padding: 24px 32px 120px; font-size: var(--script-fs, 15px); }   /* 两边 32px：场景头挂在外面的「⋯」（right:-30px）一栏变窄时也不被裁 */
-.sc-banner + .sc-page { padding-top: 16px; }
+/* 中间一栏：最宽 --sp-col，居中；最下面留 120px 给浮条让地方。有稿子的那一页（--doc）顶上不留：第一场的场景头紧挨着页头，
+   和翻过去的每一屏一个样（粘在顶上的场景头下面就是卡片） */
+.sc-page { max-width: var(--sp-col); margin: 0 auto; padding: 16px 32px 120px; font-size: var(--script-fs, 15px); }   /* 两边 32px：场景头挂在外面的「⋯」（right:-30px）一栏变窄时也不被裁 */
+.sc-page--doc { padding-top: 0; }
 
 /* 小字「第 1 集」在上、集名在下，右边一枚印章 */
 .sc-title { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 8px; }
@@ -164,12 +187,12 @@ input.sc-title__name::placeholder { color: var(--ink-4); }
 .sc-dur__under { position: absolute; top: 0; transform: translateX(-50%); }
 .sc-dur__total.is-warn { color: var(--zhu); }
 
-/* 接 · 讲 · 钩：收着时只露「讲」那一句（最多两行）；展开三块，小标题在上、内容在下 */
+/* 接 · 讲 · 钩：收着时只露「讲」那一句（一行，超了省略）；展开三块，小标题在上、内容在下 */
 .sc-jjg { margin: 0 0 24px; }
 .sc-jjg__sum { display: flex; align-items: flex-start; gap: 8px; list-style: none; cursor: pointer; font: 400 14px/1.7 var(--font-ui); color: var(--ink-2); border-radius: 6px; }
 .sc-jjg__sum::-webkit-details-marker { display: none; }
 .sc-jjg__sum:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.sc-jjg__lead { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.sc-jjg__lead { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
 .sc-jjg__fold { display: none; flex: 1; font-size: 12px; color: var(--ink-3); }
 .sc-jjg[open] .sc-jjg__lead { display: none; }
 .sc-jjg[open] .sc-jjg__fold { display: block; }
@@ -334,7 +357,7 @@ button.sc-scene__seg:disabled { opacity: 1; cursor: default; }
 .sc-end__go { padding: 0; border: 0; background: none; color: var(--ai); font: 400 12px/1.6 var(--font-ui); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .sc-end__go:hover { color: var(--ai-hover); }
 
-/* 顶上的提示条（已定稿 / AI 排着队 / 示意稿 / 出错 / 暂停）：一栏宽、圆角 8 */
+/* 顶上的提示条（已定稿 / AI 排着队 / 示意稿 / 出错 / 暂停）：在页头最上面，一栏宽、圆角 8 */
 .sc-banner { display: flex; align-items: center; gap: 10px; width: calc(100% - 48px); max-width: calc(var(--sp-col) - 48px); margin: 16px auto 0; padding: 8px 10px 8px 14px; border: 1px solid transparent; border-radius: 8px; font: 400 13px/1.6 var(--font-ui); background: var(--surface-2); color: var(--ink-2); }
 .sc-banner .grow { flex: 1; min-width: 0; }
 .sc-banner--final { background: var(--ok-soft); color: var(--ok); }

@@ -90,7 +90,7 @@ function hardColors(text, allowLine = () => false) {
 }
 
 test('换过的样式里不再写死颜色：一律用变量，换皮肤才跟得上', () => {
-  const pages = `公用/样式.css 公用/提示条.css 流水线/流水线.css 流水线/后台任务.js 桌面版/页面/登录.html
+  const pages = `公用/样式.css 公用/提示条.css 公用/分屏.css 流水线/流水线.css 流水线/后台任务.js 桌面版/页面/登录.html
     流水线/总览.html 流水线/剧本.html 流水线/分场.html 流水线/设定.html 流水线/资产.html 流水线/提示词.html 流水线/风格.html 流水线/网盘.html`.split(/\s+/);
   for (const f of pages) assert.deepEqual(hardColors(read(f)), [], f + ' 里还写死着颜色');
   /* 外框：只许 :root 各段和设置里那四张皮肤小样写颜色 */

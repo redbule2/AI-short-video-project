@@ -1,0 +1,56 @@
+/* 写稿页「素材」一区排成图卡（2026-12-07 他说「目前素材的阅读体验太差了，要提高」）。卡片是 写稿素材.js 摆的（.rc、.rc-one 这些名字它加）。
+   一张图一张卡：图在上、说它的那一句在下，两张一排；几张图的卡、分组名、没挂图的句子占整行。
+   字和别的几区一样大（15 号），照旧点进去就改；正文里的 @图片N 不再是深色小牌子，图已经摆在上面了。颜色只走皮肤变量。
+   同一天他又问「素材的文字阅读体验还可以提高吗」：图下面标称谓（宋远桥），开头「宋远桥对应@图片1，只采用」和几张卡都有的同一句画淡，要点照常深色。
+   排在 写稿好读.css 前面：选择器写得比它的细，盖得住。 */
+
+/* ---------- 两张一排：一张图的卡占半行，别的占整行 ---------- */
+section[data-sec="refs"] > .blist.rc { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 0 -12px; }
+section[data-sec="refs"] > .blist.rc > * { grid-column: 1 / -1; margin: 0; }
+section[data-sec="refs"] > .blist.rc > .blk.rc-one { grid-column: auto; }
+/* 稿子变窄（旁边摆着大图、窗口小）：一排两张挤得一行没几个字，改成一张一排 */
+section[data-sec="refs"] { container-type: inline-size; }
+@container (max-width: 560px) { section[data-sec="refs"] > .blist.rc { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- 分组名（【人物】【道具】……）：和镜头里的栏名一个样子，后面拖一道细线 ---------- */
+section[data-sec="refs"] > .blist.rc > .blk.rc-grp { align-items: center; padding-top: 0; padding-bottom: 0; }
+section[data-sec="refs"] > .blist.rc > .blk.rc-grp:not(:first-child) { margin-top: 12px; }
+section[data-sec="refs"] > .blist.rc > .blk.rc-grp > .ed { flex: 0 1 auto; min-height: 0; color: var(--rd-acc-ink); font: 700 16px/1.8 var(--rd-head); letter-spacing: .1em; }
+section[data-sec="refs"] > .blist.rc > .blk.rc-grp::after { content: ''; order: 1; flex: 1; min-width: 12px; height: 1px; background: var(--edge-2); }
+section[data-sec="refs"] > .blist.rc > .blk.rc-grp > .hn-b { order: 2; }
+
+/* ---------- 没挂图的句子（「以上十位人物……」这种整组的说明）：左边一道细线，和卡片分开 ---------- */
+section[data-sec="refs"] > .blist.rc > .blk.rc-txt { padding-left: 14px; border-left: 3px solid var(--edge-2); border-radius: 0; }
+
+/* ---------- 卡片：淡底淡边，不用重框；图在上，那一句在下 ---------- */
+section[data-sec="refs"] > .blist.rc > .blk:is(.rc-one, .rc-many) { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px; padding: 10px 12px 8px; border: 1px solid var(--edge); border-radius: 10px; background: var(--card-h2); }
+section[data-sec="refs"] > .blist.rc > .blk:is(.rc-one, .rc-many):hover { border-color: var(--edge-2); background: var(--card-h2); }
+section[data-sec="refs"] > .blist.rc > .blk:is(.rc-one, .rc-many):focus-within { border-color: rgb(from var(--dian) r g b / .35); background: var(--sheet); }
+section[data-sec="refs"] > .blist.rc > .blk:is(.rc-one, .rc-many) > .ed { flex: none; max-width: none; text-wrap: pretty; }
+section[data-sec="refs"] > .blist.rc > .blk:is(.rc-one, .rc-many) > .hn-b { position: absolute; top: 16px; right: 18px; }
+/* 字先看要点：开头「宋远桥对应@图片1，只采用」、几张卡都有的同一句画淡（写稿素材.js 认哪几截），字照旧点进去改 */
+::highlight(rc-dim) { color: var(--ink-3); }
+
+.rc-fig { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; user-select: none; }
+/* 图下面标它叫什么（写稿素材.js 放在 data-name 上，样式画的、不算这一行的字） */
+.rc-fig[data-name]:not([data-name=""])::after { content: attr(data-name); grid-column: 1 / -1; margin-top: 2px; color: var(--ink); font: 700 16px/1.5 var(--rd-head); letter-spacing: .02em; overflow-wrap: anywhere; }
+.rc-fig.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rc-fig.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* 一张图：16:9 的框（人物卡、场景图正好填满），别的比例整张放进去、两边留底色；左上角写编号 */
+.rc-pic { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; margin: 0; padding: 0; overflow: hidden; border: 0; border-radius: 7px; background: var(--card-h1); cursor: zoom-in; }
+.rc-pic:hover { outline: 2px solid var(--qing-line); outline-offset: -2px; }
+.rc-pic > img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.rc-pic::after { content: attr(data-ref); position: absolute; top: 6px; left: 6px; padding: 0 7px; border-radius: 4px; background: rgb(from var(--shade) r g b / .55); color: var(--on-shade); font: 600 12px/1.75 var(--sans); letter-spacing: .02em; pointer-events: none; }
+.rc-pic.vid::before { content: '▶'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--on-shade); font-size: 26px; text-shadow: 0 1px 8px rgb(from var(--shade) r g b / .6); pointer-events: none; }
+.rc-pic.bad::before { content: '图没读出来'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-3); font: 13px/1 var(--rd-font); }
+/* 声音：没有图，一条矮的，点一下听 */
+.rc-pic.snd { display: flex; align-items: center; justify-content: center; aspect-ratio: auto; height: 56px; cursor: pointer; }
+.rc-pic.snd::before { content: '♪　点一下听'; color: var(--ink-3); font: 14px/1 var(--rd-font); }
+
+/* ---------- 正文里的 @图片N：图已经摆在上面，这里只留一个浅色编号，不撑高这一行 ---------- */
+section[data-sec="refs"] > .blist.rc .ref { padding: 0 6px; border-color: transparent; border-radius: 4px; background: var(--qing-soft); color: var(--qing); vertical-align: 0; }
+section[data-sec="refs"] > .blist.rc .ref::before { content: none; }
+section[data-sec="refs"] > .blist.rc .ref:hover { border-color: var(--qing-line); }
+/* 卡片里的就是一个编号：跟着字走（开头画淡时一起淡），停上去才显出能点 */
+section[data-sec="refs"] > .blist.rc > .blk:is(.rc-one, .rc-many) .ref { display: inline; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; vertical-align: baseline; }
+section[data-sec="refs"] > .blist.rc > .blk:is(.rc-one, .rc-many) .ref:hover { color: var(--qing); text-decoration: underline; text-underline-offset: 3px; }

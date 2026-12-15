@@ -33,11 +33,12 @@
   const unlock = list => { for (const s of list) { const el = $(s); if (el && el.inert) el.inert = false; } };
   const RO = '#sheet textarea, #sheet input:not([type=checkbox]):not([type=radio])', CE = '#sheet [contenteditable="true"]',
     IN = '#sheet button, #sheet select, #sheet input[type=checkbox], #sheet input[type=radio], #sheet .shot-handle';
+  const LOOK = '[data-common], .fold-b, .fold-me, .peek, .sum, .rc-pic';   // 只是换着看的，锁着照样能点：顶上各区入口、收起展开、素材卡片上的图（12-07 他说出过片的顶上那排点不动）
   function fix(ro) {   // 正文锁上：文字框只读（字能选、能复制）、AI 写的行关掉可编辑、按钮这些 inert，记在 data-filmed 上；放开：只还原自己改的
     if (ro) {
       for (const el of $$(RO)) if (!el.readOnly) { el.readOnly = true; el.dataset.filmed = 'ro'; }
       for (const el of $$(CE)) { el.setAttribute('contenteditable', 'false'); el.dataset.filmed = 'ce'; }
-      for (const el of $$(IN)) if (!el.inert) { el.inert = true; el.dataset.filmed = 'in'; }
+      for (const el of $$(IN)) if (!el.inert && !el.matches(LOOK)) { el.inert = true; el.dataset.filmed = 'in'; }
       return;
     }
     for (const el of $$('#sheet [data-filmed]')) {
@@ -171,7 +172,7 @@
     go(j.名, j.结果);
     return true;
   }
-  /* 锁着：正文里能选字、复制、按方向键（11-28 他说「不能编辑，但是允许复制啊」），能点 @图片N 小牌子、按住 Ctrl 点字看大图、停在上面出小图（都照写稿页自己的走）。
+  /* 锁着：正文里能选字、复制、按方向键（11-28 他说「不能编辑，但是允许复制啊」），能点 @图片N 小牌子、按住 Ctrl 点字看大图、停在上面出小图，能点 LOOK 那几样换着看（都照写稿页自己的走）。
      别的都拦下：按键、粘贴、剪切、拖放、松开鼠标（会开 @ 选图）、点字写批注、点按钮，写稿页自己的不接着走；字本身由 fix 设成只读。
      Ctrl+S 也拦：锁着没东西要存，也别弹浏览器的「另存网页」 */
   const GUARD = ['keydown', 'keyup', 'keypress', 'beforeinput', 'input', 'paste', 'cut', 'drop', 'dragstart', 'dragover', 'mouseup', 'click', 'dblclick', 'auxclick'];
@@ -181,7 +182,7 @@
     const t = e.target, ck = e.ctrlKey || e.metaKey;
     if (e.type === 'keydown' && ck && String(e.key).toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); return; }
     if (!t || typeof t.closest !== 'function' || !t.closest('#sheet')) return;
-    if (e.type === 'click' && (t.closest('.ref') || (ck && t.closest('.wr-ta, .ed')))) return;   // 看大图
+    if (e.type === 'click' && (t.closest('.ref, ' + LOOK) || (ck && t.closest('.wr-ta, .ed')))) return;   // 看大图、换着看（LOOK）
     if (STOP.has(e.type)) e.preventDefault();
     e.stopPropagation();
   }

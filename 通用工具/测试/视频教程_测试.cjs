@@ -99,6 +99,37 @@ test('并上云上的课：同一套同一课并成一条，本机没有的另�
   assert.deepEqual(L.merge(local, []), local);
 });
 
+test('Seedance 主课连排 1 到 9，子课接在主课后，课号改了也能接着看', () => {
+  const name = 'Seedance提示词教程';
+  const dirs = ['第1课_生成目标', '第2课_参考素材职责', '第3课_主体与关系', '第5课_五栏写法', '第6课_声音和台词',
+    '第7课_基础设定', '第8课_保持一致', '第9课_首帧尾帧关键帧', '第10课_剪辑和特效'];
+  const subDir = '第9课_子课1_画面为什么不动';
+  const intro = '先导宣传片';
+  const numberedDirs = [subDir, ...dirs.slice().reverse()];
+  const local = L.build([{ name, lessons: [
+    { dir: intro, files: [intro + '.mp4'] },
+    ...numberedDirs.map(dir => ({ dir, files: [dir + '.加密视频'] })),
+  ] }]);
+  const cloud = [
+    { id: 'intro', course: name, dir: intro, no: 0, title: intro, locked: false },
+    ...numberedDirs.map(dir => ({ id: '云/' + dir, course: name, dir, ...L.lessonOf(dir), locked: true })),
+  ];
+  const lastId = name + '/' + dirs.at(-1);
+  const state = L.mark(L.fix(null), lastId, 20, 100);
+  for (const [fromDisk, fromCloud] of [[local, []], [[], cloud], [local, cloud]]) {
+    const courses = L.merge(fromDisk, fromCloud);
+    const [course] = courses;
+    assert.deepEqual(L.countedLessons(course).map(l => [l.displayNo, l.dir]), dirs.map((dir, i) => [i + 1, dir]));
+    assert.deepEqual(course.lessons.map(l => l.dir), [intro, ...dirs.slice(0, -1), subDir, dirs.at(-1)]);
+    const sub = L.find(courses, name + '/' + subDir);
+    assert.deepEqual([sub.displayNo, sub.subNo, sub.title], [8, 1, '画面为什么不动']);
+    assert.equal(L.around(courses, sub.id).next.id, lastId);
+    assert.equal(L.first(courses, state).id, lastId);
+    assert.equal(L.resumeAt(state, lastId), 20);
+    if (fromCloud.length) assert.equal(L.find(courses, lastId).cloud.id, '云/' + dirs.at(-1));
+  }
+});
+
 test('上一课、下一课：跨着一套套课连着走', () => {
   const cs = L.build(RAW), all = L.flat(cs);
   assert.deepEqual(L.around(cs, all[0].id), { prev: null, next: all[1] });

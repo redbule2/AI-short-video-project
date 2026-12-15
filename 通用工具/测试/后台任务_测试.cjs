@@ -7,6 +7,9 @@ const B = require('../流水线/后台任务.js');
 const NOW = 1_800_000_000_000;
 const job = o => ({ id: 'j' + Math.random().toString(36).slice(2, 8), 渠道名: 'Codex', 状态: '在做', 建: NOW - 60e3, 开始: NOW - 50e3, 结束: 0, 步骤: '', 交给: null, ...o });
 const go = o => { const t = B.targetOf(job(o)); return [t.page, t.s, t.hash]; };
+test('拟音色从后台任务回全片设定的人物页', () => {
+  assert.deepEqual(go({ 事: '拟音色', 名: '阿楠' }), ['设定', '', '人物']);
+});
 
 test('一场里的事：去那一场的那一步', () => {
   assert.deepEqual(go({ 事: '出图', 段: '3-4' }), ['资产', '3-4', '']);
@@ -117,4 +120,21 @@ test('做了多久、几分钟前', () => {
   assert.equal(B.durText(-5e3), '0:00');
   assert.equal(B.agoText(30e3), '刚刚');
   assert.equal(B.agoText(5 * 60e3 + 10e3), '5 分钟前');
+});
+
+test('出片提醒从接单算起，每十分钟只报当前这一轮，四十分钟后提示低频检查', () => {
+  const j = job({ 事: '出片', 项目: '测试片', 标题: '出片 · 第1-1段 镜头1、8 改1', 开始: NOW - 12 * 60e3, 出片等起: NOW });
+  const at = ms => B.videoNotice(j, NOW + ms);
+  assert.equal(at(600e3 - 1), null);
+  const first = at(600e3);
+  assert.match(first.text, /《测试片》第1-1段 镜头1、8 改1 已等 10 分钟。无需重提，出好自动下载/);
+  assert.equal(at(1200e3 - 1).key, first.key);
+  assert.notEqual(at(1200e3).key, first.key);
+  assert.doesNotMatch(at(2400e3 - 1).text, /每 2 分钟/);
+  assert.match(at(2400e3).text, /已等 40 分钟。后台每 2 分钟查一次/);
+  assert.match(at(71 * 60e3).text, /已等 71 分钟/);
+  assert.notEqual(B.videoNotice({ ...j, id: '另一条' }, NOW + 600e3).key, first.key);
+  for (const change of [{ 事: '出图' }, { 状态: '做完' }, { 状态: '没成' }, { 状态: '停了' }, { 状态: '排队' }, { 出片等起: undefined }]) {
+    assert.equal(B.videoNotice({ ...j, ...change }, NOW + 600e3), null);
+  }
 });

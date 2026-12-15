@@ -516,18 +516,18 @@ describe('导好以后（export.js）：不下载、不弹「另存为」，文�
 describe('首页（index.html）', () => {
   const html = read('index.html');
 
-  test('先接软件共用的样式（它再引皮肤）和随身带的宋体，再接自己的，都是普通的 <link>，文件都在', () => {
+  test('先接软件共用的样式（它再引皮肤）、公用的分屏和随身带的宋体，再接自己的，都是普通的 <link>，文件都在', () => {
     const links = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map((m) => m[1]);
-    assert.deepEqual(links, ['../公用/样式.css', '../公用/字体/思源宋体粗体/思源宋体粗体.css', 'css/app.css', 'css/script.css']);
+    assert.deepEqual(links, ['../公用/样式.css', '../公用/分屏.css', '../公用/字体/思源宋体粗体/思源宋体粗体.css', 'css/app.css', 'css/script.css']);
     assert.match(fs.readFileSync(path.join(TOOLS, '公用', '样式.css'), 'utf8'), /@import url\("皮肤\.css"\)/, '皮肤由 样式.css 引进来');
     for (const href of links) assert.ok(fs.existsSync(path.resolve(APP, href)), '没有这个文件：' + href);
   });
 
-  test('没有 document.write、没有写在页面里的脚本（原来按深浅色上色那一段）；先引软件共用的五个，再引 main.js', () => {
+  test('没有 document.write、没有写在页面里的脚本（原来按深浅色上色那一段）；先引软件共用的五个和分屏，再引 main.js', () => {
     assert.ok(!html.includes('document.write'));
     assert.ok(!/gzt:theme|data-theme|localStorage/.test(html));
     const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)].map((m) => [m[1].trim(), m[2].trim()]);
-    assert.deepEqual(scripts, [...['核心', '底座', '界面', '交给AI', '等待'].map((n) => ['src="../公用/' + n + '.js"', '']), ['type="module" src="js/main.js"', '']]);
+    assert.deepEqual(scripts, [...['核心', '底座', '界面', '交给AI', '等待', '分屏'].map((n) => ['src="../公用/' + n + '.js"', '']), ['type="module" src="js/main.js"', '']]);
     for (const [src] of scripts) { const f = /src="([^"]+)"/.exec(src)[1]; assert.ok(fs.existsSync(path.resolve(APP, f)), '没有这个文件：' + f); }
   });
 });

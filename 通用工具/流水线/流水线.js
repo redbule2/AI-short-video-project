@@ -126,6 +126,7 @@ const F = {
   words: new Map(),    // 文生资产：字（图名_提示词.txt）、场景描述、字的批注、候选图、图的批注，各场文件夹里的图：路径 → 修改时间
 
   ai: { mtime: 0, data: null },
+  refMap: { mtime: 0, prompts: {} },   // 资产/参考素材映射.json（12-01：精准算单条提示词实际用到哪些资产）
 };
 const at = parts => window.Base.at(parts);   // 项目名开头的路径 → 从总文件夹算起
 
@@ -273,7 +274,7 @@ async function load(name, keep) {
   }
   if (tok !== F.tok) return false;
   if (same && (F.ver !== v0 || F.saving)) return false;   // 读的这一会儿你又动了：不拿盘上的整份换掉（存的时候两边会并在一起）
-  if (!keep || F.name !== name) { F.assets.clear(); F.names.clear(); F.docs.clear(); F.frames.clear(); F.impact.clear(); F.paraSeen.clear(); F.shotLog.clear(); F.gone = new Set(); F.dirs = new Set(); F.savedAt = null; F.ai = { mtime: 0, data: null }; F.words = new Map(); F.wordSig = undefined; F.poolSig = undefined; }
+  if (!keep || F.name !== name) { F.assets.clear(); F.names.clear(); F.docs.clear(); F.frames.clear(); F.impact.clear(); F.paraSeen.clear(); F.shotLog.clear(); F.gone = new Set(); F.dirs = new Set(); F.savedAt = null; F.ai = { mtime: 0, data: null }; F.refMap = { mtime: 0, prompts: {} }; F.words = new Map(); F.wordSig = undefined; F.poolSig = undefined; }
   Object.assign(F, { name, pj, doc, bad, text, mtime, exists, ver: 0, savedVer: 0, err: '', seenAt: Date.now() });
   markBase();
   loadFolds(); loadNo();
@@ -552,6 +553,16 @@ async function loadSides() {
       F.ai = { mtime: st.mtime, data }; changed.add('*');
     }
   } else if (F.ai.mtime) { F.ai = { mtime: 0, data: null }; changed.add('*'); }
+  // 参考素材映射：每条提示词挂了哪些图和音色（各页精准算「资产改了」用）
+  if (lists.has('参考素材映射.json')) {
+    const rp = at([name, '资产', '参考素材映射.json']), rst = await FS.stat(rp);
+    if (rst && rst.mtime !== F.refMap.mtime) {
+      let prompts = {};
+      try { const j = await readJson(rp); if (j && j.prompts && typeof j.prompts === 'object') prompts = j.prompts; } catch (e) { /* 读不了当没有 */ }
+      if (F.name !== name) return changed;
+      F.refMap = { mtime: rst.mtime, prompts }; changed.add('*');
+    }
+  } else if (F.refMap.mtime) { F.refMap = { mtime: 0, prompts: {} }; changed.add('*'); }
   let rescan = false;
   for (const s of F.doc.场) {   // 剧本在段落前面（11-16）：各场都看，不等段落定下来
     const seg = s.段, fn = segName(seg) + '_资产清单.json', old = F.assets.get(seg);
@@ -904,22 +915,28 @@ const clipsOf = seg => (F.clips.get(seg) || { vids: [], all: new Set(), time: ne
    记在这一场的「沿用」里：{ '提示词/文件名': 时间, '样片/视频名': 时间 } ---------- */
 const keptOf = s => (s.沿用 && typeof s.沿用 === 'object' && !Array.isArray(s.沿用) ? s.沿用 : (s.沿用 = {}));
 function keepAsIs(s, key) { keptOf(s)[key] = nowText(); touch(); }
+/* 一条提示词真用到哪些资产（12-01 他定：资产改了只标真用到它的那几条；公用/资产改过.js promptScope，本机服务 asset-sync.js 同一套） */
+function promptScopeOf(s, name) {
+  if (!name || typeof AssetEdit !== 'object' || !AssetEdit.promptScope) return null;
+  const ent = F.refMap.prompts['提示词/' + segName(s.段) + '/' + name], nos = shotNos(s);
+  return AssetEdit.promptScope({ refs: ent && Array.isArray(ent.references) ? ent.references : [], shots: shotsOfPrompt(s, name), paras: s.段落.map((x, i) => ({ ...x, 号: nos[i] })), flow: F.doc, seg: s, place: sceneStem });
+}
 /* 这一场前面几道最后一次确认是什么时候：剧本定稿、这一场的图最后一次确认、拍摄风格，和资产最后一回改（assetEdits） */
 function upTime(s, name) {   // name：哪一条提示词。剧本重新定稿、影响清单没列上这一条的：剧本照上回定稿的时间算（没受影响，不用你再看）
   const v = name ? impactOf(s) : null, fin = v && !v.提示词.some(x => vpBase(nowName(s.段, x.文件)) === vpBase(name)) ? timeOf(v.上回) : timeOf(s.剧本定稿);   // 清单上写的是改名以前的名字也认
-  let t = Math.max(fin, assetCheckTime(s), styleChangedAt(s));   // 换了拍摄风格也算
-  for (const p of assetEdits(s)) t = Math.max(t, p.时间);
+  let t = Math.max(fin, assetCheckTime(s, name), styleChangedAt(s));   // 换了拍摄风格也算
+  for (const p of assetEdits(s, name)) t = Math.max(t, p.时间);
   return t;
 }
-/* 资产改过（11-17，公用/资产改过.js）：这一场用到的资产各是什么时候改的。出场的人物、道具那一行（描写、图、音色），换了出场的，
-   只用文字的文字描写、场景的 GEO 底稿、图文件换过（还没确认的也算）。关键帧不在这里：它只管挂了它的那一条 */
-function assetEdits(s) {
+/* 资产改过（11-17，公用/资产改过.js）：这一场用到的资产各是什么时候改的；给了 name 只留这一条提示词实际用到的（12-01） */
+function assetEdits(s, name) {
   const rows = LISTS.flatMap(K => s[K.key].map(n => { const e = entryOf(K.key, n); return e ? { 类别: K.key, 名称: n, 改: timeOf(e.改), 描写改: timeOf(e.描写改), 描写: e.描写 } : null; }));
   const cast = s.出场改 ? [{ 类别: '', 名称: '', 改了: '出场', 时间: timeOf(s.出场改) }] : [];
   if (typeof AssetEdit !== 'object') return [...rows.filter(Boolean).map(r => ({ 类别: r.类别, 名称: r.名称, 改了: '图或音色', 时间: r.改 })), ...cast];   // 没引 公用/资产改过.js 的页面：照以前只看那一行和换出场的
   const sc = isPlainObj(F.doc.rest.场景改) ? F.doc.rest.场景改 : {};   // 全片场景里那一句改过（11-23）：和人物、道具的描写一样算
   const scRows = uniq([...s.场景文字.map(sceneStem), ...s.场景图.map(baseOf)]).filter(n => sc[n]).map(n => ({ 类别: '场景', 名称: n, 改: 0, 描写改: timeOf(sc[n]), 描写: sceneLines().find(l => sceneStem(l) === n) || '' }));
-  return [...AssetEdit.rowEdits([...rows, ...scRows]), ...cast, ...AssetEdit.editsOf(assetsOf(s).list, it => wordOf(s, it), fileTimeOf)];
+  const all = [...AssetEdit.rowEdits([...rows, ...scRows]), ...cast, ...AssetEdit.editsOf(assetsOf(s).list, it => wordOf(s, it), fileTimeOf)];
+  return name && AssetEdit.forPrompt ? AssetEdit.forPrompt(all, promptScopeOf(s, name)) : all;
 }
 /* 这条提示词什么时候写好的，你点过「沿用」就从那时算；不知道（老版本的服务）给 0 */
 function promptSince(s, name) {
@@ -970,11 +987,18 @@ function setMark(file, on, since) {
 /* 一格图（assetsOf 给的那种）：它所属的那一行描写最后是什么时候改的；这张图现在算不算确认过 */
 const sinceOf = it => KIND[it.类别] && it.own ? timeOf((entryOf(it.类别, it.名称) || {}).描写改) : 0;
 const okOf = it => !!it.at && markOk(it.at, sinceOf(it)) && !oldOf(it.at, srcOfIt(it));
-/* 这一场的图最后一次确认是什么时候：你点「还能用，确认」的时间，和各张图确认的时间里最晚的 */
-function assetCheckTime(s) {
-  let t = timeOf(s.资产确认);
-  for (const it of assetsOf(s).list) if (it.at && it.类别 !== '关键帧') t = Math.max(t, timeOf(F.doc.可用[it.at]));   // 关键帧只管挂了它的那一条，确认它不让这一场所有提示词都待核对
-  return t;
+/* 这一场的图最后一次确认是什么时候：你点「还能用，确认」的时间，和各张图确认的时间里最晚的。
+   给了 name（一条提示词，12-01）：只看这一条用到的图；确认的时间不超过图、描写真改的时间（没改过的旧图点一下确认不算改了），「还能用，确认」也一样 */
+function assetCheckTime(s, name) {
+  const scope = name ? promptScopeOf(s, name) : null;
+  let t = 0, moved = 0;   // moved：这一条用到的图、描写最后一回真改的时间
+  for (const it of assetsOf(s).list) {
+    if (!it.at || it.类别 === '关键帧' || (scope && !AssetEdit.matchItem(it, scope))) continue;   // 关键帧只管挂了它的那一条，确认它不让这一场所有提示词都待核对
+    const ct = timeOf(F.doc.可用[it.at]), ft = name ? Math.max(imgTime(it.at), sinceOf(it)) : 0;
+    moved = Math.max(moved, ft);
+    if (ct) t = Math.max(t, ft ? Math.min(ct, ft) : ct);
+  }
+  return Math.max(t, name ? Math.min(timeOf(s.资产确认), moved) : timeOf(s.资产确认));
 }
 /* 工序三 资产：剧本定稿以后才开；这一场要的图都有了、每一张你都确认过可用，就算完（不用另外再点）。
    剧本重新定过稿不再整段标待核对（11-23）：哪张图照的描写、镜头变了，那一张自己不算确认（okOf） */
@@ -1823,7 +1847,7 @@ function setSceneStyle(s, name) {   // name 空着：这一场跟着全片
   touch();
 }
 /* 风格库：页面要用时才读（库里的字、哪几种有样片、这个项目的光影总基调），一分钟内不重读 */
-const STYLE = { lib: null, at: 0, vids: new Set(), own: '', js: null };
+const STYLE = { lib: null, at: 0, vids: new Map(), own: '', js: null };
 function styleJs() {
   if (window.StyleLib) return Promise.resolve(window.StyleLib);
   return STYLE.js || (STYLE.js = new Promise((ok, no) => {
@@ -1836,9 +1860,13 @@ function styleJs() {
 }
 async function loadStyles(force) {
   if (!force && STYLE.lib && Date.now() - STYLE.at < 60e3) return STYLE;
-  const SL = await styleJs(), r = await FS.read([...SL.DIR, SL.FILE]);
+  const SL = await styleJs();
+  const [r, files, vids] = await Promise.all([
+    FS.read([...SL.DIR, SL.FILE]), FS.list(SL.DIR).catch(() => []), SL.cloudVideos(FS.read)
+  ]);
+  for (const e of files) if (e.kind === 'file' && VID_RE.test(e.name)) vids.set(e.name, '');
   STYLE.lib = SL.parse(C.decodeText(r.buf).text);
-  try { STYLE.vids = new Set((await FS.list(SL.DIR)).filter(e => e.kind === 'file' && VID_RE.test(e.name)).map(e => e.name)); } catch (e) { STYLE.vids = new Set(); }
+  STYLE.vids = vids;
   try { STYLE.own = unbom(C.decodeText((await FS.read(at([F.name, '提示词', '全局资产', '全片_光影总基调.txt']))).buf).text).trim(); } catch (e) { STYLE.own = ''; }
   STYLE.at = Date.now();
   return STYLE;
@@ -1848,9 +1876,18 @@ function sampleBtn(vid, media, urls) {
   const b = h('button', { class: 'fl-link', type: 'button', title: '同一段戏（深夜小面馆）用这种风格出的 10 秒样片', onclick: async () => {
     b.disabled = true; b.textContent = '在读样片…';
     try {
-      const r = await FS.read([...window.StyleLib.DIR, vid]), u = URL.createObjectURL(new Blob([r.buf], { type: 'video/mp4' }));
-      if (urls) urls.push(u);
-      media.replaceChildren(h('video', { src: u, controls: '', autoplay: '', playsinline: '' })); b.remove();
+      const cloud = STYLE.vids.get(vid);
+      const u = cloud || URL.createObjectURL(await FS.file([...window.StyleLib.DIR, vid]));
+      if (!cloud && urls) urls.push(u);
+      const video = h('video', { src: u, controls: '', autoplay: '', playsinline: '' });
+      if (cloud) {
+        video.addEventListener('loadeddata', () => b.remove(), { once: true });
+        video.addEventListener('error', () => {
+          media.replaceChildren(); b.disabled = false; b.textContent = '看样片';
+          toast('云上的样片暂时打不开', 'err');
+        }, { once: true });
+      } else b.remove();
+      media.replaceChildren(video);
     } catch (e) { b.disabled = false; b.textContent = '看样片'; toast('样片读不了：' + e.message, 'err'); }
   } }, '看样片');
   return b;

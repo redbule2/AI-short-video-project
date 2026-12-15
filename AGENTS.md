@@ -18,14 +18,13 @@
 
 ## 分工（2026-12-05 用户定）
 
-- 出图找 Codex（`codex-chat`、`chatgpt-mode-image`）。
-- 文字活（提示词、解说词等）找 Antigravity 的 Gemini（`antigravity-chat`，`--cwd` 指到项目文件夹）：用 Gemini 4 Neon、推理深度 Extra High（`--model gemini-4-neon-xhigh`）；整理格式、出 PDF 这类杂活用 Gemini 4 Hydrogen Medium（`--model gemini-4-hydrogen-medium`）。
+- Codex 自己需要生图时，直接用内置的 `image_gen`，不调用出图技能。`codex-chat`、`chatgpt-mode-image` 留给外部助手调用（2026-12-12 用户定）。
 
 ## 技能
 
 本项目封闭，只用 `.agents/skills/` 里的技能（所有 AI 共用，不另建副本），按需读取对应的 `SKILL.md`：
 
-- `sd25-pe`：处理 Seedance 2.5 提示词，视频提示词的格式也照它；写哪一块，先查 `.agents\skills\annotate-live\sd25-pe地图.md`，照它看那几节。挂的素材记进 `资产\参考素材映射.json`，交稿前跑 `通用工具\核对参考素材.py`。
+- `sd25-pe`：处理 Seedance 2.5 提示词，视频提示词的格式也照它；写之前看一遍格式图 `通用工具\流水线\视频提示词格式.html`，新写的分镜一律五栏，改旧稿照原样；写哪一块，先查 `.agents\skills\annotate-live\sd25-pe地图.md`，照它看那几节。挂的素材记进 `资产\参考素材映射.json`，交稿前跑 `通用工具\核对参考素材.py`。
 - `script-shotlist-format`：写或改剧本、镜头表。项目管理照这套格式读写剧本。
 - `alterlab-cdm-film-analysis`：逐镜分析摄影、剪辑、美术、表演及声音；重要判断记录时间位置、可见／可听证据与其他解释，不能凭风格标签猜设备或出品方。
 - `analyze-video`：从本地参考片提炼可复用的视听规则和内容变量；本项目只采用分析与迁移部分，不调用 Novoads API、不继承其自动生成、固定15秒或逐镜时间码流程。实际分镜继续由 sd25-pe 按用户现行七段、独立参数卡、禁止BGM及即梦新草稿规则编写。

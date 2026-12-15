@@ -1,8 +1,29 @@
 'use strict';
 // 人物设定里只保存平常的声音。说这一句时的变化只进提示词，永远不写回人物表。
-module.exports = function ({ Voice, Taici, check, fail }) {
+module.exports = function ({ Voice, Taici, check, fail, readFlow, jsonIn, TAIL }) {
   const rows = flow => (Array.isArray(flow && flow.人物) ? flow.人物 : []).filter(x => x && x.名 && x.名 !== Voice.NARRATOR);
   const fields = Voice.FIELDS;
+  const 拟音色 = {
+    title: j => '拟音色 · ' + j.名, key: j => j.名,
+    async book(j) {
+      const flow = await readFlow(j.项目), row = rows(flow).find(x => x.名 === j.名);
+      if (!row) throw fail('全片设定里找不到这个人物，请先保存人物。');
+      const known = Voice.profile(j.参数 && j.参数.音色描述 ? j.参数 : row);
+      return ['# 任务：为「' + j.名 + '」拟一份平常说话的音色描述',
+        '只给建议，用五个短语写清楚这个人平时说话的样子。已有的尽量保留。只看下列文字，不猜口音，不声称听过录音。',
+        '年龄感写听起来多大，声线质感写听起来厚薄、明暗等，语速写平常快慢，情绪底色写平日给人的感觉，发声习惯写咬字、用气等习惯。不要写某一句里的临时情绪。',
+        '梗概：' + (flow.梗概 || '未填'), '人物：' + row.名 + '　' + (row.描写 || ''), '已有描述：' + JSON.stringify(known),
+        '只回一个 JSON 对象，填满五项，每项写一个短语，项内不用逗号。', JSON.stringify(Object.fromEntries(fields.map(k => [k, '…']))), TAIL].join('\n');
+    },
+    async apply(j, text) {
+      const data = Voice.profile({ 音色描述: jsonIn(text) });
+      const missing = fields.filter(k => !Voice.phrase(data[k]) || /^(?:[.…—\-]+|无|待填|同上)$|[〔〕{}【】\r\n]/.test(data[k]) || data[k] === k);
+      if (missing.length) throw fail('AI 没按要的格式回，请补好' + missing.join('、'));
+      j.音色描述 = data;
+      return { 结果: '已拟好「' + j.名 + '」的音色，去全片设定里看看，合适再采用。' };
+    },
+  };
+
   // 任务书和验收用同一份设定，避免等回复时另一个窗口改动了人物表。
   function part(j, flow, kind, mode = '') {
     if (kind === '唱歌') return '';
@@ -26,5 +47,5 @@ module.exports = function ({ Voice, Taici, check, fail }) {
     const bad = check(text, before, { ...options, profiles: j.人物音色 });
     if (bad.length) throw fail('AI 没按要的格式回：' + bad.slice(0, 4).join('；') + '。补齐后再交，保留原话。');
   }
-  return { part, mustOk };
+  return { 拟音色, part, mustOk };
 };

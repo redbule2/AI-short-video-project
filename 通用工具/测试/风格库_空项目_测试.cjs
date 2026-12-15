@@ -17,7 +17,7 @@ function node(tag, attrs, ...children) {
 }
 function walk(n, fn) { if (!n || typeof n !== 'object') return; fn(n); for (const c of n.children || []) walk(c, fn); }
 function textOf(n) { return n && typeof n === 'object' ? (n.children || []).map(textOf).join(' ') : String(n ?? ''); }
-async function open({ project = '', online = true, failRead = false, includeMedia = true } = {}) {
+async function open({ project = '', online = true, failRead = false, includeMedia = true, includeCloud = false, toast = () => {} } = {}) {
   const root = node('div', { id: 'wf' });
   const getById = id => { let found = null; walk(root, n => { if (n.attrs.id === id) found = n; }); return found; };
   const reads = [], writes = [], mediaReads = [];
@@ -28,12 +28,19 @@ async function open({ project = '', online = true, failRead = false, includeMedi
     LINK: { on: online }, F: { name: project, projects: project ? [project] : [], doc: project ? { 场: [], rest: {} } : null },
     C: { decodeText: buf => ({ text: Buffer.from(buf).toString('utf8') }) },
     FS: {
-      async read(parts) { reads.push(parts); if (failRead) throw new Error('模拟风格库读取失败'); const buf = fixtures.get(parts.at(-1)); if (!buf) throw new Error('没有这个文件'); return { buf }; },
+      async read(parts) {
+        reads.push(parts);
+        if (failRead) throw new Error('模拟风格库读取失败');
+        const name = parts.at(-1), buf = fixtures.get(name);
+        if (!buf || (name === '云端视频.json' && !includeCloud)) throw new Error('没有这个文件');
+        return { buf };
+      },
       async list() { return entries.filter(name => includeMedia || !/\.mp4$/i.test(name)).map(name => ({ name, kind: 'file', mtime: 0 })); },
       async file(parts) { mediaReads.push(parts); return new Blob(['sample'], { type: 'video/mp4' }); },
       async write(...args) { writes.push(args); }, async mkdir(...args) { writes.push(args); }
     },
     h: node, icon: name => node('i', null, name),
+    toast,
     secHead: (...xs) => node('header', null, ...xs),
     str: v => String(v == null ? '' : v), two: v => String(v).padStart(2, '0'),
     timeOf: v => Date.parse(String(v || '').replace(' ', 'T')) || 0, unbom: s => s.replace(/^\uFEFF/, ''),
@@ -96,4 +103,47 @@ test('尚未下载样片时仍能显示风格文字，不创建空的播放入�
   walk(x.root, n => { if (n.attrs.class === 'fg-play') buttons++; });
   assert.equal(buttons, 0);
   assert.equal(x.writes.length, 0);
+});
+
+test('只有云端清单时，样片仍能播放、下载和在播放失败后重试', async () => {
+  const notices = [];
+  const x = await open({ includeMedia: false, includeCloud: true, toast: message => notices.push(message) });
+  const names = JSON.parse(fixtures.get('云端视频.json').toString('utf8'));
+  const cards = [];
+  walk(x.root, n => { if ((n.attrs.class || '').split(' ').includes('fg-v')) cards.push(n); });
+  assert.equal(cards.length, names.length);
+  const downloads = new Map();
+  walk(x.root, n => { if (n.tag === 'a' && n.attrs.download) downloads.set(n.attrs.download, n.attrs.href); });
+  assert.deepEqual([...downloads.keys()].sort(), [...names].sort());
+  for (const [name, href] of downloads) {
+    assert.equal(new URL(href).protocol, 'https:');
+    assert.equal(decodeURIComponent(new URL(href).pathname), '/style-videos/' + name);
+  }
+  let button, link, player;
+  walk(cards[0], n => { if (n.attrs.class === 'fg-play') button = n; if (n.attrs.download) link = n; });
+  await button.dispatch('click');
+  walk(cards[0], n => { if (n.tag === 'video') player = n; });
+  assert.equal(player.attrs.src, link.attrs.href);
+  assert.equal(x.mediaReads.length, 0);
+  await player.dispatch('error');
+  assert.equal(button.disabled, false);
+  assert.match(notices.at(-1), /云上的视频暂时打不开/);
+  assert.equal(x.writes.length, 0);
+});
+
+test('同时有本机和云端的样片只显示一次，并优先播放本机文件', { skip: !entries.some(n => /\.mp4$/i.test(n)) }, async () => {
+  const x = await open({ includeCloud: true });
+  const names = new Set([...JSON.parse(fixtures.get('云端视频.json').toString('utf8')), ...entries.filter(n => /\.mp4$/i.test(n))]);
+  const cards = [];
+  walk(x.root, n => { if ((n.attrs.class || '').split(' ').includes('fg-v')) cards.push(n); });
+  assert.equal(cards.length, names.size);
+  const local = cards.find(n => textOf(n).includes('在文件夹里显示') && textOf(n).includes('下载视频'));
+  assert.ok(local, '同一条应有下载入口，也能打开本机文件夹');
+  let button, player;
+  walk(local, n => { if (n.attrs.class === 'fg-play') button = n; });
+  await button.dispatch('click');
+  walk(local, n => { if (n.tag === 'video') player = n; });
+  assert.match(player.attrs.src, /^blob:/);
+  assert.equal(x.mediaReads.length, 1);
+  URL.revokeObjectURL(player.attrs.src);
 });

@@ -79,3 +79,33 @@ test('贴给 AI 的是 scene-desc：三步、写出来的样子、怎么用进�
   assert.ok(times(JOBS, 'await sceneSkill()') >= 4, '写字、按批注改字、照图核场景描述、写视频提示词都要贴 scene-desc');
   assert.ok(!/skill\(\s*'scene-geo'/.test(JOBS) && !JOBS.includes('GEO_PARTS') && !JOBS.includes('GEO_TRIM'), 'jobs.js 还在读废除的 scene-geo');
 });
+
+/* 场景只写一处（2026-12-05 他定）：【主体与关系】最前面三行；素材里的场景句只说那张图管什么、不要什么。
+   起因：稿里两处都写——素材句带着「左侧北边茅草棚、右侧南边木楼」，【主体与关系】开头又讲一遍。几处规矩说的要一样，程序把关在 素材职责_测试.cjs */
+test('场景只写一处：任务书、技能、地图、格式图说的一样；规矩里给的场景句自己过得了检查', () => {
+  const use = said('SCENE_USE'), read = f => fs.readFileSync(path.resolve(__dirname, '../..', f), 'utf8');
+  for (const s of ['只写这一处', '「方向：」「锚点：」「要用的场地：」', '素材里的场景句只说那张图管什么、不要什么']) assert.ok(use.includes(s), '怎么用那句少了：' + s);
+  const two = '〔场景名〕参考@图片4，只采用空间、布局和光线，不采用图中人物。', one = '@图片4用于〔场景名〕的空间、布局和光线，不采用图中人物。';
+  for (const s of [one, two, '只写在【主体与关系】最前面（第 4 条）', '场景只写在这一处，素材句里不写']) assert.ok(JOBS.includes(s), '提示词格式里少了：' + s);
+  for (const s of ['只放【主体与关系】开头', '素材里的场景句不写方向、场地']) assert.ok(SKILL.includes(s), 'scene-desc 少了：' + s);
+  const map = read('.agents/skills/annotate-live/sd25-pe地图.md'), fig = read('通用工具/流水线/视频提示词格式.html');
+  for (const s of ['场景只写一处：【主体与关系】最前面', '哪边是什么、从哪往哪看不写在这一句里', '场景放最前面（方向、锚点、要用的场地），只写这一处']) assert.ok(map.includes(s), '地图少了：' + s);
+  for (const s of ['场景只写在这里，放最前面', '>方向：<', '>锚点：<', '>要用的场地：<', '不写哪边是什么']) assert.ok(fig.includes(s), '格式图少了：' + s);
+  const Duty = require('../公用/素材职责.js'), wrap = rows => ['【生成目标】', '甲给乙递书。', '', ...rows, '', '【事件脚本】', '镜头1：甲递书。'].join('\n');
+  assert.deepEqual(Duty.check(wrap(['【场景】', two, two.replace('〔场景名〕', '〔场景名〕朝西反打')])).map(x => x.code), []);
+  assert.deepEqual(Duty.check(wrap(['【参考素材职责】', one])).map(x => x.code), []);
+});
+
+/* 同一个场景挂了几张图（2026-12-06 他定）：素材里要有一句点明它们是同一个场景。几处规矩说的要一样，程序把关在 素材职责_测试.cjs */
+test('同一个场景几张图要点明：任务书、技能、地图、格式图都说了；规矩里给的那一句自己过得了检查', () => {
+  const read = f => fs.readFileSync(path.resolve(__dirname, '../..', f), 'utf8');
+  const same = '@图片4、@图片5共同定义〔场景名〕，是同一个场景。';
+  assert.ok(JOBS.includes('这几句后面再加一句点明它们是同一个场景：「' + same + '」'), '提示词格式里少了点明同一个场景那一句');
+  assert.ok(SKILL.includes('一个场景几张图，素材里点明是同一处'), 'scene-desc 少了这一条');
+  assert.ok(read('.agents/skills/annotate-live/sd25-pe地图.md').includes('同一个场景挂几张图，加一句点明是同一个场景'), '地图少了这一条');
+  assert.ok(read('通用工具/流水线/视频提示词格式.html').includes('几张图要点明是同一处'), '格式图少了这一条');
+  const Duty = require('../公用/素材职责.js'), wrap = rows => ['【生成目标】', '甲给乙递书。', '', ...rows, '', '【事件脚本】', '镜头1：甲递书。'].join('\n');
+  const east = '〔场景名〕朝东参考@图片4，只采用空间、布局和光线，不采用图中人物。', west = '〔场景名〕朝西反打参考@图片5，只采用空间、布局和光线，不采用图中人物。';
+  assert.deepEqual(Duty.check(wrap(['【场景】', east, west, same])).map(x => x.code), []);
+  assert.deepEqual(Duty.check(wrap(['【场景】', east, west])).map(x => x.code), ['same']);
+});

@@ -9,7 +9,7 @@
          没有的才传（resource upload 加同一个编号，再 node create 成独立素材节点）
      三  视频节点：没有就新建草稿，同名的草稿就在它上面接着做；存好回读，提示词一字不差、素材先后、参数都要对
      四  报价，不超过上限（没填就照报价）才确认积分，提交一次（提交编号先记下，回话丢了用原编号只读查，不重提）
-     五  等出完（等待超时不算失败，接着等），下载到 成片/第N段，核大小和 SHA-256
+     五  等出完（每 10 分钟页面提醒，满 40 分钟改为每 2 分钟查原单），下载到 成片/第N段，核大小和 SHA-256
    每一步记进这一回任务文件夹：出片进度.json（编号、到哪一步；不记积分凭证）、出片记录.log（跑过的命令，凭证和提示词全文不记）。
    服务重开后照 出片进度.json 接着做；提交过的只等、只下载，不再花积分。做完在 资产/生成记录.json 记一条（和 Codex 记的同一个样子）。
    出错就停：说清楚花没花积分、要人做什么。不改提示词、不换素材、不重试花钱的那一步。
@@ -20,7 +20,7 @@ const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
 
-module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, cmds = { check: async () => '' }, withFileLocks = async (paths, fn) => fn(), now = () => Date.now(), WAIT_MAX = 40 * 60e3, PAUSE = 5000, TICK = 1000, marks = null, Models = require(path.resolve(__dirname, '../../../通用工具/公用/即梦模型.js')) }) {   // marks：公用/难点标红.js（出片去掉〖〗）   // Models：公用/即梦模型.js（即梦的模型叫什么、能怎么出，12-11）   // cmds：jm-cmds.js（命令行还认不认流水线的命令）
+module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, cmds = { check: async () => '' }, withFileLocks = async (paths, fn) => fn(), now = () => Date.now(), PAUSE = 5000, TICK = 1000, marks = null, Models = require(path.resolve(__dirname, '../../../通用工具/公用/即梦模型.js')) }) {   // marks：公用/难点标红.js（出片去掉〖〗）   // Models：公用/即梦模型.js（即梦的模型叫什么、能怎么出，12-11）   // cmds：jm-cmds.js（命令行还认不认流水线的命令）
   const KIND = { 图片: 'image', 视频: 'video', 音频: 'audio' };
   const B32 = '0123456789abcdefghjkmnpqrstvwxyz';   // 节点编号：node_ 加 10 个小写 Crockford Base32（即梦命令行自己核这个格式）
   const fail = m => Object.assign(new Error(m), { plain: true });
@@ -99,18 +99,25 @@ module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, c
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(cid)) throw fail('出片设置里的画布网址认不出是哪张画布：没出片、没花积分');
     if (!/^[A-Za-z0-9_-]{0,40}$/.test(profile)) throw fail('出片设置里的登录位名字不对：没出片、没花积分');
     const step = t => { j.步骤 = t; note('== ' + t); };
-    const nap = ms => new Promise(r => { j.醒 = r; setTimeout(r, ms); });   // 点了停就叫醒（jobs.js 的 cancel）
-    const left = () => st.已提交 ? '已经提交了，即梦那边照样在出（节点 ' + st.节点.id + '）' : '还没提交，没花积分';
+    const nap = ms => new Promise(resolve => {   // 点了停就叫醒，长等的计时器也一起收掉
+      const wake = () => { clearTimeout(timer); j.醒 = null; resolve(); };
+      const timer = setTimeout(wake, ms);
+      j.醒 = wake;
+    });
+    const left = () => st.已提交 || st.等节点 ? '已经提交了，即梦那边照样在出（节点 ' + st.节点.id + '）' : st.提交 ? '提交结果待核对，先不要重提' : '还没提交，没花积分';
     const halt = () => { if (j.停) throw fail('停掉了：' + left() + (st.已提交 ? '。出好以后再点「批准出片」会直接下载，不再扣积分' : '')); };
     async function cli(args, { timeout = 90e3, job } = {}) {
       const full = ['--non-interactive', ...(profile ? ['--profile', profile] : []), ...args, '--format', 'json'];
       let r;
       try { r = await run(JM, full, { timeout, job }); } catch (e) { r = { code: -1, out: '', err: e.message }; }
       let o = null;
-      try { o = JSON.parse(r.out); } catch (e) { /* 不是 JSON */ }
+      try { o = JSON.parse(String(r.out || '').trim() || r.err); } catch (e) { /* 等待超时等错误会写到 stderr */ }
       const res = { code: r.code, ok: r.code === 0 && !!o && o.ok !== false, data: (o && o.data) || null, partial: (o && o.partialData) || null,
         error: (o && o.error) || (r.code === 0 && o ? null : { message: String(r.err || r.out || '').trim().slice(0, 300) || '即梦命令行没回话' }), req: (o && o.meta && o.meta.requestId) || '' };
-      await note(scrub(args) + ' → ' + (res.ok ? '好' : '没成：' + why(res)) + (res.ok && res.req ? '（' + res.req + '）' : ''));
+      const waiting = args[0] === 'operation' && args[1] === 'wait' && res.error?.code === 40011;
+      const state = args[0] === 'operation' && res.data?.state;
+      const result = waiting ? '还没有结果' : !res.ok ? '没成：' + why(res) : state ? '查到 ' + state : '好';
+      await note(scrub(args) + ' → ' + result + ((res.ok || waiting) && res.req ? '（' + res.req + '）' : ''));
       return res;
     }
     async function show(ids) {   // 节点编号 → 节点（画布上没有的不在里面）
@@ -175,38 +182,54 @@ module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, c
       if (!ok) throw fail('素材「' + r.name + '」传上去了，画布上的节点没建好：' + why(nc) + '。没出片、没花积分，过一会儿再点「批准出片」');
       return u.节点;
     }
-    const late = (t0, id) => { if (now() - t0 > WAIT_MAX) throw fail('等了 ' + mins(WAIT_MAX) + '还没出完：即梦那边照样在出（节点 ' + id + '）。过一会儿再点「批准出片」，出好了会直接下载，不再扣积分'); };
-    async function waitOp(sid, t0) {   // 等出完：一回最多等一分钟，等待超时（退出码 20）接着等，不重提。先查一回再看过没过时（服务停了很久再接着的，片子可能早好了）
+    // 已经交到即梦的只查原单。40 分钟后每两分钟查一次，服务重开也沿用原来的起点。
+    function progress(t0, errs = 0) {
+      const elapsed = now() - t0, slow = elapsed >= 40 * 60e3;
+      step((errs ? '暂时查不到进度，' : '即梦已接单，') + '已等 ' + mins(elapsed) + (slow ? '。后台每 2 分钟查一次，出好自动下载' : ''));
+      return slow;
+    }
+    const failed = /^(failed|canceled|cancelled|rejected)$/i;
+    const checkError = detail => fail('一直查不到出片进度：' + detail + '。请先核对即梦画布上的原任务（节点 ' + st.节点.id + '），不要重复提交');
+    async function waitOp(sid, t0) {
       for (let errs = 0; ;) {
         halt();
-        step('即梦在出片，等了 ' + mins(now() - t0));
-        j.等即梦 = true;
-        const r = await cli(['operation', 'wait', sid, '--project-id', cid, '--timeout', '60s', '--interval', '10s'], { timeout: 150e3, job: j });
-        j.等即梦 = false;
+        const slow = progress(t0, errs);
+        const args = slow ? ['operation', 'status', sid, '--project-id', cid]
+          : ['operation', 'wait', sid, '--project-id', cid, '--timeout', '60s', '--interval', '10s'];
+        const r = await cli(args, { timeout: 150e3, job: j });
         halt();
         const d = r.data || r.partial || {}, s = String(d.state || '').toLowerCase();
+        if (failed.test(s) || (d.resources || []).some(x => x && failed.test(x.state || x.status))) throw fail('即梦没出成：' + whyRes(d) + '（节点 ' + st.节点.id + '）。提示词、素材都没改；积分一般会退回，以即梦账单为准');
         if (r.ok && /^(succeeded|success)$/.test(s)) {
           const x = (d.resources || []).find(v => v && v.resourceId && /^(succeeded|success)$/i.test(String(v.state || v.status || 'succeeded')));
           if (x) return x.resourceId;
           throw fail('即梦说出好了，可是没给片子的编号：去画布上看节点 ' + st.节点.id);
         }
-        if (/^(failed|canceled|cancelled|rejected)$/.test(s)) throw fail('即梦没出成：' + whyRes(d) + '（节点 ' + st.节点.id + '）。提示词、素材都没改；积分一般会退回，以即梦账单为准');
-        if (r.code === 20 || (r.error && r.error.code === 40011) || /^(accepted|pending|running)$/.test(s)) errs = 0;
-        else if (++errs >= 5) throw fail('一直查不到出片进度：' + why(r) + '。即梦那边可能还在出（节点 ' + st.节点.id + '）：过一会儿再点「批准出片」，出好了会直接下载，不再扣积分');
-        late(t0, st.节点.id);
-        j.等即梦 = true; await nap(errs ? PAUSE : TICK); j.等即梦 = false;
+        if (r.error?.code === 40011 || (r.ok && /^(accepted|pending|running)$/.test(s))) errs = 0;
+        else if (++errs >= 5) throw checkError(why(r));
+        await nap(slow ? 120 * TICK : errs ? PAUSE : TICK);
       }
     }
     async function waitNode(id, t0) {   // 画布上早就提交过的（不是这一回提交的，没有提交编号）：看节点上的片子
-      for (;;) {
+      for (let errs = 0; ;) {
         halt();
-        step('画布上这一条早就提交过了，在等它出完（等了 ' + mins(now() - t0) + '）');
-        const n = (await show([id])).get(id), rs = (n && n.resources) || [];
+        const slow = progress(t0, errs);
+        let n;
+        try { n = (await show([id])).get(id); }
+        catch (e) {
+          halt();
+          if (++errs >= 5) throw checkError(e.message);
+          await nap(slow ? 120 * TICK : PAUSE);
+          continue;
+        }
+        halt();
+        errs = 0;
+        const rs = (n?.resources || []).filter(v => v && (!st.等资源 || v.resourceId === st.等资源));
         const ok = rs.find(v => v && v.type === 'video' && v.status === 'success');
         if (ok) return ok.resourceId;
-        if (!rs.length || rs.every(v => v && /failed|canceled/i.test(String(v.status)))) throw fail('画布上这一条（节点 ' + id + '）没在出了，也没有出好的片子：再点一次「批准出片」');
-        late(t0, id);
-        j.等即梦 = true; await nap(10 * TICK); j.等即梦 = false;
+        if (!rs.length) throw fail('画布上找不到原来那条视频（节点 ' + id + '），请先核对，不要重复提交');
+        if (rs.every(v => failed.test(v.status))) throw fail('即梦没出成：' + whyRes({ resources: rs }) + '（节点 ' + id + '），没有重提');
+        await nap((slow ? 120 : 10) * TICK);
       }
     }
     const opDone = async sid => {   // 用原编号只读查：服务端收没收这次提交
@@ -222,8 +245,12 @@ module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, c
     const want = { title: P.节点名, prompt: '', mode: P.素材.length ? 'm2v' : 't2v', model: String(P.模型号 || ''), ratio: String(P.比例 || '16:9'), resolution: String(P.清晰度 || ''), secs: Number(P.秒数), refs: [] };   // 比例：出片计划里记的（11-30 起能出竖屏），以前的计划没记是 16:9
     if (!/^(16:9|9:16)$/.test(want.ratio)) throw fail('出片计划里的画面比例不对（' + want.ratio + '）：没出片、没花积分');
     const used = { 原有: 0, 改名: 0, 新传: 0 };
-    if (st.提交 && !st.已提交 && await opDone(st.提交)) { st.已提交 = true; await save(); }   // 服务重开前提交到一半：先用原编号查，收了就只等
-    if (!st.已提交 && !st.片) {
+    if (st.提交 && !st.已提交 && !st.等节点 && !st.片) {   // 服务重开前提交到一半：只查原编号，不能回到报价和提交
+      if (!await opDone(st.提交)) throw fail('还不能确认即梦是否接单（节点 ' + st.节点.id + '）。已保留原编号，没有重提，请先核对画布');
+      st.已提交 = true;
+      await save();
+    }
+    if (!st.已提交 && !st.等节点 && !st.片) {
       /* 一、本机先核（不连即梦） */
       step('在核对提示词和素材');
       if (await exists(out)) throw fail('成片里已经有 ' + clip + ' 了：没出片、没花积分。要再出一条，刷新页面再点「批准出片」，会排成下一个名字');
@@ -306,8 +333,13 @@ module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, c
         if (bad) throw fail('画布上已经有叫「' + want.title + '」的视频节点，提交过，和这回的稿不一样（' + bad + '）：没出片、没花积分。到画布上给它改个名，再点「批准出片」');
         const rs = A.resources || [], good = rs.find(v => v && v.type === 'video' && v.status === 'success');
         if (good) { st.片 = good.resourceId; st.沿用 = '画布上同名的这一条早就出好了，直接下载'; }
-        else if (rs.some(v => v && /running|pending/i.test(String(v.status)))) st.等节点 = true;
-        else again = true;   // 上回出失败了：照这回的批准在它上面再出一回
+        else if (rs.length && rs.every(v => v && failed.test(v.status))) again = true;   // 只有明确失败，才照用户这次的新批准再出
+        else {
+          const active = rs.filter(v => v && v.type === 'video' && /^(running|pending)$/i.test(v.status));
+          if (active.length !== 1 || !active[0].resourceId) throw fail('画布上无法确定原来那条视频（节点 ' + st.节点.id + '），没有重提，请先核对画布');
+          st.等节点 = true;
+          st.等资源 = active[0].resourceId;
+        }
         await save();
       }
       if (!st.片 && !st.等节点) {
@@ -368,7 +400,10 @@ module.exports = function makeJmVideo({ JM, run, HOME, log = () => {}, canvas, c
     /* 五、等出完 → 下载 */
     if (!st.片) {
       if (!st.等起) { st.等起 = now(); await save(); }
-      st.片 = st.已提交 && st.提交 ? await waitOp(st.提交, st.等起) : await waitNode(st.节点.id, st.等起);
+      j.等即梦 = true;
+      j.出片等起 = st.等起;
+      try { st.片 = st.已提交 && st.提交 ? await waitOp(st.提交, st.等起) : await waitNode(st.节点.id, st.等起); }
+      finally { j.等即梦 = false; delete j.出片等起; }
       await save();
     }
     if (!st.文件) {

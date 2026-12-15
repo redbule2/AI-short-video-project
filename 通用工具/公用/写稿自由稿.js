@@ -26,7 +26,7 @@
     if (document.getElementById('free-draft-css')) return;
     const css = document.createElement('style');
     css.id = 'free-draft-css';
-    css.textContent = '.free-draft #askAll, .free-draft #previewBtn, .free-draft #refBtn, .free-draft #sendNotes, .free-draft #rail, .free-draft .editor-side, .free-draft .free-footer, .free-draft .whole-note, .free-draft #tip { display: none !important; }';
+    css.textContent = '.free-draft #askAll, .free-draft #pdfBtn, .free-draft #refBtn, .free-draft #sendNotes, .free-draft #rail, .free-draft .editor-side, .free-draft .free-footer, .free-draft .whole-note, .free-draft #tip { display: none !important; }';
     document.head.append(css, h('link', { rel: 'stylesheet', href: '公用/写稿自由稿.css' }));
   }
   function nav() {   // 标题右边：人物小牌子（跟标题一起钉在顶上，不跟着纸滚走），最右「提炼分镜」

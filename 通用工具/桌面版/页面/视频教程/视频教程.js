@@ -258,18 +258,31 @@ async function unpublish(l) {
 }
 
 /* ---------- 画 ---------- */
+const lessonNumber = l => l.displayNo ?? l.no;
+const showNumberWhenDone = l => l.displayNo > 0 && !l.subNo;
+function lessonLabel(l) {
+  if (l.intro) return '课外的片';
+  const no = lessonNumber(l);
+  if (!l.subNo) return '第 ' + no + ' 课';
+  return (no ? '第 ' + no + ' 课 · ' : '') + '子课 ' + l.subNo;
+}
 function syncRow(id) {
   const row = rows.get(id), l = L.find(courses, id);
   if (!row || !l) return;
   const done = L.isDone(state, id), len = L.lengthOf(state, id), no = row.querySelector('.vt-no');
-  if (row.classList.contains('done') !== done || !no.firstChild) { row.classList.toggle('done', done); no.replaceChildren(done ? icon('check') : l.intro ? '序' : String(l.no)); }
+  if (row.classList.contains('done') !== done || !no.firstChild) {
+    row.classList.toggle('done', done);
+    const badge = l.intro ? '序' : l.subNo ? '附' : String(lessonNumber(l));
+    no.replaceChildren(done && !showNumberWhenDone(l) ? icon('check') : badge);
+  }
   row.querySelector('.vt-dur').textContent = dlText(l) || (len ? L.clock(len) : '');
   const c = courses.find(x => x.name === l.course);
-  heads.get(l.course).textContent = '看完 ' + L.doneCount(state, c.lessons) + ' / ' + c.lessons.length;
+  const counted = L.countedLessons(c);
+  heads.get(l.course).textContent = '看完 ' + L.doneCount(state, counted) + ' / ' + counted.length;
   drawSum();
 }
 function drawSum() {
-  const all = L.flat(courses), sum = $('vt-sum');
+  const all = courses.flatMap(L.countedLessons), sum = $('vt-sum');
   sum.hidden = !all.length;
   sum.textContent = courses.length + ' 套 · ' + all.length + ' 课 · 看完 ' + L.doneCount(state, all) + ' 课' + (cloudSay ? ' · ' + cloudSay : '');
 }
@@ -281,8 +294,10 @@ function drawList() {
     heads.set(c.name, seen);
     return h('details', { class: 'vt-course', open: opened.has(c.name), ontoggle: e => opened[e.target.open ? 'add' : 'delete'](c.name) },
       h('summary', { title: c.name }, h('h2', null, icon('chev'), h('span', { class: 'vt-cname' }, c.name), seen)), c.lessons.map(l => {
-      const row = h('button', { type: 'button', class: 'vt-row', title: l.title, 'data-id': l.id, onclick: () => go(l) },
-        h('span', { class: 'vt-no' }), h('span', { class: 'vt-name' }, l.title), L.lockedOf(l) ? h('span', { class: 'vt-lock', title: '加密课：只在本软件里放得出来' }, '加密') : null, h('span', { class: 'vt-dur' }));
+      const row = h('button', { type: 'button', class: l.subNo ? 'vt-row vt-sub' : 'vt-row', title: l.title, 'data-id': l.id, onclick: () => go(l) },
+        h('span', { class: 'vt-no' }), h('span', { class: 'vt-name' }, l.title),
+        showNumberWhenDone(l) ? h('span', { class: 'vt-done', role: 'img', title: '已看完', 'aria-label': '已看完' }, icon('check')) : null,
+        L.lockedOf(l) ? h('span', { class: 'vt-lock', title: '加密课：只在本软件里放得出来' }, '加密') : null, h('span', { class: 'vt-dur' }));
       rows.set(l.id, row);
       return row;
     }));
@@ -294,7 +309,7 @@ function drawInfo() {
   const l = cur, { prev, next } = L.around(courses, l.id);
   info.replaceChildren(...[   // 空的那几样拿掉：replaceChildren 会把 null 写成字
     h('div', { class: 'vt-head' },
-      h('div', null, h('p', { class: 'vt-lead' }, l.course + ' · ' + (l.intro ? '课外的片' : '第 ' + l.no + ' 课')), h('h2', { class: 'vt-h' }, l.title)),
+      h('div', null, h('p', { class: 'vt-lead' }, l.course + ' · ' + lessonLabel(l)), h('h2', { class: 'vt-h' }, l.title)),
       h('div', { class: 'vt-nav' },
         h('button', { type: 'button', class: 'btn sm', disabled: !prev, title: prev ? prev.title : '', onclick: () => prev && go(prev) }, icon('chevL'), '上一课'),
         h('button', { type: 'button', class: 'btn sm', disabled: !next, title: next ? next.title : '', onclick: () => next && go(next) }, '下一课', icon('chev')))),

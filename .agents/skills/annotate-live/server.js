@@ -42,7 +42,9 @@ const jobs = require('./jobs.js')({ ROOT, TOOLS, log, withFileLocks: drafts.with
 const pc = require('./pc-files.js')({ ROOT, log, resolveParts, withLocks: drafts.withLocks });   // 资产页「从电脑里找」：整台电脑找图、复制进项目（11-14 加）
 const lib = require('./prompt-lib.js')({ ROOT, TOOLS, log });   // 写稿页「参考」：各项目现在的、历史记录里的视频提示词，挑一条摆在旁边（11-19 加）
 const naming = require('./naming-patrol.js')({ ROOT, TOOLS, log, withLocks: drafts.withLocks });   // 名字巡逻：隔五分钟扫一遍项目文件夹，名字、位置不合规矩的列在流水线顶栏（11-26 加）
-const pairs = require('./pair-keeper.js')({ ROOT, TOOLS, filmed, log, withLocks: drafts.withLocks });   // 提示词和它出的样片同进同出：谁挪了一样，另一样跟着收进历史记录（11-26 加）
+const pairs =require('./pair-keeper.js')({ ROOT, TOOLS, filmed, log, withLocks: drafts.withLocks });   // 提示词和它出的样片同进同出：谁挪了一样，另一样跟着收进历史记录（11-26 加）
+const assetSync = require('./asset-sync.js')({ ROOT, TOOLS, jobs, filmed, withLocks: drafts.withLocks, log });   // 资产改了自动核对：盯着资产，后台静默对用到它的、没出过片的提示词（12-02 加）
+const pdf = require('./pdf.js')({ PORT, log });   // 写稿页「导出 PDF」：在看不见的浏览器里打成 A4 PDF，存进「下载\提示词PDF」（12-07 加）
 const pfIntake = require('./pf-intake.js')({ ROOT, TOOLS, log, withLocks: drafts.withLocks });   // 小说改编的剧本送进流水线：一集一段当初步剧本收进来，动过的段不碰（12-14 加）
 /* 流水线「网盘」那一页：项目文件夹在阿里云网盘上的那一份（通用工具\网盘同步\网盘管理.js）。没装好不碍别的 */
 let wangpan = null;
@@ -238,7 +240,9 @@ async function handle(req, res) {
       if (url.pathname === '/api/prompts') return await lib.handle(req, res, url, { json });
       if (url.pathname === '/api/filmed') return await filmed.handle(req, res, url, { json, readBody });
       if (url.pathname === '/api/pairs') return await pairs.handle(req, res, url, { json });
+      if (url.pathname === '/api/asset-sync') return await assetSync.handle(req, res, url, { json });
       if (url.pathname === '/api/naming') return await naming.handle(req, res, url, { json, readBody });
+      if (url.pathname === '/api/pdf') return await pdf.handle(req, res, url, { json, readBody });
       if (url.pathname === '/api/pf-intake') return await pfIntake.handle(req, res, url, { json, readBody, httpErr });
       if (url.pathname.startsWith('/api/wangpan/')) { if (!wangpan) throw httpErr(404, '网盘那一页没装上，看服务的输出'); return await wangpan.handle(req, res, url); }
       if (url.pathname === '/api/adapt' || url.pathname.startsWith('/api/adapt/')) { if (!adapt) throw httpErr(503, '小说改编没装上，看服务的输出'); return await adapt.handle(req, res, url); }
@@ -272,7 +276,7 @@ function serve() {
       console.error(e.code === 'EADDRINUSE' ? `端口 ${PORT} 已经被占了，可能别的会话开着项目管理服务` : e.message);
       process.exit(1);
     });
-    server.listen(PORT, host, () => { if (!i) { log(`项目管理联动：http://localhost:${PORT}/　总文件夹 ${ROOT}`); pairs.watch(); } });   // 开好了就盯着提示词和样片（同进同出）
+    server.listen(PORT, host, () => { if (!i) { log(`项目管理联动：http://localhost:${PORT}/　总文件夹 ${ROOT}`); pairs.watch({ also: assetSync.onRel }); assetSync.begin(); } });   // 开好了就盯着提示词和样片（同进同出）；资产改了自动核对一起听这个 fs.watch
   });
 }
 

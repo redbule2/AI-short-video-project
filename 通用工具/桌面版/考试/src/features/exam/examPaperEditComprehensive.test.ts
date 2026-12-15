@@ -147,8 +147,8 @@ function question(type: ExamQuestionType, patch: Partial<EditableQuestion> = {})
   } satisfies EditableQuestion;
 }
 
-async function openPaper(paperId: string) {
-  routeState.query = { paperId };
+async function openPaper(paperId: string, query: Record<string, string> = {}) {
+  routeState.query = { paperId, ...query };
   const { useExamPaperEdit } = await import("./useExamPaperEdit");
   const edit = useExamPaperEdit();
   await flushMounted();
@@ -240,5 +240,25 @@ describe("新建实战综合卷不用选题型", () => {
     const comprehensive = await openPaper("p-new");
     expect(comprehensive.addQuestion("single")).toBeNull();
     expect(comprehensive.questions.value).toHaveLength(1);
+  });
+
+  it("新建实战综合卷时旧服务返回空卷，仍然能写并保存唯一的实战综合题", async () => {
+    const edit = await openPaper("p-empty", { kind: "comprehensive" });
+
+    expect(edit.isComprehensivePaper.value).toBe(true);
+    expect(edit.questions.value).toHaveLength(1);
+    expect(edit.questions.value[0]).toMatchObject({
+      type: "comprehensive",
+      stem: "",
+      score: 100
+    });
+    expect(edit.dirty.value).toBe(false);
+    expect(edit.addQuestion("practical")).toBeNull();
+
+    edit.questions.value[0].stem = "按剧情写提示词并提交成片";
+    expect(await edit.save()).toBe(true);
+    expect(savedQuestions()).toEqual([
+      expect.objectContaining({ type: "comprehensive", score: 100 })
+    ]);
   });
 });

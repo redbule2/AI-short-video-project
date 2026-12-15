@@ -118,7 +118,7 @@
    共用的东西（读写流水线.json、顶栏、步骤条、AI 任务）在 流水线.js。
    ============================================================ */
 'use strict';
-const X = { tasks: new Set(), notes: new Map(), open: new Set(), vids: [], side: new Map(), map: new Map(), secs: new Map(), dur: new Map(), fw: new Map(), filmed: new Map() };   // filmed：出过片的几版（11-22）   // 出片任务书、AI 批注、展开着的批注；这一段的视频、写稿过程文件、参考素材映射里的登记、视频多长
+const X = { tasks: new Set(), notes: new Map(), open: new Set(), vids: [], side: new Map(), map: new Map(), secs: new Map(), dur: new Map(), fw: new Map(), filmed: new Map(), sync: new Map(), syncOk: false };   // filmed：出过片的几版（11-22）；sync：资产改了自动核对的记录、syncOk：本机能不能后台核对（12-01）
 const PROMPT_BTN = true;   // 「写一条提示词」的入口。2026-11-12 他先说「先收起」，当晚资产确认完想在网页上写，问「为什么没有办法在网页上写」，就放回来了。改成 false 就又收起（已经有的稿照样列）
 const taskOf = window.Core.vpTask;   // 视频提示词_02.txt → 出片任务_02.txt；视频提示词_改1.txt → 出片任务_改1.txt；老名字 4-6_补1.txt → 4-6_出片任务_补1.txt（公用/核心.js，和本机服务那头同一份）
 const sideOf = name => name.replace(/\.txt$/i, '') + '_写稿.json';
@@ -168,6 +168,15 @@ async function loadExtra() {
   const filmed = new Map();   // 出过片的几版（11-22，本机服务 filmed.js）：原稿不能改，只能另存
   if (LINK.v >= 22) { try { for (const [n, f] of Object.entries((await (await LINK.req('GET', '/api/filmed?p=' + encodeURIComponent(F.name) + '&s=' + encodeURIComponent(s.段))).json()).版 || {})) filmed.set(n, f); } catch (e) { /* 问不到：照没出过片摆，存的时候服务照样拦 */ } }
   X.filmed = filmed;
+  const sync = new Map(); let syncOk = false;   // 资产改了自动核对的记录（12-01，本机服务 asset-sync.js；老服务没有）
+  if (LINK.v >= 31) {
+    try {
+      const r = await (await LINK.req('GET', '/api/asset-sync?p=' + encodeURIComponent(F.name) + '&s=' + encodeURIComponent(s.段))).json();
+      syncOk = !!r.autoOk;
+      for (const [k, v] of Object.entries(r.items || {})) if (k.startsWith(s.段 + '/')) sync.set(k.slice(s.段.length + 1), v);
+    } catch (e) { /* 问不到：先不摆 */ }
+  }
+  X.sync = sync; X.syncOk = syncOk;
   await loadFrameWords(s);
 }
 /* 出过片的一版另存成下一版（11-22 他定；11-23 晚又定：另存不看审片、批注）：打开写稿页照这一版接着改，
@@ -1237,10 +1246,42 @@ async function fixByAssets(s, e, ed) {
   await startJob({ 事: '按批注改提示词', 段: s.段, 批注: ['项目', F.name, ...rel].join('/') });
   rerender();
 }
+/* 资产改了自动核对（12-01 他定，本机服务 asset-sync.js）：对完的那一条说一句，改了字的能看改了哪几处；没做完的给「重试」，照旧能手点「照新资产改」 */
+function showSyncDiff(e, rec) {
+  dialog(close => dlgShell('自动核对改了哪几处 · ' + e.label, (rec.摘要 || ''), [
+    h('div', { style: 'display:flex;flex-direction:column;gap:10px;max-height:55vh;overflow:auto' },
+      (rec.改动 || []).map((x, i) => h('div', { style: i ? 'border-top:1px solid var(--line);padding-top:8px' : '' },
+        h('div', { class: 'faint small' }, '原来：' + x.原文),
+        h('div', { class: 'small', style: 'color:var(--dai);margin-top:3px' }, '改成：' + (x.改成 || '（删掉这一行）')))))
+  ], [h('button', { class: 'btn ink', 'data-focus': '', onclick: close }, '知道了')]));
+}
+async function ackSync(s, e) {
+  const rec = X.sync.get(e.name);
+  if (rec) rec.已读 = true;
+  rerender();
+  await LINK.req('POST', '/api/asset-sync?p=' + encodeURIComponent(F.name) + '&ack=' + encodeURIComponent(s.段 + '/' + e.name)).catch(() => {});
+}
+async function retrySync(s, e) {
+  try {
+    const r = await (await LINK.req('POST', '/api/asset-sync?p=' + encodeURIComponent(F.name) + '&s=' + encodeURIComponent(s.段) + '&n=' + encodeURIComponent(e.name))).json();
+    if (!r.autoOk) toast('本机没配 DeepSeek，后台核对不了：点「照新资产改」', 'err');
+    else if (r.started && r.started.length) { toast('后台在对 ' + e.label); await loadJobs(); rerender(); }
+    else toast(r.skipped && r.skipped[0] ? '这回没对：' + r.skipped[0].原因 : '这一条现在不用对');
+  } catch (err) { toast('没开成：' + err.message, 'err'); }
+}
+function syncLine(s, e, stale, busy) {
+  const rec = X.sync.get(e.name), link = (label, fn, cls) => h('button', { class: 'fl-link' + (cls ? ' ' + cls : ''), type: 'button', style: 'margin-left:8px', onclick: fn }, label);
+  if (!rec || busy) return null;   // 在对的时候下面那一行任务说着
+  if (!stale && !rec.已读 && (rec.状态 === '无冲突' || rec.状态 === '已同步')) return h('p', { class: 'fn-note', style: 'margin:8px 0 0' },
+    h('b', { style: 'color:var(--dai)' }, '已自动联动'), '：' + (rec.摘要 || ''), rec.改了 ? link('看改动', () => showSyncDiff(e, rec)) : null, link('知道了', () => ackSync(s, e), 'mute'));
+  if (stale && (rec.状态 === '未完成' || rec.状态 === '在核对')) return h('p', { class: 'fn-note warn', style: 'margin:6px 0 0' },   // 在核对却没有任务在做：停掉了，或者本机服务重开过
+    '后台自动核对没做完：' + (rec.错误 || '停掉了，或者本机服务重开过'), X.syncOk ? link('重试', () => retrySync(s, e)) : null);
+  return null;
+}
 /* 一条提示词那一行。made：这一版出过的样片（ReviewPop.madeOf：[{ vid, old }]，历史记录里的也算）；list：这一段的几条（审片弹窗认样片用） */
 function rowOf(s, e, made, list) {
   const tf = taskOf(e.name), stale = promptStale(s, e.name), hasTask = X.tasks.has(tf), imp = stale ? impactPrompt(s, e.name) : null;   // imp：影响清单说这一条要再看
-  const ed = stale && typeof AssetEdit === 'object' ? AssetEdit.after(assetEdits(s), promptSince(s, e.name)) : [];   // 资产改了（11-17）：这一条写好以后又改了哪几样
+  const ed = stale && typeof AssetEdit === 'object' ? AssetEdit.after(assetEdits(s, e.name), promptSince(s, e.name)) : [];   // 资产改了（11-17；12-01 精准到这一条实际用到的资产）
   const jobs = AI.jobs.filter(j => j.段 === s.段 && jobLive(j) && (j.名 === e.name || j.名 === tf));
   const note = X.notes.get(e.name), busy = jobs.length > 0, bmOld = bmStale(s, e), bmLost = vidRefs(e).some(r => !vidOf(r.path));
   const kws = frameWs(s, e), inStrip = new Set(kws.map(w => w.img)), restFr = frameRefsOf(s, e).filter(r => !inStrip.has(r.path));   // 这一条的关键帧（出关键帧那一套）
@@ -1265,6 +1306,7 @@ function rowOf(s, e, made, list) {
       h('button', { class: 'fl-ib', type: 'button', title: (fz ? '照审片批注交给 AI 改、' : '') + '出关键帧…、删除', 'aria-label': '更多：出关键帧、删除', onclick: ev => moreMenu(ev.currentTarget, s, e, busy, made) }, icon('more')))),
     imp ? h('p', { class: 'fn-note wf-asset', style: 'margin:8px 0 0' }, h('b', null, '剧本改了'), '：' + imp.为什么) : null,
     ed.length ? assetLine(s, e, ed, busy) : null,
+    syncLine(s, e, stale, busy),
     verLine(s, e),
     bmLine(s, e),
     frameLine(s, e, inStrip),

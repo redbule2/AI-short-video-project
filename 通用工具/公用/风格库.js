@@ -17,8 +17,23 @@
   const FIELDS = ['一句话', 'AI圈怎么用', '一眼认出', '别和它混', '影像风格', '摄影', '光色基调', '声音', '表演', '分镜常用拍法', '容易跑偏', '比例', '原片参考', 'AI圈例子', '样片提示词'];
   const OWN = '本项目自己的';
   const DIR = ['通用工具', 'AI短片风格库'], FILE = 'AI短片风格库.txt';   // 从总文件夹算起
+  const VIDEO = /\.(mp4|m4v|mov|webm)$/i;
+  const CLOUD = 'https://aivideo-tutorial-077438.oss-cn-hangzhou.aliyuncs.com/style-videos/';
   const T = v => String(v == null ? '' : v).trim();
   const names = s => T(s).split(/[、，,]/).map(T).filter(Boolean);
+
+  /* 安装包里带云端清单，视频点开才联网。旧工作文件夹没有清单时，仍可读本机样片。 */
+  async function cloudVideos(read) {
+    try {
+      const { buf } = await read([...DIR, '云端视频.json']);
+      const list = JSON.parse(new TextDecoder().decode(buf));
+      if (Array.isArray(list)) {
+        const files = list.filter(n => typeof n === 'string' && VIDEO.test(n) && !/[\\/:*?"<>|\x00-\x1f]/.test(n));
+        return new Map(files.map(name => [name, CLOUD + encodeURIComponent(name)]));
+      }
+    } catch (e) { /* 清单不可用，照常显示本机样片。 */ }
+    return new Map();
+  }
 
   /* 读风格库：{ list: [{ 名, 已定, 一句话, …, 样片 }], how: 「怎么用」那一段 } */
   function parse(text) {
@@ -70,5 +85,5 @@
     return ['', head, L('一句话'), L('影像风格'), L('摄影'), L('光色基调'), L('声音'), L('表演'), L('分镜常用拍法'), L('比例'),
       c.一眼认出 ? '一眼认出（招牌，只给你对照）：' + c.一眼认出 : '', c.容易跑偏 ? '容易跑偏（写的时候防着）：' + c.容易跑偏 : '', how, ...toneTail].filter(v => v !== '').join('\n');
   }
-  return { FIELDS, OWN, DIR, FILE, parse, find, marks, bookPart };
+  return { FIELDS, OWN, DIR, FILE, VIDEO, cloudVideos, parse, find, marks, bookPart };
 });

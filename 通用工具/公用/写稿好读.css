@@ -52,9 +52,7 @@
 .blk > .lab { flex: 0 0 100%; }
 .blist .ed { max-width: var(--rd-w); }
 .blk.ai:not(.mine):not(.noted):not(.red):not(:focus-within) { box-shadow: none; }   /* 「AI 写的」那道竖线不要了：标题上已经写着；你改过的、批过的照旧有 */
-/* 素材那几句：@图片N 做成实底牌子，小图大一点、方的 */
-[data-sec="refs"] .blist .ref { padding: 2px 9px 2px 2px; border-color: var(--qing); border-radius: 6px; background: var(--qing); color: var(--on-acc); }
-[data-sec="refs"] .blist .ref::before { width: 24px; height: 24px; border-radius: 4px; }
+/* 素材那几句排成图卡（12-07），样子在 写稿素材.css */
 
 /* ---------- 镜头卡 ---------- */
 .pshots { gap: 18px; }

@@ -4,6 +4,8 @@
      node scripts/try-update.mjs --keep   试完不卸，留着人自己点（再跑 --clean 卸掉、删干净）
      node scripts/try-update.mjs --clean  只卸掉、删干净
      node scripts/try-update.mjs --bad-sign  更新源摆一个签名不对的 0.0.2：该下完验不过、报错、不装，装着的还是 0.0.1
+     node scripts/try-update.mjs --far   更新源只摆 latest.yml、安装包地址写成另一个地方的完整地址（12-04 安装包搬到网盘，
+                                         老软件照服务器上那份去网盘下）：该去那个地方下好、装上
      加 --outside：在 Claude 应用（或别的商店版软件）的命令行里跑必须加。商店版软件开出来的程序，往 AppData 写的是它私下的一份；
                    升级后软件自己重开那回走的是系统，看的是真的那份，两边对不上（11-24 头两回就栽在这里：重开后找不到设置、脚本读不到日志）。
                    加了它，脚本经 WMI 把自己在外面重开一遍，这边只跟着念日志。
@@ -20,6 +22,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shotWindows, clickDialog } from './win-helpers.mjs';
+import feedTools from './feed.cjs';
 
 const DESK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TRIAL = path.join(DESK, 'build', 'trial');
@@ -60,6 +63,14 @@ function badFeed() {
   fs.mkdirSync(dir, { recursive: true });
   for (const f of [name, name + '.blockmap']) fs.copyFileSync(path.join(TRIAL, NEW, f), path.join(dir, f));
   fs.writeFileSync(path.join(dir, 'latest.yml'), read(path.join(TRIAL, NEW, 'latest.yml')).replace(/^signature:.*$/m, `signature: '${Buffer.alloc(64).toString('base64')}'`));
+  return dir;
+}
+/* 安装包在别处的更新源：只摆一份 latest.yml，安装包地址写成 base 上的完整地址（scripts/feed.cjs 的 farFeed） */
+function farDir(base) {
+  const dir = path.join(TRIAL, 'far-feed');
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'latest.yml'), feedTools.farFeed(read(path.join(TRIAL, NEW, 'latest.yml')), base));
   return dir;
 }
 function build(v) {
@@ -208,8 +219,11 @@ async function main() {
   fs.mkdirSync(DATA, { recursive: true });
   fs.writeFileSync(path.join(DATA, '设置.json'), JSON.stringify({ 工作文件夹: WORK, 端口: port }, null, 2));
   const bad = flags.has('--bad-sign');
-  const feed = await startFeed(feedPort, bad ? badFeed() : path.join(TRIAL, NEW));
-  console.log(`假更新源 ${url} 摆着 ${NEW}${bad ? '（签名不对的）' : ''}；工作文件夹 ${WORK}；端口 ${port}`);
+  const far = flags.has('--far');
+  const diskBase = far ? `http://127.0.0.1:${await freePort()}/` : '';
+  const disk = far ? await startFeed(Number(new URL(diskBase).port), path.join(TRIAL, NEW)) : null;   // 当网盘：只有它有安装包
+  const feed = await startFeed(feedPort, bad ? badFeed() : far ? farDir(diskBase) : path.join(TRIAL, NEW));
+  console.log(`假更新源 ${url} 摆着 ${NEW}${bad ? '（签名不对的）' : ''}${far ? `（只有 latest.yml，安装包在 ${diskBase}，当网盘）` : ''}；工作文件夹 ${WORK}；端口 ${port}`);
   let sawShortcut = false;
   try {
     const r = spawnSync(setupOf(OLD), ['/S', '/currentuser'], { windowsHide: true, timeout: 180000 });
@@ -286,10 +300,13 @@ async function main() {
     const man = JSON.parse(read(path.join(INSTALL, 'resources', 'tools', '清单.json')) || '{}');
     check(man.版本 === NEW, `装着的是 ${NEW}`);
     const asked = feed.served.filter(s => s.startsWith('GET /latest.yml')).length;
-    check(asked >= 2 && feed.served.some(s => s.startsWith(`GET /${path.basename(setupOf(NEW))} → 200`)), `更新源被问过 ${asked} 回、新版安装包下过`, feed.served.join('\n'));
+    const exeName = path.basename(setupOf(NEW));
+    check(asked >= 2 && (disk || feed).served.some(s => s.startsWith(`GET /${exeName} → 200`)), `更新源被问过 ${asked} 回、新版安装包${far ? '是去「网盘」' : ''}下的`, (disk || feed).served.join('\n'));
+    if (far) check(!feed.served.some(s => s.includes(exeName)), '安装包没问更新源要', feed.served.join('\n'));
   } finally {
     feed.close();
     console.log('更新源被要过：\n　' + feed.served.join('\n　'));
+    if (disk) { disk.close(); console.log('「网盘」被要过：\n　' + disk.served.join('\n　')); }
     if (flags.has('--keep')) console.log(`试装版留着：${INSTALL}。看完跑 node scripts/try-update.mjs --clean`);
     else {
       check(await clean(cache), '试装版卸掉了，设置、工作文件夹、更新缓存都删了');

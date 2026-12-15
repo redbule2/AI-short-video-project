@@ -1,0 +1,21 @@
+/* 公用 · 分屏的样子（公用/分屏.js，window.Screens）：一屏最多几张卡片，滚轮、PageDown、页码一下翻一屏。
+   颜色、字只用 皮肤.css 和 样式.css 的变量（各页要和自己的浮条一个样，在自己的 CSS 里再细调影子、字体）。
+   卡片的最小高度由各页自己写：min-height: var(--scr-slot)（不撑的那几张身上有 data-scr-free）。 */
+
+/* 分屏开着：滚动的盒子上有 data-scr-on。滚动由分屏自己管位置（不让浏览器按「锚点」自己挪），
+   滚动条的位置一直留着（滚动条一出一没，卡片宽度变了、高度跟着变，会来回重排） */
+[data-scr-on] { overflow-anchor: none; scrollbar-gutter: stable; }
+/* 最后一屏后面补的空白：让最后一屏也能滚到顶（滚动的盒子的 ::after 归分屏用） */
+[data-scr-on]::after { content: ""; display: block; height: var(--scr-tail, 0px); }
+/* 每一屏的头往下推：盖过各页原来给它写的 margin-top；撤掉分屏时属性和变量一起拿掉，不留痕迹 */
+[data-scr-start] { margin-top: var(--scr-push, 0px) !important; }
+
+/* 页码那一粒：[▲] 第 1–3 条 / 共 8 条 [▼]，挂在页面给的那个元素的右下角 */
+.scr-pager { position: absolute; right: 16px; bottom: 16px; z-index: 20; display: flex; align-items: center; gap: 2px; height: 44px; box-sizing: border-box; padding: 6px; background: var(--sheet); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow); font: 400 13px/1 var(--sans); color: var(--ink-2); white-space: nowrap; user-select: none; }
+.scr-pager[hidden] { display: none; }
+.scr-pager__btn { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); cursor: pointer; }
+.scr-pager__btn .ic { width: 17px; height: 17px; }
+.scr-pager__up .ic { transform: rotate(180deg); }
+.scr-pager__btn:hover:not(:disabled) { background: var(--paper-2); color: var(--ink); }
+.scr-pager__btn:disabled { opacity: .35; cursor: default; }
+.scr-pager__txt { padding: 0 6px; font-variant-numeric: tabular-nums; }

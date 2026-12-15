@@ -6,9 +6,10 @@
 <link rel="icon" href="data:,">
 <title>小说改编</title>
 <!-- 12-14 并进软件的前端框架：先接软件共用的样式（公用/样式.css：按钮、对话框、提示条；它自己再引 提示条.css、皮肤.css，
-     颜色照皮肤，软件的「设置」里换皮肤，这一页跟着变），再放这一页自己的（卡片、稿纸、旁栏、抽屉、页签）。
+     颜色照皮肤，软件的「设置」里换皮肤，这一页跟着变），再接共用的分屏（公用/分屏.css：一屏最多三张卡片、页码那一粒），再放这一页自己的（卡片、稿纸、旁栏、抽屉、页签）。
      标题用的思源宋体粗体接软件随身带的那一份（电脑上装了思源宋体的不会去取它） -->
 <link rel="stylesheet" href="../公用/样式.css">
+<link rel="stylesheet" href="../公用/分屏.css">
 <link rel="stylesheet" href="../公用/字体/思源宋体粗体/思源宋体粗体.css">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/script.css">
@@ -30,13 +31,14 @@
 </div>
 <noscript><div class="empty"><div class="empty__title">这个页面要开着脚本才能用</div></div></noscript>
 <!-- 软件共用的那一套，经典脚本，照这个顺序：核心.js 纯函数（按字比对）→ 底座.js 和本机服务说话（Base.LINK）→
-     界面.js 造元素、图标、提示条、对话框、菜单（UI）→ 交给AI.js 交给你自己的 AI 那个框（HandAI）→ 等待.js 转着的墨环（Wait）。
+     界面.js 造元素、图标、提示条、对话框、菜单（UI）→ 交给AI.js 交给你自己的 AI 那个框（HandAI）→ 等待.js 转着的墨环（Wait）→ 分屏.js 一屏最多三张卡片、一下翻一屏（Screens）。
      这一页自己的代码（js/main.js 起）再经 js/core 里那几个文件转一手用它们 -->
 <script src="../公用/核心.js"></script>
 <script src="../公用/底座.js"></script>
 <script src="../公用/界面.js"></script>
 <script src="../公用/交给AI.js"></script>
 <script src="../公用/等待.js"></script>
+<script src="../公用/分屏.js"></script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

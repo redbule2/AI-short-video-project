@@ -91,6 +91,19 @@ const wav = (secs, rate = 44100, ch = 2, bits = 16) => {   // 一段静音 wav
   let tested = 0;
   const check = async (name, fn) => { await fn(); tested++; console.log('✓ ' + name); };
 
+  await check('拟音色只交建议，五项齐全才返回，没点采用不改人物或录音', async () => {
+    const s = setupT(null, null), j = { 项目: '测试', 名: '甲', 参数: { 音色描述: { 语速: '慢' } } };
+    const before = s.files.get(flowPath).toString();
+    const book = await s.K.拟音色.book(j);
+    assert.ok(book.includes('"语速":"慢"') && book.includes('发声习惯'));
+    await assert.rejects(s.K.拟音色.book({ 项目: '测试', 名: '不存在' }), /找不到这个人物/);
+    await assert.rejects(s.K.拟音色.apply(j, '{"年龄感":"青年"}'), /声线质感/);
+    const data = { 年龄感: '青年', 声线质感: '明亮', 语速: '慢', 情绪底色: '沉稳', 发声习惯: '咬字重' };
+    await s.K.拟音色.apply(j, JSON.stringify({ ...data, 音色: '不改变录音' }));
+    assert.deepEqual(j.音色描述, data);
+    assert.equal(s.files.get(flowPath).toString(), before);
+  });
+
   await check('无图的说话人照人物表写五项，写错已有设定退回；写完、改稿都带上', async () => {
     const s = setupT(null, null), j = { ...job(), 台词: '对话' };
     const flow = { ...flowT, 人物: [{ ...flowT.人物[0], 音色描述: { 年龄感: '二十岁上下', 声线质感: '清亮', 语速: '语速偏快', 情绪底色: '热心', 发声习惯: '咬字脆' } }] };

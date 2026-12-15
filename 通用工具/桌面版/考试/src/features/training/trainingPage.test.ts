@@ -1,6 +1,6 @@
 // 「培训」页和「新建 / 修改培训」小窗的行为测试：每一步问几次服务器（预算只在 performance-budgets.json 里写，
 // 这里直接读它来对，不另抄数字），以及选哪一期、筛人、看答卷、保存、删除这些动作对不对。
-// 覆盖键：frontend.exam.trainingsPage.enter / trainings.switchTraining / trainings.refresh / trainings.reactivate /
+// 覆盖键：frontend.exam.trainingsPage.enter / trainings.switchTraining / trainings.switchBasis / trainings.refresh / trainings.reactivate /
 //   trainings.beforeEdit / trainings.sheetDetail / trainings.afterSave / trainings.delete / trainings.afterDelete /
 //   trainingEditor.open / trainingEditor.save / trainingEditor.pick
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,10 +33,12 @@ const server = vi.hoisted(() => ({
   confirmOk: true,
   saveFailedPaper: false,
   saveHeldPaper: false,
-  saveError: null as null | { kind: string; message: string }
+  saveError: null as null | { kind: string; message: string },
+  /** 老后台：不认口径，排名里不回 basis */
+  oldServer: false
 }));
 
-function rankingOf(trainingId: string) {
+function rankingOf(trainingId: string, basis?: string) {
   const cell = (
     state: string,
     score: number | null,
@@ -89,7 +91,8 @@ function rankingOf(trainingId: string) {
         cell("pending", 10, "s-boss-2")
       ])
     ],
-    serverNow: "2026-11-27T10:00:00"
+    serverNow: "2026-11-27T10:00:00",
+    ...(server.oldServer ? {} : { basis: basis === "ai" ? "ai" : "manual" })
   };
 }
 
@@ -133,7 +136,11 @@ const httpRequest = vi.hoisted(() =>
   vi.fn(async (..._args: unknown[]): Promise<unknown> => undefined)
 );
 
-function respond(method: string, url: string) {
+function respond(
+  method: string,
+  url: string,
+  options?: { params?: { basis?: string } }
+) {
   if (url === "/api/collaboration/team") return ok(team);
   if (url === "/api/exam/trainings/paper-options") return ok(paperOptions());
   if (url === "/api/exam/trainings" && method === "get") {
@@ -155,7 +162,11 @@ function respond(method: string, url: string) {
   }
   const ranking = url.match(/^\/api\/exam\/trainings\/([^/]+)\/ranking$/);
   if (ranking && method === "get") {
-    return ok(server.deleted.has(ranking[1]) ? null : rankingOf(ranking[1]));
+    return ok(
+      server.deleted.has(ranking[1])
+        ? null
+        : rankingOf(ranking[1], options?.params?.basis)
+    );
   }
   if (method === "post" || method === "put") {
     if (server.saveError) {
@@ -254,7 +265,11 @@ const lastBody = () =>
 beforeEach(() => {
   httpRequest.mockReset();
   httpRequest.mockImplementation(async (...args: unknown[]) =>
-    respond(String(args[0]), String(args[1]))
+    respond(
+      String(args[0]),
+      String(args[1]),
+      args[2] as { params?: { basis?: string } } | undefined
+    )
   );
   routerPush.mockClear();
   messageMock.mockClear();
@@ -272,7 +287,8 @@ beforeEach(() => {
     confirmOk: true,
     saveFailedPaper: false,
     saveHeldPaper: false,
-    saveError: null
+    saveError: null,
+    oldServer: false
   });
   server.deleted.clear();
 });
@@ -330,6 +346,59 @@ describe("「培训」页问几次服务器", () => {
     expect([page.keyword.value, page.departmentId.value]).toEqual(["", ""]);
     expect(page.ranking.value?.name).toBe("第二期");
     expect(page.rankingReady.value).toBe(true);
+  });
+
+  it("trainings.switchBasis: 换成「按 AI 分」只重读这一期的排名 1 次、带上口径；搜的字、部门照留，旧表读回来以前先留着", async () => {
+    const page = await mountPage();
+    expect(page.basis.value).toBe("manual");
+    page.keyword.value = "小艾";
+    page.departmentId.value = "a";
+    httpRequest.mockClear();
+
+    page.setBasis("ai");
+    expect(page.ranking.value?.basis).toBe("manual");
+    await settle();
+    expect(httpRequest.mock.calls).toEqual([
+      ["get", "/api/exam/trainings/t1/ranking", { params: { basis: "ai" } }]
+    ]);
+    expect(httpRequest).toHaveBeenCalledTimes(
+      budgets["frontend.exam.trainings.switchBasis"]
+    );
+    expect([page.basis.value, page.ranking.value?.basis]).toEqual(["ai", "ai"]);
+    expect([page.keyword.value, page.departmentId.value]).toEqual(["小艾", "a"]);
+
+    // 点回「按人工分」：和原来一模一样的请求（不带口径）；再点一回同一个不发请求
+    httpRequest.mockClear();
+    page.setBasis("manual");
+    page.setBasis("manual");
+    await settle();
+    expect(httpRequest.mock.calls).toEqual([
+      ["get", "/api/exam/trainings/t1/ranking"]
+    ]);
+    expect(page.ranking.value?.basis).toBe("manual");
+  });
+
+  it("换口径接连点两下：只认最后那一下，先回来的那份不上屏", async () => {
+    const page = await mountPage();
+    page.setBasis("ai");
+    page.setBasis("manual");
+    await settle();
+    expect(page.basis.value).toBe("manual");
+    expect(page.ranking.value?.basis).toBe("manual");
+    expect(page.rankingLoading.value).toBe(false);
+  });
+
+  it("老后台不认口径（回的没有 basis）：按钮退回「按人工分」，说一句，表照样摆", async () => {
+    server.oldServer = true;
+    const page = await mountPage();
+    page.setBasis("ai");
+    await settle();
+    expect(page.basis.value).toBe("manual");
+    expect(page.ranking.value?.name).toBe("第一期");
+    expect(messageMock).toHaveBeenLastCalledWith(
+      expect.stringContaining("按人工分"),
+      { type: "warning" }
+    );
   });
 
   it("trainings.refresh: 点刷新 = 列表 1 + 排名 1，别人刚建的一期也看得到", async () => {
@@ -588,8 +657,9 @@ describe("搜名字、按部门看、复制成绩表都在本机做", () => {
     page.keyword.value = "小艾";
     await page.copyTable();
     expect(copyMock).toHaveBeenCalledTimes(1);
+    // 总分那一列写明按哪条算的（12-03 加口径以后）
     expect(copyMock.mock.calls[0][0].split("\n")).toEqual([
-      "名次\t姓名\t账号\t第1课\t第2课\t总分",
+      "名次\t姓名\t账号\t第1课\t第2课\t总分（按人工分）",
       "1\t小艾\tamy\t90\t80\t170"
     ]);
     expect(messageMock).toHaveBeenLastCalledWith(

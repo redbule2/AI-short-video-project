@@ -1000,6 +1000,10 @@
   transition: all 0.15s ease;
 }
 
+.paper-edit-page .pe-cell.is-wide {
+  grid-column: 1 / -1;
+}
+
 .paper-edit-page .pe-cell:hover {
   border-color: var(--graphite);
 }
@@ -1137,7 +1141,8 @@
 }
 
 /* ---------- 窄屏 ---------- */
-.paper-edit-page .pe-mobile-bar {
+.paper-edit-page .pe-mobile-bar,
+.paper-edit-page .pe-mobile-comprehensive {
   display: none;
 }
 
@@ -1157,6 +1162,10 @@
 
   .paper-edit-page .pe-rail {
     display: none;
+  }
+
+  .paper-edit-page .pe-mobile-comprehensive {
+    display: inline-flex;
   }
 
   .paper-edit-page .pe-mobile-bar {

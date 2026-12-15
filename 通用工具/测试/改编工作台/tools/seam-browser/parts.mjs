@@ -25,7 +25,18 @@ async function pSetup(S) {
     for (const j of (await S.get('/jobs')).jobs) if (['queued', 'running', 'paused'].includes(j.state)) await S.api.post(`/api/jobs/${j.id}/cancel`, {}, { quiet: true }).catch(() => {});
   };
   S.okBtn = () => [...document.querySelectorAll('.dlg .acts .zhu')].pop();
-  S.waitOk = async () => { for (let i = 0; i < 200; i++) { const b = S.okBtn(); if (b && !b.disabled) return true; await S.sleep(20); } return false; };
+  S.waitOk = async () => {
+    for (let i = 0; i < 200; i++) {
+      const b = S.okBtn();
+      if (b && !b.disabled) {
+        // 两个弹窗都在启用按钮后用 requestAnimationFrame 放焦点。等同一帧里的回调跑完再读。
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        if (b.isConnected && !b.disabled) return true;
+      }
+      await S.sleep(20);
+    }
+    return false;
+  };
   return true;
 }
 

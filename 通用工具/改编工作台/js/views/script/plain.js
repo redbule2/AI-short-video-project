@@ -63,17 +63,17 @@ export function createPlain(V) {
         document.execCommand('insertText', false, '　');
       }
     });
-    // 同一个头（小字 + 集名），下面一张卡片里一个大打字框
+    // 同一个头（小字 + 集名，放进页头、不跟着滚），下面一张卡片里一个大打字框
+    const title = h('div', { class: 'sc-title' },
+      h('div', { class: 'sc-title__txt' },
+        h('span', { class: 'sc-title__no' }, '第 ' + V.epNo(V.ep) + ' 集'),
+        h('span', { class: 'sc-title__name' }, (V.doc && V.doc.title) || '')));
     const page = h('article', { class: 'sc-page' },
-      h('div', { class: 'sc-title' },
-        h('div', { class: 'sc-title__txt' },
-          h('span', { class: 'sc-title__no' }, '第 ' + V.epNo(V.ep) + ' 集'),
-          h('span', { class: 'sc-title__name' }, (V.doc && V.doc.title) || ''))),
       h('div', { class: 'sc-plain__hint' }, '「场1｜内｜地点｜日」起一场，「【1】」起一条，△ 画面，「名字：」台词。停手一会儿自动拆回一条条的。'),
       note,
       h('div', { class: 'sc-textcard' }, ta));
     requestAnimationFrame(() => { if (ta && ta.isConnected) { ta.focus({ preventScroll: true }); ta.setSelectionRange(0, 0); } });
-    return page;
+    return { title, page };
   }
 
   function enter() {

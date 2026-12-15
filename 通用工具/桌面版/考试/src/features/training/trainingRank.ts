@@ -8,7 +8,8 @@ import type {
   TrainingPaperDto,
   TrainingPaperOutcomeDto,
   TrainingRankingDto,
-  TrainingRowDto
+  TrainingRowDto,
+  TrainingScoreBasis
 } from "@/api/training";
 import {
   UNASSIGNED,
@@ -26,6 +27,19 @@ export const CELL_STATE_TEXT: Record<TrainingCellState, string> = {
   unassigned: "未发",
   notSubmitted: "未交"
 };
+
+/** 两个口径按钮上的字，也用在复制出来的「总分」那一列 */
+export const BASIS_TEXT: Record<TrainingScoreBasis, string> = {
+  manual: "按人工分",
+  ai: "按 AI 分"
+};
+
+/** 表下面那句「算哪个分」：照现在的口径说 */
+export function basisRule(basis: TrainingScoreBasis) {
+  return basis === "ai"
+    ? "按 AI 分：系统 / AI 判过的用 AI 分，没有的用老师的人工分"
+    : "按人工分：老师判过的用人工分，没有的用系统 / AI 分";
+}
 
 /** 鼠标停在格子上说的那句话 */
 export function cellHint(cell: TrainingCellDto) {
@@ -187,13 +201,24 @@ export function cellText(cell: TrainingCellDto) {
   return CELL_STATE_TEXT[cell.state];
 }
 
+/** 「总分」那一列的表头：给了口径就写上是按哪条算的 */
+const totalTitle = (basis?: TrainingScoreBasis) =>
+  basis ? `总分（${BASIS_TEXT[basis]}）` : "总分";
+
 /** 成绩表：一行一个人、制表符隔开，贴进表格软件正好一格一格 */
 export function clipboardTable(
   papers: TrainingPaperDto[],
-  rows: TrainingRowDto[]
+  rows: TrainingRowDto[],
+  basis?: TrainingScoreBasis
 ) {
   const clean = (value: string) => value.replace(/[\t\r\n]+/g, " ");
-  const head = ["名次", "姓名", "账号", ...papers.map(paper => paper.title), "总分"];
+  const head = [
+    "名次",
+    "姓名",
+    "账号",
+    ...papers.map(paper => paper.title),
+    totalTitle(basis)
+  ];
   const body = rows.map(row => [
     String(row.rank),
     row.displayName,
@@ -217,12 +242,19 @@ const escapeHtml = (value: string) =>
  */
 export function clipboardHtml(
   papers: TrainingPaperDto[],
-  rows: TrainingRowDto[]
+  rows: TrainingRowDto[],
+  basis?: TrainingScoreBasis
 ) {
   const text = (value: string) =>
     `<td style="mso-number-format:'\\@'">${escapeHtml(value)}</td>`;
   const number = (value: number) => `<td>${value}</td>`;
-  const head = ["名次", "姓名", "账号", ...papers.map(paper => paper.title), "总分"]
+  const head = [
+    "名次",
+    "姓名",
+    "账号",
+    ...papers.map(paper => paper.title),
+    totalTitle(basis)
+  ]
     .map(title => `<th>${escapeHtml(title)}</th>`)
     .join("");
   const body = rows

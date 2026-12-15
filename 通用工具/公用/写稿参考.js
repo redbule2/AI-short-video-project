@@ -668,7 +668,7 @@ if (window.RefPic && RefPic.also) RefPic.also(refAt);
 const TIP = '挑一条别的视频提示词摆在旁边，边写边看（哪个项目的都行，历史记录里的也算）';
 function start() {
   const top = document.querySelector('.top-right');
-  if (top && !document.getElementById('refBtn')) top.insertBefore(h('button', { class: 'btn sm rf-btn', id: 'refBtn', type: 'button', title: TIP, onclick: () => pick() }, '参考'), document.getElementById('previewBtn'));
+  if (top && !document.getElementById('refBtn')) top.insertBefore(h('button', { class: 'btn sm rf-btn', id: 'refBtn', type: 'button', title: TIP, onclick: () => pick() }, '参考'), document.getElementById('pdfBtn'));
   const last = lsGet(mineKey(), null);
   if (last && last.p && last.file) openDock(last, true);
 }

@@ -1,13 +1,14 @@
 // views/script.js · 分集剧本（主工作台）：集数条、稿纸、建议卡、AI 正在写、纯文本、底下的浮条、右边抽屉的外壳。
 // 规格第 8 节「分集剧本」+ 11.1 / 11.2 / 15；样子照 设计/03_分集剧本_卡片版.md（卡片版）。
 //
-// 整页：div.g-sp > [ nav.ep-strip , div.sp-body > [ section.sp-main > [ div.sc-scroll , div.sp-dock ] , aside.sp-side.col--right ] ]
+// 整页：div.g-sp > [ nav.ep-strip , div.sp-body > [ section.sp-main > [ header.sc-head , div.sc-scroll , div.sp-dock , div.scr-pager ] , aside.sp-side.col--right ] ]
+// 页头 .sc-head（集名、色带、接讲钩）不滚，只有 .sc-scroll 滚；有稿子、分条时一屏最多三张卡片，一下翻一屏（script/screens.js 接公用/分屏.js）。
 // 右边抽屉每次进这一页都收着；开着时 div.g-sp 上有 has-side。专注模式是 div.g-sp.is-focus。
 //
 // 这个文件是「总调度」V：读数据、接 SyncDoc、撤销栈、盯任务和服务端事件、全局快捷键。
 // 画稿纸在 script/paper.js；键盘 script/keys.js；建议卡 script/sugg.js；AI 正在写 script/stream.js；
 // 纯文本 script/plain.js；浮条和插字条 script/toolbar.js；集数条 script/eplist.js；选中浮条 script/selbar.js；
-// 拖动 script/dnd.js；给右栏的接口 script/wb.js（右栏本身是 script/side.js）。
+// 拖动 script/dnd.js；给右栏的接口 script/wb.js（右栏本身是 script/side.js）；分屏 script/screens.js。
 
 import { h, iconNode, isEditable, debounce, setBusy } from '../core/dom.js';
 import { api } from '../core/api.js';
@@ -28,6 +29,7 @@ import { createSelBar } from './script/selbar.js';
 import { createPlain, PLAIN_LOST } from './script/plain.js';
 import { createWb } from './script/wb.js';
 import { attachDnd } from './script/dnd.js';
+import { createScriptScreens } from './script/screens.js';
 
 export const REWRITE_PRESETS = ['更口语', '更短', '更有冲突', '加动作画面', '对照原著补细节'];
 const FS = { 小: '14px', 中: '15px', 大: '17px' };
@@ -106,8 +108,8 @@ function createController(host, ctx) {
   const collectPlain = () => { if (V.mode === 'plain') plain.apply(); };
   let offBeforeFlush = null;
 
-  // 整页：集数条在上；下面中间一栏（稿纸 + 浮在底边的浮条），右边抽屉平时收着
-  const main = h('section', { class: 'sp-main', 'aria-label': '剧本稿纸' }, paper.el, toolbar.el);
+  // 整页：集数条在上；下面中间一栏（页头不滚 + 稿纸 + 浮在底边的浮条、右下角的页码），右边抽屉平时收着
+  const main = h('section', { class: 'sp-main', 'aria-label': '剧本稿纸' }, paper.head, paper.el, toolbar.el);
   const sideTabs = h('div', { class: 'g-tabs', role: 'tablist' });
   const sideBody = h('div', { class: 'col__scroll' });
   const right = h('aside', { class: 'sp-side col--right', 'aria-label': '右栏' }, sideTabs, sideBody);
@@ -117,6 +119,8 @@ function createController(host, ctx) {
   // 插字条：只在正在改的那张卡片里出现（paper.js 进打字框时放进去、出来时拿走）
   V.kit = createKit(V);
   toolbar.watch(main);
+  // 分屏：一屏最多三张卡片、一下翻一屏，页码挂在中间一栏右下角（只在有稿子、分条时开）
+  V.screens = createScriptScreens(V, { scroller: paper.el, host: main, dock: toolbar.el });
   const dnd = attachDnd(V, paper.el);
 
   // 字号：设在页面根上（--script-fs），入口在浮条「⋯」里
@@ -433,9 +437,15 @@ function createController(host, ctx) {
     }
     lastPartAll = false;
     // 建议已经到了的「AI 正在想」卡拿掉
-    for (const [jid, p] of V.pending) if ((V.doc.suggestions || []).some((g) => g.jobId === jid)) V.pending.delete(jid);
+    const arrived = [];
+    for (const [jid, p] of V.pending) if ((V.doc.suggestions || []).some((g) => g.jobId === jid)) { V.pending.delete(jid); arrived.push(p.beatId); }
     if (V.mode === 'plain') plain.onRemote(reason);
-    else paper.render();
+    else {
+      paper.render();
+      // AI 改完了：那一条（带着建议卡变高了）翻到眼前；正在别的条里打字就不抢
+      const bid = arrived.filter((id) => M.findBeat(V.doc, id)).pop();
+      if (bid && !paper.editing) paper.scrollToBeat(bid, { flash: false, nearest: true });
+    }
     toolbar.update();
     eplist.render();
     V.emit('script');
@@ -723,7 +733,12 @@ function createController(host, ctx) {
     else if (info.kind === 'edit') paper.scrollToBeat(info.beatId, { flash: true, nearest: true });
     return info;
   };
-  V.rejectSuggestion = (gid) => V.mutate('不改', (d) => M.rejectSuggestion(d, gid) || null);
+  V.rejectSuggestion = (gid) => {
+    const g = V.doc && (V.doc.suggestions || []).find((x) => x.id === gid);
+    const r = V.mutate('不改', (d) => M.rejectSuggestion(d, gid) || null);
+    if (r && g && M.findBeat(V.doc, g.beatId)) paper.scrollToBeat(g.beatId, { flash: false, nearest: true });   // 建议卡收掉、卡片变矮：这一条还在眼前
+    return r;
+  };
   // 提示条上的「撤回」：只撤它说的那一步。之后在纯文本里又动过字、或者又改了别的，就不出手，说一声
   // （不然撤掉的是后来改的那些，提示条说的那一步还在）
   // 认那一步用它自己的记号，不用名字：连着两次「照批注改」名字一样，点前一张提示条不能撤掉后一步
@@ -803,6 +818,7 @@ function createController(host, ctx) {
     if (!job || !job.id) return;
     if (!V.pending.has(job.id)) V.pending.set(job.id, { jobId: job.id, beatId, label: params.label, text: '', state: job.state || 'queued', params });
     paper.renderBeat(beatId);
+    if (!paper.editing) paper.scrollToBeat(beatId, { flash: false, nearest: true });   // 「AI 正在想」那张卡出来了，卡片变高：这一条还在眼前
   };
 
   V.again = (gid) => {
@@ -1237,6 +1253,7 @@ function createController(host, ctx) {
     V.setFocus(false);
     selbar.destroy();
     dnd.destroy();
+    V.screens.destroy();
     paper.destroy();
     toolbar.destroy();
     eplist.destroy();

@@ -371,6 +371,9 @@ const typeChoices: ExamQuestionType[] = [
 const addChoices = computed<ExamQuestionType[]>(() =>
   edit.isComprehensivePaper.value ? [] : typeChoices
 );
+const comprehensiveQuestionAction = computed(() =>
+  readonly.value ? "查看实战综合题" : "填写实战综合题"
+);
 
 const groupDrawerVisible = ref(false);
 const groupEditor = ref({ id: "", title: "", caseText: "" });
@@ -893,6 +896,14 @@ onBeforeRouteLeave(async () => {
               @click="exitFocus()"
             >
               回卷面总览
+            </button>
+            <button
+              v-if="questions[0]?.type === 'comprehensive'"
+              class="exam-btn is-outline-primary pe-mobile-comprehensive"
+              type="button"
+              @click="enterQuestion(questions[0].localId)"
+            >
+              {{ comprehensiveQuestionAction }}
             </button>
           </footer>
         </template>
@@ -1429,18 +1440,20 @@ onBeforeRouteLeave(async () => {
               v-for="(question, index) in questions"
               :key="question.localId"
               type="button"
-              class="pe-cell exam-mono"
+              class="pe-cell"
               :class="{
+                'exam-mono': question.type !== 'comprehensive',
+                'is-wide': question.type === 'comprehensive',
                 'is-complete': questionIssues(question).length === 0,
                 'is-current':
                   mode === 'focus' &&
                   focusKind === 'question' &&
                   focusLocalId === question.localId
               }"
-              :aria-label="`第 ${index + 1} 题,${questionIssues(question).length === 0 ? '已齐' : '有缺项'}`"
+              :aria-label="`${question.type === 'comprehensive' ? comprehensiveQuestionAction : `第 ${index + 1} 题`},${questionIssues(question).length === 0 ? '已齐' : '有缺项'}`"
               @click="enterQuestion(question.localId)"
             >
-              {{ index + 1 }}
+              {{ question.type === "comprehensive" ? comprehensiveQuestionAction : index + 1 }}
             </button>
           </div>
 

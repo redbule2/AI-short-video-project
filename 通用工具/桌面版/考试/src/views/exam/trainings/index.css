@@ -55,6 +55,37 @@
   opacity: 0.55;
 }
 
+/* 分数按哪条算：按人工分 / 按 AI 分，两格连在一起，选中的那格着色 */
+.trainings-page .training-basis {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--field-edge);
+  border-radius: 4px;
+}
+
+.trainings-page .training-basis button {
+  padding: 3px 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--graphite);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+
+.trainings-page .training-basis button + button {
+  border-left: 1px solid var(--field-edge);
+}
+
+.trainings-page .training-basis button.is-on {
+  color: var(--vermilion-deep);
+  background: rgb(from var(--vermilion) r g b / 10%);
+}
+
+.trainings-page .training-basis button:disabled {
+  cursor: progress;
+}
+
 .trainings-page .trainings-description {
   margin: 0 0 12px;
   font-size: 13px;

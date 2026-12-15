@@ -25,11 +25,15 @@ body.vt { grid-template-rows: auto minmax(0, 1fr); }
   color: var(--ink-2); font-size: 13.5px; transition: background .15s, color .15s;
 }
 .vt-row:hover { background: var(--dai-soft); color: var(--ink); }
+.vt-row.vt-sub { padding-left: 28px; }
 .vt-row.on { background: var(--sheet); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line-2); }
 .vt-no { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 1px solid var(--line-2); border-radius: 50%; font: 400 12px/1 var(--mono); color: var(--ink-3); }
 .vt-no .ic { width: 12px; height: 12px; stroke-width: 1.8; }
 .vt-row.done .vt-no { border-color: var(--dai); background: var(--dai); color: var(--sheet); }
 .vt-row.on:not(.done) .vt-no { border-color: var(--zhu); color: var(--zhu); }
+.vt-done { display: none; flex: none; color: var(--dai); }
+.vt-row.done .vt-done { display: flex; }
+.vt-done .ic { width: 12px; height: 12px; }
 .vt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vt-lock { flex: none; padding: 0 5px; border: 1px solid var(--zhu); border-radius: 4px; font: 11px/16px var(--sans); color: var(--zhu); }
 .vt-dur { flex: none; font: 400 12px var(--mono); color: var(--ink-4); }

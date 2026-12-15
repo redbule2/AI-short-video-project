@@ -35,6 +35,12 @@ export type TrainingCellState =
 export type TrainingScoreSource = "manual" | "auto";
 
 /**
+ * 排名按哪条算分（2026-12-03）：manual 有人工分用人工分（默认，和原来一样）；ai 有系统 / AI 分用它。
+ * 只有一条有分的卷，两种都算那一个分。
+ */
+export type TrainingScoreBasis = "manual" | "ai";
+
+/**
  * published 草稿卷顺手发布了；assigned 补发了；unchanged 大家都有了；skipped 已归档不发；failed 没发出去；
  * held 原来就在培训里的草稿卷，这次没让发布（防改题改到一半被发出去）
  */
@@ -115,6 +121,8 @@ export interface TrainingRankingDto {
   papers: TrainingPaperDto[];
   rows: TrainingRowDto[];
   serverNow: string;
+  /** 这张表按哪条算的分；老后台不回这一项，就是按人工分 */
+  basis?: TrainingScoreBasis;
 }
 
 export interface TrainingPaperOptionDto {
@@ -175,12 +183,18 @@ export async function getTrainings() {
   return unwrap(response);
 }
 
-/** 培训被删了回 null */
-export async function getTrainingRanking(trainingId: string) {
-  const response = await http.request<ApiResponse<TrainingRankingDto>>(
-    "get",
-    `${TRAININGS}/${encodeURIComponent(trainingId)}/ranking`
-  );
+/** 培训被删了回 null。按人工分时不带口径（和原来一模一样的请求） */
+export async function getTrainingRanking(
+  trainingId: string,
+  basis: TrainingScoreBasis = "manual"
+) {
+  const url = `${TRAININGS}/${encodeURIComponent(trainingId)}/ranking`;
+  const response =
+    basis === "ai"
+      ? await http.request<ApiResponse<TrainingRankingDto>>("get", url, {
+          params: { basis }
+        })
+      : await http.request<ApiResponse<TrainingRankingDto>>("get", url);
   return unwrapNullable(response);
 }
 

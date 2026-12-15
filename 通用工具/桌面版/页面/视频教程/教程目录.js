@@ -17,6 +17,8 @@ const RE_LESSON = /^第\s*(\d+)\s*课(?:[_\s·.、-]+(.*))?$/;
 const RE_VIDEO = /\.(mp4|m4v|webm|mov)$/i;
 const RE_LOCKED = /\.加密视频$/;
 const RE_DOC = /\.(pdf|docx?|xlsx?|pptx?)$/i;
+const SEEDANCE = 'Seedance提示词教程';
+const RE_SUBLESSON = /^子课\s*([1-9]\d*)[_\s·.、-]+(.+)$/;
 const DONE_LEFT = 5;   // 离结尾不到这么多秒就算看完，片尾那一下不用等
 const RESUME_MIN = 3;  // 才看了这么几秒的，下回从头放
 
@@ -38,8 +40,8 @@ function pickVideo(dir, files) {
 }
 const materials = files => files.filter(f => RE_DOC.test(f) && !hidden(f)).sort(byName);
 
-/* 一套里课的先后：课外的片在前，再照课号 */
-const order = (a, b) => (b.intro - a.intro) || a.no - b.no || byName(a.dir, b.dir);
+/* 一套里课的先后：课外的片在前，再照课号，子课跟在主课后面 */
+const order = (a, b) => (b.intro - a.intro) || a.no - b.no || (a.subNo || 0) - (b.subNo || 0) || byName(a.dir, b.dir);
 /* 课外的片（不加密）：root 说视频直接放在套里（不在课的文件夹里） */
 const intro = (course, dir, video, root) => ({ id: course + '/' + dir, course, dir, no: 0, title: dir, video, locked: false, intro: true, root, materials: [] });
 
@@ -55,6 +57,21 @@ function build(raw) {
     return { name: c.name, lessons: lessons.sort(order) };
   }).filter(c => c.lessons.length).sort((a, b) => byName(a.name, b.name));
 }
+/* Seedance 主课按现有顺序连号，子课跟着原来同号的主课。课的文件和看课记录继续用原来的编号。 */
+function numberSeedance(lessons) {
+  const ordered = lessons.map(l => {
+    const sub = l.intro ? null : RE_SUBLESSON.exec(l.title);
+    return sub ? { ...l, subNo: Number(sub[1]), title: sub[2].trim() } : l;
+  }).sort(order);
+  let displayNo = 0, parentNo;
+  return ordered.map(l => {
+    if (l.intro) return l;
+    if (l.subNo) return { ...l, displayNo: l.no === parentNo ? displayNo : 0 };
+    parentNo = l.no;
+    return { ...l, displayNo: ++displayNo };
+  });
+}
+
 /* 并上云上的课：cloud 是壳子给的课表（desk.lesson.list 的 lessons）。本机同一套同一课的并成一条（记上 cloud），本机没有的另起一条 */
 function merge(courses, cloud) {
   const map = new Map(courses.map(c => [c.name, { name: c.name, lessons: c.lessons.map(l => ({ ...l })) }]));
@@ -67,10 +84,14 @@ function merge(courses, cloud) {
     if (mine) mine.cloud = info;
     else c.lessons.push({ id, course: x.course, dir: x.dir, no: x.no, title: x.title, video: '', locked: !!x.locked, intro: !x.locked, root: false, materials: [], cloud: info });
   }
-  return [...map.values()].map(c => ({ ...c, lessons: c.lessons.sort(order) })).filter(c => c.lessons.length).sort((a, b) => byName(a.name, b.name));
+  return [...map.values()].map(c => ({
+    ...c,
+    lessons: c.name === SEEDANCE ? numberSeedance(c.lessons) : c.lessons.sort(order),
+  })).filter(c => c.lessons.length).sort((a, b) => byName(a.name, b.name));
 }
 /* 放的时候锁没锁：云上的看云上的，本机的看文件 */
 const lockedOf = l => (l.cloud ? l.cloud.locked : l.locked);
+const countedLessons = c => c.name === SEEDANCE ? c.lessons.filter(l => !l.intro && !l.subNo) : c.lessons;
 const flat = courses => courses.flatMap(c => c.lessons);
 const find = (courses, id) => flat(courses).find(l => l.id === id) || null;
 function around(courses, id) {
@@ -116,5 +137,5 @@ function clock(sec) {
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 }
 
-return Object.freeze({ isCourse, isLocked, isIntroDir, lessonOf, pickVideo, materials, build, merge, lockedOf, flat, find, around, fix, mark, resumeAt, isDone, doneCount, lengthOf, first, clock, DONE_LEFT, RESUME_MIN });
+return Object.freeze({ isCourse, isLocked, isIntroDir, lessonOf, pickVideo, materials, build, merge, lockedOf, countedLessons, flat, find, around, fix, mark, resumeAt, isDone, doneCount, lengthOf, first, clock, DONE_LEFT, RESUME_MIN });
 });
