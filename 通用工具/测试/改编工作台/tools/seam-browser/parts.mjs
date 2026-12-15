@@ -68,6 +68,7 @@ async function readDialog(h) {
   ck('通读框：写明小说内容交给谁', r.text.includes('小说内容会交给你在「AI 用」里选的那个 AI'));
   ck('通读框：有「大约 / 几秒钟」的估算', /几秒钟|大约/.test(r.text));
   ck('通读框：打开时焦点在「开始」', r.focus === '开始', r.focus);
+  ck('通读框：弹窗稳定后焦点仍在「开始」', await h.page(S => document.activeElement === S.okBtn()));
   await h.shot('final-K3-read-light');
   await h.page((S) => S.skin('墨夜'));
   await h.shot('final-K3-read-moye');
@@ -170,6 +171,7 @@ async function writeDialog(h) {
   ck('写剧本框：定稿的勾不了', r.disabled === 1);
   ck('写剧本框：打开时焦点在勾上的那一集', r.focus === '第 3 集', r.focus);
   await h.sleep(500);
+  ck('写剧本框：弹窗稳定后焦点仍在勾选的第 3 集', await h.page(() => document.activeElement === document.querySelector('.dlg input[type=checkbox]:checked')));
   let st = await h.page(pWriteState);
   ck('写剧本框：列表能滚、估算写出来了', st.scrolls && /几秒钟|大约/.test(st.est), st);
   await h.shot('final-K3-write200-light');

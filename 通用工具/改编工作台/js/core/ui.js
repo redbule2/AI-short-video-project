@@ -49,8 +49,11 @@ export function modal({ title, body, foot, wide, onClose, initialFocus, closable
     return el;
   }, {
     x: closable, closable, trap: true, restore: true,
-    // 先放到正文里头一个能操作的，没有就底下的按钮，再没有就框本身
-    focus: () => initialFocus || focusables(bodyEl)[0] || focusables(footEl)[0] || el,
+    // 通用弹窗稍后才放焦点。人或页面已经在框里选好了，就留在原处。
+    focus: () => {
+      if (el.contains(document.activeElement)) return document.activeElement;
+      return initialFocus || focusables(bodyEl)[0] || focusables(footEl)[0] || el;
+    },
     onClose: (v) => { if (onClose) { try { onClose(v); } catch (err) { console.error(err); } } },
   });
   return { close: (v) => p.close(v), el, body: bodyEl, foot: footEl };
